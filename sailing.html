@@ -82,6 +82,17 @@
   #netBar { position:fixed; right:10px; top:238px; z-index:3; background:rgba(12,12,22,.86); border:3px solid #8be04e; box-shadow:0 0 0 3px #1b1030;
     padding:6px 8px; display:flex; flex-direction:column; gap:5px; align-items:stretch; font-size:7px; line-height:1.6; color:#fff3d6; width:176px; text-align:center; }
   #netBar button { font-size:8px; padding:6px 6px; border-width:2px; box-shadow:3px 3px 0 #1f5f1f; }
+  #panelLobby { width:min(440px,92vw); }
+  #lobbyCodeRow { font-size:clamp(10px,1.3vw,14px); color:#fff3d6; }
+  #lobbyCode { color:#ffd84a; font-weight:normal; letter-spacing:4px; font-size:clamp(14px,2vw,22px); }
+  #lobbyNote, #lobbyHint { font-size:clamp(7px,0.95vw,10px); line-height:1.8; color:#fff3d6; text-align:center; }
+  #lobbyHint { color:#8be04e; }
+  #lobbyPlayers { width:100%; display:flex; flex-direction:column; gap:5px; }
+  #lobbyPlayers .lp { display:flex; align-items:center; gap:8px; background:rgba(12,12,22,.8); border:2px solid rgba(255,243,214,.4); padding:7px 9px;
+    font-size:clamp(8px,1.1vw,12px); color:#fff; }
+  #lobbyPlayers .lp i { width:12px; height:12px; flex:none; border:2px solid #1b1030; }
+  #lobbyPlayers .lp span { flex:1; text-align:left; }
+  #lobbyPlayers .lp b { color:#ffd84a; font-weight:normal; font-size:.8em; }
   .nameTag { position:fixed; left:0; top:0; transform:translate(-50%,-100%); background:rgba(12,12,22,.8); border:2px solid #fff;
     padding:2px 5px; font-size:7px; line-height:1.5; color:#fff3d6; white-space:nowrap; pointer-events:none; z-index:2; display:none; }
   .overlay { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-start; gap:clamp(6px,1.4vh,12px);
@@ -245,6 +256,14 @@
     </div>
     <div id="netMsg"></div>
     <div class="rowbtns"><button id="netBack" type="button" class="alt">НАЗАД</button></div>
+  </div>
+  <div class="panel hidden" id="panelLobby">
+    <div id="lobbyCodeRow">КОД КОМАНДЫ: <b id="lobbyCode">----</b></div>
+    <div id="lobbyNote">Передай код или ссылку друзьям: они жмут «ИГРАТЬ КОМАНДОЙ», вводят код и «ВОЙТИ». Зайти можно и потом, когда корабль уже в море.</div>
+    <div id="lobbyPlayers"></div>
+    <div id="lobbyHint"></div>
+    <button id="lobbyStart" class="big" type="button">СТАРТ</button>
+    <div class="rowbtns"><button id="lobbyShare" type="button" class="alt2">ПОЗВАТЬ ДРУЗЕЙ</button><button id="lobbyLeave" type="button" class="alt">ВЫЙТИ</button></div>
   </div>
   <div class="panel hidden" id="panelSettings">
     <div class="panelTitle">НАСТРОЙКИ</div>
@@ -1732,7 +1751,7 @@ function updateAudio() {
 
 // ================= Меню =================
 function showOverlay(on) { $('overlay').classList.toggle('hidden', !on); }
-function showPanel(id) { ['menu','panelSettings','panelHelp','panelPad','panelOnline'].forEach(p => $(p).classList.toggle('hidden', p !== id)); }
+function showPanel(id) { ['menu','panelSettings','panelHelp','panelPad','panelOnline','panelLobby'].forEach(p => $(p).classList.toggle('hidden', p !== id)); }
 let selOpt = 0;
 function renderOpts() {
   $('opts').innerHTML = OPTS.map((o,i) => {
@@ -1764,7 +1783,7 @@ $('helpText').innerHTML = [
   '<div><i>ПРОБОИНЫ.</i> Ядро пирата может пробить корпус: на палубе появится красная метка, в трюм пойдёт вода. Встань на метку, держи <b>↑</b> — забить доски. Воду откачивай на <b>ПОМПЕ</b> у кормы: <b>↑</b> и <b>↓</b> по очереди. Полный трюм воды — корабль тонет.</div>',
   '<div><i>ПИРАТЫ</i> появляются в открытом море и не подходят к портам. Потопишь — выловишь немного золота. Возьмёшь на абордаж — заберёшь всё.</div>',
   '<div><i>АБОРДАЖ.</i> Подойди к пирату, брось канат с носа или кормы прямо на его борт (как на кнехт) и подтяни шпилем вплотную. Встань у борта, <b>E</b> — прыжок на чужую палубу, <b>E</b> — удар саблей. Победишь команду — трофеи твои. Обратно — к борту и <b>E</b>.</div>',
-  '<div><i>КОМАНДОЙ.</i> В меню <b>ИГРАТЬ КОМАНДОЙ</b>: один создаёт команду и становится капитаном, кнопка <b>ПОЗВАТЬ ДРУЗЕЙ</b> даёт ссылку. Друзья открывают её и жмут <b>ВОЙТИ</b> (или вводят код из 4 знаков). У каждого свой цветной матрос: один на штурвале, другой на фале, третий у пушки. Синяя метка — пост уже занят. Деньги, груз и корабль общие. Пауза в команде не останавливает море. До 8 человек.</div>',
+  '<div><i>КОМАНДОЙ.</i> В меню <b>ИГРАТЬ КОМАНДОЙ</b>: один создаёт команду и становится капитаном, все собираются в <b>ЛОББИ</b>, кнопка <b>ПОЗВАТЬ ДРУЗЕЙ</b> даёт ссылку. Друзья открывают её и жмут <b>ВОЙТИ</b> (или вводят код из 4 знаков). Капитан жмёт <b>СТАРТ</b>. Опоздавшие заходят по тому же коду прямо в идущую игру. У каждого свой цветной матрос: один на штурвале, другой на фале, третий у пушки. Синяя метка — пост уже занят. Деньги, груз и корабль общие. Пауза в команде не останавливает море. До 8 человек.</div>',
   '<div><i>ГЕЙМПАД</i> работает сразу: стик или крестовина — ходьба и снасти, <b>A</b> — действие. Кнопки можно переназначить в <b>НАСТРОЙКИ → ГЕЙМПАД</b>.</div>',
   '<div><i>КАМЕРА</i> — колесо мыши или <b>+/−</b>, <b>C</b> меняет вид. <b>M</b> — звук, <b>Esc</b> — пауза.</div>',
 ].join('');
@@ -2735,6 +2754,7 @@ function pollPad() {
 }
 function menuOk() {
   if (padCapture) return;
+  if (!$('panelLobby').classList.contains('hidden')) { if (net.host) hostStart(); return; }
   if (!$('menu').classList.contains('hidden')) startPlay(); else showPanel('menu');
 }
 function menuBack() { if (!$('menu').classList.contains('hidden')) return; padCapture = null; showPanel('menu'); }
@@ -2855,7 +2875,7 @@ function netOpenLinks() {
   const handlers = {
     ready(L) {
       if (L.sess !== net.session) return;
-      if (net.host) { if (net.connecting) hostBegin(); else sendSnap(); }
+      if (net.host) { if (net.connecting) hostBegin(); else if (net.started) sendSnap(); else sendLobby(); }
       else netPub({ t:'join', n:nickName() });
     },
     text: netOnText
@@ -2887,24 +2907,59 @@ function netCreate() {
   if (net.connecting) return;
   try { localStorage.setItem('voxSailNick', nickName()); } catch(e) {}
   netForget();
-  Object.assign(net, { code:genCode(), id:'h' + netRnd(), host:true, client:false, connecting:true, myCi:0, active:false });
+  Object.assign(net, { code:genCode(), id:'h' + netRnd(), host:true, client:false, connecting:true, myCi:0, active:false, started:false, inLobby:false });
   netMsg('Создаю команду…');
   netOpenLinks();
   net.joinT = setTimeout(() => { if (net.host && net.connecting) { netMsg('Нет связи с сервером команды. Проверь интернет и попробуй ещё раз.', true); netForget(); net.host = false; } }, 12000);
 }
+// капитан сначала ждёт команду в лобби, потом жмёт СТАРТ; опоздавшие заходят прямо в игру
 function hostBegin() {
-  net.connecting = false; net.active = true; clearTimeout(net.joinT);
+  net.connecting = false; net.active = true; net.started = false; clearTimeout(net.joinT);
   netMsg('');
   try { history.replaceState(null, '', '#team=' + net.code); } catch(e) {}
-  startPlay(true);
   clearInterval(net.tickT); let k = 0;
-  net.tickT = setInterval(() => { if (!net.active) return; sendSnap(); if (++k % 20 === 0) hostCleanup(); }, 100);
-  updateNetBar();
-  toastL('Команда ' + net.code + ' собрана! Жми ПОЗВАТЬ, чтобы отправить ссылку друзьям', 'good', 5000);
+  net.tickT = setInterval(() => {
+    if (!net.active) return;
+    k++;
+    if (net.started) sendSnap(); else if (k % 10 === 0) sendLobby();
+    if (k % 20 === 0) hostCleanup();
+  }, 100);
+  sendLobby(); showLobby();
 }
+function lobbyList() {
+  const L = [{ id:net.id, n:nickName(), ci:0, cap:1 }];
+  for (const m of net.mates.values()) L.push({ id:m.id, n:m.nick, ci:m.ci, cap:0 });
+  return L;
+}
+function sendLobby() { if (!net.host) return; net.lobbyPl = lobbyList(); netPub({ t:'lobby', players:net.lobbyPl, started:net.started ? 1 : 0 }); if (!net.started) renderLobby(); }
+function hostStart() {
+  if (!net.host || !net.active || net.started) return;
+  net.started = true;
+  startPlay(true);
+  sendSnap(); updateNetBar();
+  toast('Отдать швартовы! Команда ' + net.code + ' выходит в море', 'good', 3500);
+}
+function showLobby() {
+  $('title').innerHTML = 'ЛОББИ'; $('msg').innerHTML = '';
+  $('lobbyCode').textContent = net.code;
+  $('lobbyStart').classList.toggle('hidden', !net.host);
+  showPanel('panelLobby'); showOverlay(true); hideHint();
+  renderLobby();
+}
+function renderLobby() {
+  const L = net.host ? lobbyList() : (net.lobbyPl || []);
+  const esc = t => String(t).replace(/[<>&"']/g, '');
+  $('lobbyPlayers').innerHTML = L.map(p => '<div class="lp"><i style="background:' + (CREW_COLS[p.ci] || '#ccc') + '"></i><span>' + esc(p.n) + (p.id === net.id ? ' (ТЫ)' : '') + '</span><b>' + (p.cap ? 'КАПИТАН' : 'МАТРОС') + '</b></div>').join('') || '<div class="lp"><span>Пока никого…</span></div>';
+  $('lobbyHint').textContent = net.host
+    ? (L.length > 1 ? 'Все на борту? Жми СТАРТ. Опоздавшие смогут зайти по коду и во время плавания.' : 'Ждём матросов. Можно начать и одному: друзья зайдут по коду потом.')
+    : net.lobbyStarted ? 'Игра уже идёт: поднимаемся на борт…' : 'Ждём, пока капитан нажмёт СТАРТ…';
+}
+function inLobbyPanel() { return !$('panelLobby').classList.contains('hidden') && !$('overlay').classList.contains('hidden'); }
 function hostCleanup() {
   const now = performance.now();
-  for (const m of [...net.mates.values()]) if (now - m.seen > 10000) removeMate(m, 'пропал со связи');
+  let gone = false;
+  for (const m of [...net.mates.values()]) if (now - m.seen > 10000) { removeMate(m, 'пропал со связи'); gone = true; }
+  if (gone && !net.started) sendLobby();
 }
 function newMate(id, nick) {
   const used = new Set([...net.mates.values()].map(m => m.ci));
@@ -2927,13 +2982,14 @@ function hostGot(msg) {
       m = newMate(String(msg.id).slice(0, 20), msg.n); net.mates.set(m.id, m);
       toast(m.nick + ' поднялся на борт!', 'good', 2600); sfx('bell'); updateNetBar();
     }
-    m.seen = now; sendSnap(); return;
+    m.seen = now; if (net.started) sendSnap(); else sendLobby(); return;
   }
   if (!m) return;
   m.seen = now;
+  if (msg.t === 'ping') return;
   if (msg.t === 'p') matePos(m, msg, now);
   else if (msg.t === 'e') mateEvent(m, msg);
-  else if (msg.t === 'bye') removeMate(m);
+  else if (msg.t === 'bye') { removeMate(m); if (!net.started) sendLobby(); }
 }
 function matePos(m, msg, now) {
   const pq = Number(msg.pq) || 0; if (pq && pq <= m.pq) return; m.pq = pq;
@@ -2999,7 +3055,7 @@ function crewRow(c, id, nick, ci) {
   return [id, nick, ci, r2(c.x), r2(c.z), r2(c.y), r2(c.face), c.st ? stKey(c.st) : '', c.onFoe ? 1 : 0, r2(c.climb || 0), c.work ? 1 : 0, c.moving ? 1 : 0, r2(c.swing || 0), r2(c.capA || 0), c.hp];
 }
 function sendSnap() {
-  if (!net.host || !net.links.length) return;
+  if (!net.host || !net.links.length || !net.started) return;
   const anc = bl => bl.foe ? [-1, r2(bl.ax), r2(bl.az)] : [BOLLARDS.indexOf(bl), 0, 0];
   const cr = [crewRow(crew, net.id, nickName(), 0)];
   for (const m of net.mates.values()) cr.push(crewRow({ x:m.tx, z:m.tz, y:m.ty, face:m.tf, st:m.st && m.st.by === m ? m.st : null, onFoe:m.onFoe, climb:m.climb, work:m.work, moving:m.moving, swing:m.swing, capA:m.capA, hp:m.hp }, m.id, m.nick, m.ci));
@@ -3025,18 +3081,38 @@ function sendSnap() {
 
 // ---------- Матрос-гость ----------
 function netJoin() {
-  if (net.connecting && !net.host) return;
+  if ((net.connecting || net.inLobby) && !net.host) return;
   const code = ($('codeInput').value || '').trim().toUpperCase();
   if (!/^[A-Z0-9]{4}$/.test(code)) { netMsg('Впиши код команды из 4 знаков.', true); return; }
   try { localStorage.setItem('voxSailNick', nickName()); } catch(e) {}
   netForget();
-  Object.assign(net, { code, id:'c' + netRnd(), host:false, client:false, active:false, connecting:true, snapQ:-1, hostEp:-1, pq:0 });
+  Object.assign(net, { code, id:'c' + netRnd(), host:false, client:false, active:false, connecting:true, snapQ:-1, hostEp:-1, pq:0, inLobby:false, lobbyPl:null, lobbyStarted:false, started:false });
   netMsg('Поднимаюсь на борт команды ' + code + '…');
   netOpenLinks();
   net.joinIv = setInterval(() => { if (net.connecting && !net.host) netPub({ t:'join', n:nickName() }); else clearInterval(net.joinIv); }, 1500);
   net.joinT = setTimeout(() => { if (net.connecting && !net.host && net.code === code) { netMsg('Капитан не отвечает. Проверь код и интернет; у капитана игра должна быть открыта.', true); netForget(); } }, 14000);
 }
+function clientLobby(msg) {
+  if (net.client || !Array.isArray(msg.players)) return;
+  if (!net.connecting && !net.inLobby) return;
+  if (!msg.players.some(p => p.id === net.id)) { if (!net.started) netPub({ t:'join', n:nickName() }); return; }
+  net.lobbyPl = msg.players.slice(0, 8).map(p => ({ id:String(p.id), n:cleanNick(p.n), ci:p.ci | 0, cap:p.cap ? 1 : 0 }));
+  net.lobbyStarted = !!msg.started; net.lastSnap = performance.now(); net.hostId = msg.id;
+  if (!net.inLobby) {
+    net.inLobby = true; net.connecting = false; net.active = true;
+    clearTimeout(net.joinT); clearInterval(net.joinIv); netMsg('');
+    try { history.replaceState(null, '', '#team=' + net.code); } catch(e) {}
+    clearInterval(net.tickT);
+    net.tickT = setInterval(() => {                     // в лобби: «я тут» капитану и проверка связи
+      if (net.client || !net.inLobby) return;
+      netPub({ t:'ping' });
+      if (performance.now() - net.lastSnap > 12000) netDropped('Связь с капитаном потеряна. Можно войти в лобби заново.');
+    }, 2000);
+    showLobby();
+  } else renderLobby();
+}
 function clientBegin(hostId) {
+  net.inLobby = false;
   net.client = true; net.active = true; net.connecting = false; net.hostId = hostId;
   clearTimeout(net.joinT); clearInterval(net.joinIv);
   netMsg('');
@@ -3069,7 +3145,7 @@ function forceLeave() {
   crew.st = null; crew.work = false; crew.climb = 0; throwSt = null;
 }
 function netDropped(reason) {
-  const wasClient = net.client;
+  const wasClient = net.client || net.inLobby; net.inLobby = false;
   netForget(); net.active = false; net.client = false; net.host = false; net.code = '';
   try { history.replaceState(null, '', location.pathname + location.search); } catch(e) {}
   if (wasClient) { resetGame(); started = false; state = 'menu'; goMenu('ПАРУСНИК<br>ЭПОХА ПАРУСА', reason); showPanel('menu'); }
@@ -3078,13 +3154,15 @@ function netDropped(reason) {
 function netLeave() {
   if (!net.active && !net.connecting) return;
   netPub({ t:'bye' });
-  const wasClient = net.client;
-  netForget(); net.active = false; net.client = false; net.host = false; net.code = '';
+  const wasClient = net.client || net.inLobby, wasStarted = net.started;
+  netForget(); net.active = false; net.client = false; net.host = false; net.code = ''; net.inLobby = false; net.started = false;
   try { history.replaceState(null, '', location.pathname + location.search); } catch(e) {}
   if (wasClient) { resetGame(); started = false; state = 'menu'; goMenu('ПАРУСНИК<br>ЭПОХА ПАРУСА', 'Ты сошёл на берег. Можно играть одному или снова войти в команду.'); }
+  else if (!wasStarted) goMenu('ПАРУСНИК<br>ЭПОХА ПАРУСА', 'Лобби закрыто.');
   else goMenu('ПАУЗА', 'Команда распущена. Корабль снова только твой.', 'ПРОДОЛЖИТЬ');
 }
 function clientGot(msg) {
+  if (msg.t === 'lobby') { clientLobby(msg); return; }
   if (msg.t === 's') applySnap(msg);
   else if (msg.t === 'toast') { if (net.client) toastL(String(msg.x).slice(0, 200), msg.k, Math.min(8000, Number(msg.ms) || 2000)); }
   else if (msg.t === 'hurt') { if (net.client && (state === 'play' || state === 'pause')) { if (msg.leave) forceLeave(); hurt(Math.min(5, msg.n | 0)); } }
@@ -3351,6 +3429,9 @@ $('btnHost').addEventListener('click', () => { audioInit(); netCreate(); });
 $('btnJoin').addEventListener('click', () => { audioInit(); netJoin(); });
 $('mLeave').addEventListener('click', () => netLeave());
 $('netShare').addEventListener('click', () => shareTeam());
+$('lobbyShare').addEventListener('click', () => shareTeam());
+$('lobbyStart').addEventListener('click', () => { audioInit(); hostStart(); });
+$('lobbyLeave').addEventListener('click', () => netLeave());
 $('codeInput').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); });
 try { $('nickInput').value = localStorage.getItem('voxSailNick') || ''; } catch (e) {}
 addEventListener('beforeunload', () => { if (net.active) netPub({ t:'bye' }); });
