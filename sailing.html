@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Парусник: Эпоха паруса</title>
-<meta name="claude:search" content="Воксельная браузерная игра про парусник в изометрии. Игрок управляет рулём, парусами и реей по меняющемуся ветру, швартуется броском каната на кнехт и лебёдкой, грузит ящики краном и возит ром и табак между двумя портами. Пиксельный интерфейс, волны из кубиков, шквалы с дождём.">
-<meta name="description" content="Прототип: воксельный парусник на волнах, ветер, паруса, швартовка канатом и погрузка ящиков краном.">
+<meta name="claude:search" content="Воксельная браузерная игра про парусник в изометрии. Игрок — матрос, который ходит по качающейся палубе и работает на постах: штурвал, фал паруса, брасы реи, шпиль, носовой и кормовой концы, воронье гнездо на мачте, откуда видно дальше. Швартовка броском каната на кнехт, погрузка ящиков краном, торговля ромом и табаком между двумя портами. Пиксельный интерфейс, волны из кубиков, шквалы с дождём.">
+<meta name="description" content="Прототип: воксельный парусник, матрос бегает по палубе и сам работает со штурвалом, парусом, брасами, шпилем и канатами; воронье гнездо на мачте.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
@@ -38,6 +38,11 @@
   .bar .mid { position:absolute; top:0; bottom:0; left:50%; width:2px; margin-left:-1px; background:rgba(255,243,214,.5); }
   .bar .val { width:30px; text-align:right; color:#fff; }
   #ropeRows .bar .fill { background:#c8a46a; }
+  /* подсказка над матросом */
+  #act { position:fixed; left:0; top:0; transform:translate(-50%,-100%); background:rgba(12,12,22,.86); border:2px solid #ffd84a;
+    padding:5px 8px; font-size:clamp(7px,0.85vw,10px); line-height:1.7; color:#fff3d6; white-space:nowrap; text-align:center;
+    pointer-events:none; z-index:2; display:none; }
+  #act b { color:#8be04e; font-weight:normal; }
   #hint { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:rgba(12,12,22,.86); padding:12px 18px;
     font-size:clamp(8px,1.1vw,12px); line-height:1.8; text-align:center; border:3px solid #ffd84a; z-index:3; display:none; max-width:min(720px,90vw); }
   #hint b { color:#8be04e; font-weight:normal; }
@@ -93,12 +98,12 @@
   #touch button.down { background:rgba(139,224,78,.5); border-color:#ffd84a; transform:translateY(2px); box-shadow:0 1px 0 rgba(0,0,0,.45); }
   #tLeft { position:absolute; left:calc(10px + env(safe-area-inset-left,0px)); bottom:calc(10px + env(safe-area-inset-bottom,0px));
     display:grid; grid-template-columns:repeat(3, 58px); grid-auto-rows:52px; gap:6px; }
-  #tLeft .wide { grid-column:span 1; }
   #tLeft button { font-size:20px; }
-  #tLeft button small { display:block; font-size:7px; margin-top:2px; }
+  #tUp { grid-column:2; } #tLf { grid-column:1; grid-row:2; } #tDn { grid-column:2; grid-row:2; } #tRt { grid-column:3; grid-row:2; }
   #tRight { position:absolute; right:calc(10px + env(safe-area-inset-right,0px)); bottom:calc(10px + env(safe-area-inset-bottom,0px));
-    display:grid; grid-template-columns:repeat(3, 66px); grid-auto-rows:52px; gap:6px; }
-  #tRight .rope { grid-column:span 2; }
+    display:grid; grid-template-columns:110px 66px; grid-auto-rows:52px; gap:6px; }
+  #tAct { grid-column:1; grid-row:1 / span 2; font-size:clamp(9px,2.6vw,12px) !important; border-color:#ffd84a !important; }
+  #tPause { grid-column:2; grid-row:2; }
   #tTop { position:absolute; right:calc(10px + env(safe-area-inset-right,0px)); top:calc(232px + env(safe-area-inset-top,0px)); display:flex; flex-direction:column; gap:6px; }
   #tTop button { width:44px; height:40px; font-size:16px; }
   @media (pointer:coarse), (max-width:820px) {
@@ -114,13 +119,13 @@
     #tTop { top:calc(176px + env(safe-area-inset-top,0px)); }
   }
   @media (pointer:coarse) and (max-height:520px), (max-width:820px) and (max-height:520px) {
-    #helm { bottom:calc(10px + env(safe-area-inset-bottom,0px)); right:calc(234px + env(safe-area-inset-right,0px)); width:112px; }
+    #helm { bottom:calc(10px + env(safe-area-inset-bottom,0px)); right:calc(200px + env(safe-area-inset-right,0px)); width:112px; }
     #compass { width:96px; height:96px; }
     #tTop { top:calc(150px + env(safe-area-inset-top,0px)); flex-direction:row; }
   }
   @media (max-width:420px) {
     #tLeft { grid-template-columns:repeat(3, 52px); grid-auto-rows:48px; gap:5px; }
-    #tRight { grid-template-columns:repeat(3, 56px); grid-auto-rows:48px; gap:5px; }
+    #tRight { grid-template-columns:96px 56px; grid-auto-rows:48px; gap:5px; }
     #helm { width:118px; } #compass { width:104px; height:104px; }
   }
   @media (pointer:coarse), (max-width:600px) {
@@ -154,6 +159,7 @@
   <div id="ropeRows"></div>
 </div>
 <div id="mapWrap"><canvas id="minimap" width="128" height="128"></canvas></div>
+<div id="act"></div>
 <div id="hint"></div>
 <div id="toast"></div>
 <div id="port" class="hidden">
@@ -167,17 +173,13 @@
 </div>
 <div id="touch" class="off">
   <div id="tLeft">
-    <button type="button" id="tSailUp">&#x25B2;<small>ПАРУС</small></button>
-    <button type="button" id="tYardL">&#x21B6;<small>РЕЯ</small></button>
-    <button type="button" id="tYardR">&#x21B7;<small>РЕЯ</small></button>
-    <button type="button" id="tSailDn">&#x25BC;<small>ПАРУС</small></button>
-    <button type="button" id="tRudL">&#x25C0;<small>РУЛЬ</small></button>
-    <button type="button" id="tRudR">&#x25B6;<small>РУЛЬ</small></button>
+    <button type="button" id="tUp" aria-label="Вверх">&#x25B2;</button>
+    <button type="button" id="tLf" aria-label="Влево">&#x25C0;</button>
+    <button type="button" id="tDn" aria-label="Вниз">&#x25BC;</button>
+    <button type="button" id="tRt" aria-label="Вправо">&#x25B6;</button>
   </div>
   <div id="tRight">
-    <button type="button" id="tRope" class="rope">КАНАТ</button>
-    <button type="button" id="tFree">ОТДАТЬ</button>
-    <button type="button" id="tWinch" class="rope">ЛЕБЁДКА</button>
+    <button type="button" id="tAct">ДЕЙСТВИЕ</button>
     <button type="button" id="tPause">ПАУЗА</button>
   </div>
   <div id="tTop">
@@ -232,15 +234,15 @@ const OPTS = [
   { k:'cam', label:'КАМЕРА', vals:['iso','chase'], names:['ИЗОМЕТРИЯ','ЗА КОРМОЙ'],
     desc:['Мир под углом, как в змейке. Карта повёрнута так же, как экран.',
           'Камера всегда смотрит с кормы, нос корабля направлен вверх экрана.'] },
-  { k:'assist', label:'ПАРУС', vals:[0,1,2], names:['РУЧНОЙ','ПОДСКАЗКА','АВТО'],
-    desc:['Рею крутишь сам, никаких подсказок. Для настоящих морских волков.',
-          'Рею крутишь сам, а на компасе пунктиром показан лучший угол.',
-          'Рея сама встаёт по ветру. Ты рулишь и ставишь или убираешь паруса.'] },
+  { k:'assist', label:'РЕЯ', vals:[0,1], names:['БЕЗ ПОДСКАЗКИ','ПОДСКАЗКА'],
+    desc:['Брасы тянешь сам, никаких подсказок. Для настоящих морских волков.',
+          'Брасы тянешь сам, а на компасе пунктиром показан лучший угол реи.'] },
   { k:'quality', label:'ВОЛНЫ', vals:[0,1,2], names:['ПРОСТЫЕ','ОБЫЧНЫЕ','МНОГО'],
     desc:['Меньше воксельных волн вокруг корабля. Для слабых телефонов.',
           'Обычное море.', 'Большое воксельное море, можно сильнее отдалить камеру. Нужен мощный компьютер.'] },
   { k:'sound', label:'ЗВУК', vals:[1,0], names:['ВКЛ','ВЫКЛ'], desc:['Шум ветра и волн, скрип каната, удары.', 'Без звука.'] },
 ];
+if (S.assist > 1) S.assist = 1;
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -373,13 +375,13 @@ const scene = new T.Scene();
 const SKY_CALM = new T.Color('#8fd3ff'), SKY_STORM = new T.Color('#55687a');
 scene.background = SKY_CALM.clone();
 const camera = new T.OrthographicCamera(-1,1,1,-1,-300,500);
-let viewSize = TOUCH ? 22 : 30;
-function resize() {
-  renderer.setSize(innerWidth, innerHeight);
-  const a = innerWidth / innerHeight;
-  camera.left = -viewSize*a/2; camera.right = viewSize*a/2; camera.top = viewSize/2; camera.bottom = -viewSize/2;
+let viewSize = TOUCH ? 20 : 26, viewMul = 1;
+function applyCam() {
+  const a = innerWidth / innerHeight, vs = viewSize*viewMul;
+  camera.left = -vs*a/2; camera.right = vs*a/2; camera.top = vs/2; camera.bottom = -vs/2;
   camera.updateProjectionMatrix();
 }
+function resize() { renderer.setSize(innerWidth, innerHeight); applyCam(); }
 function zoomBy(f) { viewSize = clamp(viewSize * f, 10, QUAL[S.quality].maxView); resize(); }
 addEventListener('resize', resize); resize();
 
@@ -741,11 +743,33 @@ const shipG = new T.Group(); shipG.rotation.order = 'YXZ'; scene.add(shipG);
 const SH = { bow:{ r:0, y:1.05, f:5.7 }, stern:{ r:0, y:1.55, f:-5.6 }, hold:{ r:0, y:0.95, f:-2.1 } };
 const HULL_PTS = [[0,6.3],[-1.1,5.0],[1.1,5.0],[-1.9,3.0],[1.9,3.0],[-2.15,0],[2.15,0],[-2.1,-3],[2.1,-3],[-1.8,-5.4],[1.8,-5.4],[0,-6.0]];
 const shipParts = {};
+const hullProf = t => t > 0.6 ? Math.sqrt(Math.max(0, 1 - ((t-0.6)/0.42)**2)) : t < 0.1 ? 0.78 + Math.max(0,t)/0.1*0.22 : 1;
+const deckHalf = z => 4.3*hullProf((z/0.5 + 12)/24)*0.5;          // полуширина палубы в точке z (локально)
+const deckY = z => (z >= 3.75 || z <= -3.75) ? 1.0 : 0.5;         // бак и ют выше шкафута
+
+// ================= Посты на палубе =================
+// Каждый пост — отдельное место для одного игрока. Сейчас по ним бегает один матрос,
+// потом их займут разные игроки (поле by — кто стоит на посту).
+const STATIONS = [
+  { id:'helm',    name:'ШТУРВАЛ',        x:0,     z:-4.95, face:0 },
+  { id:'halyard', name:'ФАЛ ПАРУСА',     x:0.64,  z:0.55,  face:-Math.PI/2 },
+  { id:'mast',    name:'ВАНТЫ НА МАРС',  x:-0.64, z:0.55,  face:Math.PI/2 },
+  { id:'braceL',  name:'ЛЕВЫЙ БРАС',     x:1.45,  z:-0.8,  face:Math.atan2(1,-0.5) },
+  { id:'braceR',  name:'ПРАВЫЙ БРАС',    x:-1.45, z:-0.8,  face:Math.atan2(-1,-0.5) },
+  { id:'capstan', name:'ШПИЛЬ',          x:0,     z:2.28,  face:0 },
+  { id:'bow',     name:'НОСОВОЙ КОНЕЦ',  x:0,     z:5.0,   face:0, rope:0 },
+  { id:'stern',   name:'КОРМОВОЙ КОНЕЦ', x:0.75,  z:-5.45, face:Math.PI, rope:1 },
+];
+STATIONS.forEach(s => s.by = null);
+const STN = Object.fromEntries(STATIONS.map(s => [s.id, s]));
+const CAPSTAN = { x:0, z:3.4 }, NEST_Y = 7.45;
+const OBST = [ { x:0, z:0.5, r:0.3 }, { x:0, z:3.4, r:0.62 }, { x:0, z:-4.45, r:0.28 } ];   // мачта, шпиль, стойка штурвала
+
 function buildShip() {
   const v = 0.5, solid = new Map(), key = (x,y,z) => x+','+y+','+z;
   const hwAt = (iz, iy) => {
     const t = (iz+12)/24;
-    let prof = t > 0.6 ? Math.sqrt(Math.max(0, 1 - ((t-0.6)/0.42)**2)) : t < 0.1 ? 0.78 + t/0.1*0.22 : 1;
+    const prof = hullProf(t);
     const wl = 0.45 + 0.55*(iy+3)/3;
     return Math.round(4.3*prof*Math.min(1,wl));
   };
@@ -779,14 +803,28 @@ function buildShip() {
   const woodDark = lam(TX.wood,'#5a3a22'), iron = lam(null,'#2a2a2e');
   const mk = (geo, mat, x,y,z, parent=shipG) => { const m = new T.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = true; parent.add(m); return m; };
   mk(box(0.42,10.2,0.42), woodDark, 0, 5.6, 0.5);                 // мачта
-  mk(box(1.4,0.3,1.4), woodDark, 0, 7.3, 0.5);                    // марс (площадка)
+  // воронье гнездо: площадка с бортиком на мачте и ванты-лестница
+  const nest = new T.Group(); nest.position.set(0, 0, 0.5); shipG.add(nest);
+  mk(box(1.5,0.3,1.5), woodDark, 0, 7.3, 0, nest);
+  for (const [x,z,w,d] of [[0,0.72,1.5,0.1],[0,-0.72,1.5,0.1],[0.72,0,0.1,1.5],[-0.72,0,0.1,1.5]]) mk(box(w,0.5,d), woodDark, x, 7.7, z, nest);
+  const ropeMatL = lam(null,'#b08a52');
+  for (const s of [-1,1]) { const st = mk(box(0.06,6.2,0.06), ropeMatL, -0.34, 4.15, s*0.2, nest); st.castShadow = false; }
+  for (let y=1.2; y<7.1; y+=0.42) { const r = mk(box(0.05,0.05,0.46), ropeMatL, -0.34, y, 0, nest); r.castShadow = false; }
+  // нагели для брасов у бортов и для фала у мачты
+  for (const s of [-1,1]) mk(box(0.14,0.3,0.14), woodDark, s*1.85, 0.95, -0.8);
+  mk(box(0.12,0.3,0.12), woodDark, 0.33, 0.85, 0.5);
+  // метки постов на палубе
+  const marks = STATIONS.map(s => {
+    const m = new T.Mesh(box(0.46,0.04,0.46), lam(null,'#ffd84a',{ emissive:'#ffd84a', emissiveIntensity:0.2, transparent:true, opacity:0.85 }));
+    m.position.set(s.x, deckY(s.z) + 0.02, s.z); shipG.add(m); return m;
+  });
   const bs = mk(box(0.28,0.28,4.2), woodDark, 0, 1.3, 7.6); bs.rotation.x = -0.32; // бушприт
   for (const s of [-1,1]) for (const z of [-1.0, 2.4]) { const cn = mk(box(0.32,0.32,1.0), iron, s*2.0, 0.3, z); cn.rotation.y = s*Math.PI/2; }
   mk(box(0.3,0.4,0.3), lam(null,'#ffe28a',{ emissive:'#ffb300', emissiveIntensity:0.8 }), -1.2, 1.9, -6.0);
   mk(box(0.3,0.4,0.3), lam(null,'#ffe28a',{ emissive:'#ffb300', emissiveIntensity:0.8 }), 1.2, 1.9, -6.0);
   // штурвал
   const wheel = new T.Group(); wheel.position.set(0, 1.95, -4.4); shipG.add(wheel);
-  mk(box(0.2,0.9,0.2), woodDark, 0, -0.5, -0.1);
+  mk(box(0.2,0.9,0.2), woodDark, 0, 1.45, -4.5);
   for (let k=0;k<4;k++) { const sp = new T.Mesh(box(0.1,1.1,0.1), woodDark); sp.rotation.z = k*Math.PI/4; wheel.add(sp); }
   // лебёдка (шпиль)
   const capstan = new T.Group(); capstan.position.set(0, 0.5, 3.4); shipG.add(capstan);
@@ -818,9 +856,27 @@ function buildShip() {
     const m = new T.Mesh(crateGeo, crateMat('rum')); m.position.set((k%2) ? 0.5 : -0.5, 0.5 + 0.45 + layer*0.9, -1.6 - Math.floor(k/2)*1.0);
     m.castShadow = true; m.visible = false; shipG.add(m); crates.push(m);
   }
-  Object.assign(shipParts, { hull, wheel, capstan, rudder, yard, sails, sailMat, flag, flagGeo, flagBase, crates });
+  Object.assign(shipParts, { hull, wheel, capstan, rudder, yard, sails, sailMat, flag, flagGeo, flagBase, crates, nest, marks });
 }
 buildShip();
+
+// ================= Матрос (воксельный человечек) =================
+function buildSailor() {
+  const g = new T.Group(); shipG.add(g);
+  const part = (w,h,d,col,x,y,z,parent=g) => { const m = new T.Mesh(box(w,h,d), lam(null,col)); m.position.set(x,y,z); m.castShadow = true; parent.add(m); return m; };
+  const limb = (w,h,d,col,x,y,z) => { const p = new T.Group(); p.position.set(x,y,z); g.add(p); const m = part(w,h,d,col,0,-h/2,0,p); return p; };
+  const legL = limb(0.14,0.4,0.15,'#2b3a55', 0.09,0.4,0), legR = limb(0.14,0.4,0.15,'#2b3a55', -0.09,0.4,0);
+  part(0.34,0.34,0.2,'#efe6d2', 0,0.57,0);           // рубаха
+  part(0.36,0.07,0.22,'#3b2a1a', 0,0.43,0);          // пояс
+  part(0.34,0.06,0.21,'#c0392b', 0,0.66,0.001);      // полоска
+  part(0.25,0.25,0.25,'#e0ac7a', 0,0.87,0);          // голова
+  part(0.27,0.08,0.27,'#c0392b', 0,1.02,0);          // бандана
+  part(0.06,0.05,0.02,'#1b1030', 0.06,0.9,0.126); part(0.06,0.05,0.02,'#1b1030', -0.06,0.9,0.126);
+  const armL = limb(0.1,0.34,0.11,'#e0ac7a', 0.225,0.72,0), armR = limb(0.1,0.34,0.11,'#e0ac7a', -0.225,0.72,0);
+  return { g, legL, legR, armL, armR };
+}
+const sailor = buildSailor();
+const crew = { x:0, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, walk:0, capA:Math.PI, moving:false, prevUp:false, prevDn:false };
 
 // ================= Состояние игры =================
 const ship = {};
@@ -842,6 +898,10 @@ function resetGame() {
   const side = 1, c = p.local(11.2, side*(PIER.W/2 + 2.62));
   Object.assign(ship, { x:c.x, z:c.z, psi:p.ang, u:0, v:0, r:0, rudder:0, yard:0, area:0, areaT:0, hull:100, sail:100,
     heel:0, roll:0, pitch:0, y:0, cargo:[], sinking:0, thrust:0, F:{Ff:0,Fr:0,pn:0}, winch:false });
+  STATIONS.forEach(s => s.by = null);
+  Object.assign(crew, { x:0.9, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, capA:Math.PI, moving:false });
+  viewMul = 1; applyCam();
+  resetFog(); reveal(ship.x, ship.z, 40);
   ropes[0] = ropes[1] = null;
   const bowB = p.bollards.find(b => b.b > 0 && b.a > 10), sternB = p.bollards.find(b => b.b > 0 && b.a < 10);
   [bowB, sternB].forEach((bl, i) => { const w = shipLocal(ATTACH[i]); ropes[i] = { bl, L: Math.hypot(bl.x-w.x, bl.z-w.z) + 0.15, T:0, prevD:0 }; });
@@ -876,20 +936,20 @@ function apparent() {
   return { x:ax, z:az, Af: ax*f.x + az*f.z, Ar: ax*r.x + az*r.z };
 }
 
-const input = { rudL:false, rudR:false, sailUp:false, sailDn:false, yardL:false, yardR:false, rope:false, winch:false };
+// up/dn/lf/rt — кнопки игрока; rud/sail/yard/winch/slack/hand — что сейчас делает матрос на посту
+const input = { up:false, dn:false, lf:false, rt:false, rud:0, sail:0, yard:0, winch:false, slack:false, hand:-1 };
 
 function physicsStep(dt) {
-  // руль: держишь — поворачивается, отпустил — сам возвращается
-  const rIn = (input.rudR ? 1 : 0) - (input.rudL ? 1 : 0);
-  if (rIn) ship.rudder = clamp(ship.rudder + rIn*1.6*dt, -1, 1);
-  else ship.rudder -= clamp(ship.rudder, -1.1*dt, 1.1*dt);
-  // паруса
-  const aIn = (input.sailUp ? 1 : 0) - (input.sailDn ? 1 : 0);
+  // руль: у штурвала крутишь, отошёл — штурвал стоит как оставил
+  const rIn = input.rud;
+  if (rIn) ship.rudder = clamp(ship.rudder + rIn*1.3*dt, -1, 1);
+  // паруса: фал поднимает и спускает
+  const aIn = input.sail;
   ship.areaT = clamp(ship.areaT + aIn*0.45*dt, 0, 1);
   ship.area += clamp(ship.areaT - ship.area, -0.6*dt, 0.6*dt);
   const ap = apparent();
-  if (S.assist === 2) { const bb = bestYard(ap.Af, ap.Ar).b; ship.yard += clamp(bb - ship.yard, -0.9*dt, 0.9*dt); }
-  else { const yIn = (input.yardR ? 1 : 0) - (input.yardL ? 1 : 0); ship.yard = clamp(ship.yard + yIn*0.9*dt, -YARD_MAX, YARD_MAX); }
+  // рея: брасы у бортов
+  ship.yard = clamp(ship.yard + input.yard*0.8*dt, -YARD_MAX, YARD_MAX);
 
   const eff = 0.3 + 0.7*ship.sail/100;
   const F = sailForce(ap.Af, ap.Ar, ship.yard, ship.area*eff);
@@ -913,6 +973,8 @@ function physicsStep(dt) {
     const w = shipLocal(ATTACH[i]);
     const dx = rp.bl.x - w.x, dz = rp.bl.z - w.z, d = Math.hypot(dx, dz) || 0.001;
     if (input.winch && rp.L > 2.4) rp.L = Math.max(2.4, rp.L - 1.1*dt);
+    if (input.slack) rp.L = Math.min(16, rp.L + 1.4*dt);
+    if (input.hand === i && rp.L > 2.4) rp.L = Math.max(2.4, rp.L - 0.4*dt);
     const ext = d - rp.L, rate = (d - (rp.prevD || d)) / dt; rp.prevD = d;
     let Tn = 0;
     if (ext > 0) Tn = 7*ext + Math.max(0, rate)*2.2;
@@ -1005,23 +1067,19 @@ function hit(sp, w, msg) {
 function sink() { if (state !== 'play') return; state = 'sinking'; ship.sinking = 0.001; ropes[0] = ropes[1] = null; sfx('thud'); }
 
 // ================= Канат: бросок и лебёдка =================
-function ropeCandidate() {
+function ropeCandidate(i) {
   let best = null;
-  for (let i=0;i<2;i++) {
-    if (ropes[i]) continue;
-    const w = shipLocal(ATTACH[i]);
-    for (const bl of BOLLARDS) {
-      if (ropes.some(r => r && r.bl === bl)) continue;
-      const d = Math.hypot(bl.x - w.x, bl.z - w.z);
-      if (!best || d < best.d) best = { i, bl, d };
-    }
+  const w = shipLocal(ATTACH[i]);
+  for (const bl of BOLLARDS) {
+    if (ropes.some(r => r && r.bl === bl)) continue;
+    const d = Math.hypot(bl.x - w.x, bl.z - w.z);
+    if (!best || d < best.d) best = { i, bl, d };
   }
   return best;
 }
-function ropeDown() {
-  if (state !== 'play' || throwSt || flying) return;
-  if (ropes[0] && ropes[1]) { toast('Оба каната уже закреплены. Отдать швартовы: X', '', 2000); return; }
-  const c = ropeCandidate();
+function ropeDown(i) {
+  if (state !== 'play' || throwSt || flying || ropes[i]) return;
+  const c = ropeCandidate(i);
   if (!c || c.d > MAX_THROW + 1) { toast('Кнехт слишком далеко' + (c ? ' (' + Math.round(c.d) + ' м). Подойди ближе 13 м' : ''), 'warn', 2200); return; }
   throwSt = { t0: simT, cand: c, power: 0 };
 }
@@ -1036,10 +1094,10 @@ function ropeUp() {
   throwSt = null; sfx('throw');
 }
 function throwPower() { const t = (simT - throwSt.t0) / 1.5; return 0.5 - 0.5*Math.cos(t*Math.PI*2); }
-function releaseRopes() {
-  if (!ropes[0] && !ropes[1]) return;
-  ropes[0] = ropes[1] = null; toast('Швартовы отданы. Ставь паруса!', '', 2200); sfx('throw');
-  if (tut === 1) setTut(2);
+function releaseRope(i) {
+  if (!ropes[i]) return;
+  ropes[i] = null; sfx('throw');
+  toast((i ? 'Кормовой' : 'Носовой') + ' конец отдан.' + (ropes[1-i] ? ' Отдай и ' + (i ? 'носовой' : 'кормовой') : ' Ставь парус!'), '', 2200);
 }
 function updateThrow(dt) {
   if (throwSt) throwSt.power = throwPower();
@@ -1050,19 +1108,19 @@ function updateThrow(dt) {
       if (f.ok) {
         const w = attachWorld(f.i);
         ropes[f.i] = { bl: f.bl, L: Math.hypot(f.bl.x - w.x, f.bl.z - w.z) + 0.3, T:0, prevD:0 };
-        toast((f.i ? 'Кормовой' : 'Носовой') + ' канат на кнехте! Подтяни лебёдкой (R)', 'good', 2600); sfx('clunk');
+        toast((f.i ? 'Кормовой' : 'Носовой') + ' канат на кнехте! Подтяни шпилем', 'good', 2600); sfx('clunk');
       } else { splash(f.to.x, f.to.z, 12); toast('Мимо! Канат в воде. Попробуй ещё раз', 'warn', 2000); sfx('splash'); }
     }
   }
 }
 
 // ---------- Отрисовка канатов из маленьких вокселей ----------
-const ROPE_SEG = 26, ROPE_MAX = 3*ROPE_SEG + 40;
+const ROPE_SEG = 26, ROPE_MAX = 3*ROPE_SEG + 80;
 const ropeMesh = new T.InstancedMesh(box(0.11,0.11,1), lam(null,'#ffffff'), ROPE_MAX);
 ropeMesh.frustumCulled = false; ropeMesh.castShadow = true; ropeMesh.setColorAt(0, new T.Color('#ffffff')); scene.add(ropeMesh);
 const markMesh = new T.InstancedMesh(box(0.25,0.08,0.25), lam(null,'#ffffff',{ emissive:'#ffffff', emissiveIntensity:0.4 }), 40);
 markMesh.frustumCulled = false; markMesh.setColorAt(0, new T.Color('#ffffff')); scene.add(markMesh);
-const _a = new T.Vector3(), _b = new T.Vector3();
+const _a = new T.Vector3(), _b = new T.Vector3(), _r1 = new T.Vector3(), _r2 = new T.Vector3();
 let ropeN = 0, markN = 0;
 function ropeSeg(ax,ay,az, bx,by,bz, color) {
   if (ropeN >= ROPE_MAX) return;
@@ -1105,6 +1163,16 @@ function drawRopes() {
     for (let k=0;k<8;k++) { const a = k/8*Math.PI*2; mark(lx + Math.cos(a)*0.6, Math.max(waveH(lx,lz)+0.1, lvlAt(lx,lz) ? 1.05 : 0.1), lz + Math.sin(a)*0.6, near ? '#8be04e' : '#ff6b6b', 0.9); }
     const pul = 1 + Math.sin(simT*10)*0.2;
     for (let k=0;k<6;k++) { const a = k/6*Math.PI*2 + simT; mark(c.bl.x + Math.cos(a)*0.8*pul, c.bl.y + 0.2, c.bl.z + Math.sin(a)*0.8*pul, '#ffd84a', 0.7); }
+  }
+  // такелаж: брасы от ноков реи к нагелям у бортов, фал вдоль мачты
+  for (const s of [1,-1]) {
+    const a = shipParts.yard.localToWorld(_r1.set(s*3.3, 5.4, 0)), b = shipG.localToWorld(_r2.set(s*1.85, 1.1, -0.8));
+    const act = crew.work && crew.st && crew.st.id === (s > 0 ? 'braceL' : 'braceR');
+    drawCurve({ x:a.x, y:a.y, z:a.z }, { x:b.x, y:b.y, z:b.z }, 0.3, act ? '#ffe08a' : '#c8a46a', 7);
+  }
+  {
+    const a = shipParts.yard.localToWorld(_r1.set(0.22, 5.5, 0.05)), b = shipG.localToWorld(_r2.set(0.33, 1.0, 0.5));
+    drawCurve({ x:a.x, y:a.y, z:a.z }, { x:b.x, y:b.y, z:b.z }, 0.02, crew.work && crew.st === STN.halyard ? '#ffe08a' : '#c8a46a', 5);
   }
   // кран: трос до крюка рисуется в updateCranes
   for (let i=ropeN;i<ROPE_MAX;i++) ropeMesh.setMatrixAt(i, HIDE);
@@ -1212,7 +1280,7 @@ function updateCranes(dt) {
           } else {
             const price = p.price; gold += price; floatText('+' + price + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
             p.price = Math.max(Math.round(p.base*0.6), p.price - 1);
-            if (tut === 6 && !ship.cargo.some(c => c.good === p.wants)) setTut(7);
+            if (tut === 7 && !ship.cargo.some(c => c.good === p.wants)) setTut(8);
           }
         }
         if (tk.phase >= 6) cr.task = null;
@@ -1240,27 +1308,40 @@ function updateCrates() {
 
 // ================= Обучение =================
 const TUT = [
-  'Ты в <b>Порт-Рояле</b>. Корабль у причала. Купи ром и погрузи краном: кнопка <b>КУПИТЬ</b> или <b>G</b>. Хватит 4 ящиков.',
-  'Груз на борту! Отдай швартовы: <b>X</b> (на телефоне кнопка ОТДАТЬ).',
-  'Подними паруса: <b>W</b>/<b>↑</b>. Рули <b>A</b>/<b>D</b>. Крути рею <b>Q</b>/<b>E</b>, чтобы полоса <b>ТЯГА</b> стала зелёной. На компасе голубая стрелка — ветер.',
-  'Плыви в <b>Бухту Чаек</b>, она мигает на карте. Против ветра не пройти: иди галсами, зигзагом. Осторожно, рифы посередине!',
-  'Бухта рядом. Убери паруса <b>S</b>/<b>↓</b> и подходи к причалу медленно, бортом.',
-  'Держи <b>F</b>, <b>пробел</b> или кнопку <b>КАНАТ</b>: метка бегает туда-сюда. Отпусти, когда она станет зелёной на кнехте. Нужны два каната: нос и корма. Подтяни лебёдкой <b>R</b>.',
+  'Ты матрос в <b>Порт-Рояле</b>. Ходи по палубе {MOVE}. Сначала купи ром: кнопка <b>КУПИТЬ</b> или <b>G</b>, кран погрузит ящики. Хватит 4.',
+  'Груз на борту! Отдай швартовы: подойди к светящейся метке на носу, нажми <b>{E}</b> и <b>↓</b>. Потом то же на корме.',
+  'Подними парус: встань к <b>ФАЛУ</b> у мачты, <b>{E}</b>, держи <b>↑</b>.',
+  'Поверни рею: у борта тяни <b>БРАС</b> (<b>↑</b>), пока полоса <b>ТЯГА</b> не станет зелёной. Рули на корме у <b>ШТУРВАЛА</b>: <b>←/→</b>. Голубая стрелка на компасе — ветер.',
+  'Плыви в <b>Бухту Чаек</b>, она мигает на карте. Залезь по вантам на <b>МАРС</b>: оттуда видно дальше и на карте открывается море. Осторожно, рифы посередине!',
+  'Бухта рядом. Спусти парус у <b>ФАЛА</b> (<b>↓</b>) и подходи к причалу медленно, бортом.',
+  'Встань на нос, <b>{E}</b>, держи <b>↑</b>: метка бегает. Отпусти, когда она зелёная на кнехте. Потом корма. Подтяни корабль <b>ШПИЛЕМ</b> (<b>↑</b>).',
   'Пришвартован! Продай ром: кнопка <b>ПРОДАТЬ</b> или <b>G</b>.',
   'Отлично! Купи здесь табак и отвези в Порт-Роял. Цель: накопить <b>600 золота</b> на второй корабль.',
 ];
-function setTut(n) { tut = n; tutShownAt = simT; if (tut < TUT.length) showHint(TUT[tut]); }
+const keyText = s => s.replace(/\{E\}/g, TOUCH ? 'ДЕЙСТВИЕ' : 'E').replace(/\{MOVE\}/g, TOUCH ? 'кнопками <b>▲◀▶▼</b>' : '<b>WASD</b> или стрелками');
+function setTut(n) { tut = n; tutShownAt = simT; if (tut < TUT.length) showHint(keyText(TUT[tut])); }
+function tutTargets() {
+  if (state !== 'play') return [];
+  if (tut === 1) return [ropes[0] ? 'bow' : null, ropes[1] ? 'stern' : null];
+  if (tut === 2 || tut === 5) return ['halyard'];
+  if (tut === 3) return ship.thrust < 0.6 ? ['braceL','braceR'] : ['helm'];
+  if (tut === 4) return ['mast'];
+  if (tut === 6) return !ropes[0] ? ['bow'] : !ropes[1] ? ['stern'] : ['capstan'];
+  return [];
+}
 let tutShownAt = 0;
 function updateTut() {
   if (state !== 'play') return;
   const ms = mooredState();
   if (tut === 0 && ship.cargo.length >= 4) setTut(1);
   if (tut === 1 && !ropes[0] && !ropes[1]) setTut(2);
-  if (tut === 2 && ship.area > 0.5 && ship.u > 1.2) setTut(3);
-  if (tut === 3) { const B = PORTS[1]; if (Math.hypot(ship.x - B.o.x, ship.z - B.o.z) < 40) setTut(4); }
-  if (tut === 4) { const B = PORTS[1]; if (Math.hypot(ship.x - B.o.x, ship.z - B.o.z) < 22 && ship.area < 0.3) setTut(5); }
-  if ((tut === 4 || tut === 5) && ms.ok && ms.p === PORTS[1]) setTut(6);
-  if (tut === 7 && simT - tutShownAt > 12) { tut = 8; hideHint(); }
+  if (tut === 2 && ship.area > 0.5) setTut(3);
+  if (tut === 3 && ship.area > 0.3 && ship.u > 1.2) setTut(4);
+  const B = PORTS[1], dB = Math.hypot(ship.x - B.o.x, ship.z - B.o.z);
+  if (tut === 4 && dB < 40) setTut(5);
+  if (tut === 5 && dB < 22 && ship.area < 0.3) setTut(6);
+  if (tut >= 3 && tut <= 6 && ms.ok && ms.p === B) setTut(7);
+  if (tut === 8 && simT - tutShownAt > 12) { tut = 9; hideHint(); }
 }
 
 // ================= Интерфейс =================
@@ -1375,7 +1456,7 @@ function drawCompass() {
   line(g, tx, ty, tx - ux*5 + uy*4, ty - uy*5 - ux*4, '#8fd3ff', 2);
   // лучший угол реи (подсказка)
   const ap = apparent();
-  if (S.assist >= 1 && ship.area > 0.02) {
+  if (S.assist === 1 && ship.area > 0.02) {
     const b = bestYard(ap.Af, ap.Ar).b, cx = Math.cos(b), sy2 = Math.sin(b);
     for (let k=-17;k<=17;k+=3) g.fillStyle = '#fff3d6', g.fillRect(Math.round(C + cx*k), Math.round(C - 4 + sy2*k), 1, 1);
   }
@@ -1400,9 +1481,14 @@ const mapBase = document.createElement('canvas'); mapBase.width = mapBase.height
   }
   for (const p of PORTS) { const e = p.local(PIER.L, 0); g.fillStyle = '#8a5a34'; line(g, p.o.x*s, p.o.z*s, e.x*s, e.z*s, '#6b4423'); }
 }
+const fogC = document.createElement('canvas'); fogC.width = fogC.height = 128;
+const fg = fogC.getContext('2d');
+function resetFog() { fg.globalCompositeOperation = 'source-over'; fg.fillStyle = '#0e1a28'; fg.fillRect(0,0,128,128); }
+function reveal(x, z, r) { const s = 128/WS; fg.globalCompositeOperation = 'destination-out'; fg.fillStyle = '#000'; fg.beginPath(); fg.arc(x*s, z*s, r*s, 0, Math.PI*2); fg.fill(); }
 function drawMini() {
   const g = mg, s = 128/WS;
   g.drawImage(mapBase, 0, 0);
+  g.drawImage(fogC, 0, 0);
   const gp = PORTS[goalPort], blink = Math.floor(performance.now()/350) % 2;
   for (const p of PORTS) {
     const e = p.local(PIER.L*0.6, 0);
@@ -1479,10 +1565,12 @@ $('opts').addEventListener('click', e => {
 });
 $('helpText').innerHTML = [
   '<div><i>ЦЕЛЬ.</i> Вози грузы между портами и накопи <b>600 золота</b> на второй корабль. Ром дёшев в Порт-Рояле и дорог в Бухте Чаек, табак наоборот.</div>',
-  '<div><i>РУЛЬ</i> — <b>A/D</b> или <b>←/→</b>. Отпустишь — руль сам встанет прямо. Без хода корабль почти не поворачивает.</div>',
-  '<div><i>ПАРУСА</i> — <b>W/S</b> или <b>↑/↓</b>: поставить или убрать. <i>РЕЯ</i> — <b>Q/E</b>: поверни рею так, чтобы ветер дул в парус. Полоса <b>ТЯГА</b> на панели и цвет реи на компасе подскажут: зелёный — хорошо, красный — парус работает назад.</div>',
+  '<div><i>ТЫ МАТРОС.</i> Ходи по палубе <b>WASD</b> или стрелками. У каждой снасти светится метка: подойди и нажми <b>E</b> (или <b>пробел</b>), чтобы взяться. Теми же стрелками работаешь на посту, <b>E</b> — отойти. Нажмёшь стрелку вбок — отпустишь снасть и пойдёшь.</div>',
+  '<div><i>ШТУРВАЛ</i> на корме — <b>←/→</b>. Отошёл — штурвал остаётся как был. Без хода корабль почти не поворачивает.</div>',
+  '<div><i>ФАЛ</i> у мачты — <b>↑</b> поднять парус, <b>↓</b> спустить. <i>БРАСЫ</i> у бортов — <b>↑</b> тянуть рею к своему борту, <b>↓</b> травить. Поверни рею так, чтобы ветер дул в парус: полоса <b>ТЯГА</b> и цвет реи на компасе подскажут, зелёный — хорошо, красный — парус работает назад.</div>',
+  '<div><i>МАРС</i> — воронье гнездо на мачте. Лезь по вантам: <b>↑</b> вверх, <b>↓</b> вниз. Сверху видно намного дальше, и на карте открывается море. Пока ты наверху, у штурвала никого нет.</div>',
   '<div><i>ВЕТЕР</i> — голубая стрелка на компасе показывает, куда он дует. Он меняется. Прямо против ветра не пройти: иди галсами под углом. Перед шквалом прозвенит колокол: убавь паруса, иначе порвёшь.</div>',
-  '<div><i>ШВАРТОВКА.</i> Убери паруса, подойди к причалу бортом и медленно. Держи <b>F</b> или <b>пробел</b>: метка броска бегает туда-сюда. Отпусти, когда она зелёная на кнехте. Нужны два каната, с носа и с кормы. <b>R</b> — лебёдка подтягивает корабль, но не тяни слишком сильно: канат лопнет. <b>X</b> — отдать швартовы.</div>',
+  '<div><i>ШВАРТОВКА.</i> Спусти парус, подойди к причалу бортом и медленно. Встань на нос или корму, держи <b>↑</b>: метка броска бегает туда-сюда. Отпусти, когда она зелёная на кнехте. Нужны два каната. <i>ШПИЛЬ</i> — <b>↑</b> выбирает оба каната и подтягивает корабль, <b>↓</b> травит. Не перетяни: канат лопнет. Отдать конец — <b>↓</b> на носу или корме.</div>',
   '<div><i>В ПОРТУ</i> — <b>G</b> или кнопки панели: кран грузит и выгружает ящики. <b>H</b> — ремонт за золото.</div>',
   '<div><i>КАМЕРА</i> — колесо мыши или <b>+/−</b>, <b>C</b> меняет вид. <b>M</b> — звук, <b>Esc</b> — пауза.</div>',
 ].join('');
@@ -1513,7 +1601,7 @@ function togglePause() {
 const isMenuState = () => state === 'menu' || state === 'pause' || state === 'over';
 
 // ================= Клавиатура и тач =================
-const KEYMAP = { KeyA:'rudL', ArrowLeft:'rudL', KeyD:'rudR', ArrowRight:'rudR', KeyW:'sailUp', ArrowUp:'sailUp', KeyS:'sailDn', ArrowDown:'sailDn', KeyQ:'yardL', KeyE:'yardR' };
+const KEYMAP = { KeyW:'up', ArrowUp:'up', KeyS:'dn', ArrowDown:'dn', KeyA:'lf', ArrowLeft:'lf', KeyD:'rt', ArrowRight:'rt' };
 addEventListener('keydown', e => {
   const c = e.code;
   if (isMenuState()) {
@@ -1522,9 +1610,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (KEYMAP[c]) { e.preventDefault(); input[KEYMAP[c]] = true; return; }
-  if ((c === 'KeyF' || c === 'Space') && !e.repeat) { e.preventDefault(); ropeDown(); }
-  if (c === 'KeyR') { input.winch = true; }
-  if (c === 'KeyX' && !e.repeat) releaseRopes();
+  if ((c === 'KeyE' || c === 'KeyF' || c === 'Space') && !e.repeat) { e.preventDefault(); interact(); }
   if (c === 'KeyG' && !e.repeat) portKey();
   if (c === 'KeyH' && !e.repeat) portRepair();
   if (c === 'KeyC' && !e.repeat) { S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toast(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); }
@@ -1536,10 +1622,8 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => {
   const c = e.code;
   if (KEYMAP[c]) input[KEYMAP[c]] = false;
-  if (c === 'KeyF' || c === 'Space') ropeUp();
-  if (c === 'KeyR') input.winch = false;
 });
-addEventListener('blur', () => { for (const k in input) input[k] = false; if (throwSt) throwSt = null; });
+addEventListener('blur', () => { input.up = input.dn = input.lf = input.rt = false; if (throwSt) throwSt = null; });
 addEventListener('wheel', e => { if (!isMenuState()) zoomBy(e.deltaY > 0 ? 1.1 : 0.9); }, { passive:true });
 
 function pressHold(el, down, up) {
@@ -1554,19 +1638,183 @@ function pressHold(el, down, up) {
   el.addEventListener('contextmenu', e => e.preventDefault());
 }
 const holdKey = k => [() => input[k] = true, () => input[k] = false];
-pressHold($('tRudL'), ...holdKey('rudL')); pressHold($('tRudR'), ...holdKey('rudR'));
-pressHold($('tSailUp'), ...holdKey('sailUp')); pressHold($('tSailDn'), ...holdKey('sailDn'));
-pressHold($('tYardL'), ...holdKey('yardL')); pressHold($('tYardR'), ...holdKey('yardR'));
-pressHold($('tWinch'), ...holdKey('winch'));
-pressHold($('tRope'), () => ropeDown(), () => ropeUp());
-pressHold($('tFree'), () => releaseRopes());
+pressHold($('tUp'), ...holdKey('up')); pressHold($('tDn'), ...holdKey('dn'));
+pressHold($('tLf'), ...holdKey('lf')); pressHold($('tRt'), ...holdKey('rt'));
+pressHold($('tAct'), () => interact());
 pressHold($('tPause'), () => togglePause());
 pressHold($('tZoomIn'), () => zoomBy(0.8)); pressHold($('tZoomOut'), () => zoomBy(1.25));
 pressHold($('tCam'), () => { S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); });
 
+// ================= Матрос: ходьба и работа на постах =================
+function nearStation() {
+  let best = null, bd = 0.72;
+  for (const s of STATIONS) {
+    if (s.by && s.by !== crew) continue;
+    const d = Math.hypot(crew.x - s.x, crew.z - s.z);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best;
+}
+function grab(s) {
+  crew.st = s; s.by = crew; crew.work = false; crew.climb = 0;
+  if (s.id === 'capstan') crew.capA = Math.atan2(crew.x - CAPSTAN.x, crew.z - CAPSTAN.z);
+  crew.prevUp = input.up; crew.prevDn = input.dn;
+  sfx('clunk');
+}
+function leaveStation() {
+  const s = crew.st; if (!s) return true;
+  if (s.id === 'mast' && crew.climb > 0.02) { toast('Сначала спустись с марса: ↓', 'warn', 1600); return false; }
+  if (throwSt) throwSt = null;
+  s.by = null; crew.st = null; crew.work = false;
+  return true;
+}
+function interact() {
+  if (state !== 'play') return;
+  if (crew.st) { leaveStation(); return; }
+  const s = nearStation();
+  if (s) grab(s); else toast('Тут не за что взяться. Подойди к светящейся метке', '', 1500);
+}
+function deckCollide() {
+  crew.z = clamp(crew.z, -5.7, 5.7);
+  let lim = Math.max(0, deckHalf(crew.z) - 0.42);
+  crew.x = clamp(crew.x, -lim, lim);
+  for (const o of OBST) {
+    const dx = crew.x - o.x, dz = crew.z - o.z, d = Math.hypot(dx, dz), m = o.r + 0.2;
+    if (d < m) { if (d > 1e-4) { crew.x = o.x + dx/d*m; crew.z = o.z + dz/d*m; } else crew.x += m; }
+  }
+  const n = ship.cargo.length;
+  if (n) {                                   // ящики на палубе
+    const x0 = -1.15, x1 = 1.15, z1 = -0.95, z0 = n > 2 ? -3.25 : -2.25;
+    if (crew.x > x0 && crew.x < x1 && crew.z > z0 && crew.z < z1) {
+      const pen = [crew.x - x0, x1 - crew.x, crew.z - z0, z1 - crew.z], m = Math.min(...pen);
+      if (m === pen[0]) crew.x = x0; else if (m === pen[1]) crew.x = x1; else if (m === pen[2]) crew.z = z0; else crew.z = z1;
+    }
+  }
+  lim = Math.max(0, deckHalf(crew.z) - 0.42);
+  crew.x = clamp(crew.x, -lim, lim);
+}
+function updateCrew(dt) {
+  input.rud = 0; input.sail = 0; input.yard = 0; input.winch = false; input.slack = false; input.hand = -1;
+  const U = (input.up ? 1 : 0) - (input.dn ? 1 : 0), Rr = (input.rt ? 1 : 0) - (input.lf ? 1 : 0);
+  const upEdge = U > 0 && !crew.prevUp, dnEdge = U < 0 && !crew.prevDn;
+  crew.work = false;
+  // нажал стрелку, которой этот пост не пользуется, — отпускаешь снасть и идёшь
+  if (crew.st) { const other = crew.st.id === 'helm' ? U : Rr; if (other && !(crew.st.id === 'mast' && crew.climb > 0.02)) leaveStation(); }
+  const s = crew.st;
+  if (s) {
+    switch (s.id) {
+      case 'helm': input.rud = Rr; crew.work = !!Rr; break;
+      case 'halyard': input.sail = U; crew.work = !!U; break;
+      case 'braceL': input.yard = U > 0 ? -1 : U < 0 ? 0.5 : 0; crew.work = !!U; break;
+      case 'braceR': input.yard = U > 0 ? 1 : U < 0 ? -0.5 : 0; crew.work = !!U; break;
+      case 'capstan':
+        if (U > 0) input.winch = true; else if (U < 0) input.slack = true;
+        crew.work = !!U; crew.capA += U*1.2*dt; break;
+      case 'mast':
+        crew.climb = clamp(crew.climb + U*dt/2.6, 0, 1); crew.work = !!U && crew.climb > 0 && crew.climb < 1; break;
+      case 'bow': case 'stern': {
+        const i = s.rope;
+        if (ropes[i]) { if (U > 0) { input.hand = i; crew.work = true; } if (dnEdge) releaseRope(i); }
+        else if (!flying) {
+          if (upEdge && !throwSt) ropeDown(i);
+          if (U <= 0 && throwSt) ropeUp();
+          crew.work = !!throwSt;
+        }
+        break;
+      }
+    }
+    // встаём на место снасти
+    let tx = s.x, tz = s.z, tf = s.face;
+    if (s.id === 'capstan') { tx = CAPSTAN.x + Math.sin(crew.capA)*1.12; tz = CAPSTAN.z + Math.cos(crew.capA)*1.12; tf = crew.capA + Math.PI/2; }
+    if (s.id === 'mast' && crew.climb > 0) { tx = crew.climb > 0.98 ? -0.42 : -0.5; tz = 0.5; }
+    if ((s.id === 'bow' || s.id === 'stern') && (throwSt || ropes[s.rope])) {
+      const rp = ropes[s.rope], bl = rp ? rp.bl : throwSt.cand.bl, w = shipLocal(ATTACH[s.rope]);
+      const dx = bl.x - w.x, dz = bl.z - w.z;   // повернуться к кнехту
+      tf = Math.atan2(dx*Math.cos(ship.psi) - dz*Math.sin(ship.psi), dx*Math.sin(ship.psi) + dz*Math.cos(ship.psi));
+    }
+    const k = Math.min(1, dt*10);
+    crew.x += (tx - crew.x)*k; crew.z += (tz - crew.z)*k; crew.faceT = tf;
+    crew.moving = false;
+  } else {
+    if (U || Rr) {
+      // стрелки — по экрану, переводим в систему координат корабля
+      const cy = camYaw, wx = -Math.sin(cy)*U + Math.cos(cy)*Rr, wz = -Math.cos(cy)*U - Math.sin(cy)*Rr;
+      const wl = Math.hypot(wx, wz) || 1, c = Math.cos(ship.psi), sn = Math.sin(ship.psi);
+      const lx = (wx*c - wz*sn)/wl, lz = (wx*sn + wz*c)/wl;
+      crew.x += lx*2.8*dt; crew.z += lz*2.8*dt;
+      crew.faceT = Math.atan2(lx, lz); crew.moving = true;
+    } else crew.moving = false;
+    deckCollide();
+  }
+  crew.prevUp = U > 0; crew.prevDn = U < 0;
+  crew.face += angDiff(crew.face, crew.faceT) * Math.min(1, dt*12);
+  if (crew.st && crew.st.id === 'mast') crew.y = lerp(0.5, NEST_Y, crew.climb);
+  else crew.y += (deckY(crew.z) - crew.y) * Math.min(1, dt*12);
+  crew.nest = !!(crew.st && crew.st.id === 'mast' && crew.climb > 0.97);
+  if (crew.moving || (crew.work && crew.st && crew.st.id === 'capstan')) crew.walk += dt*10;
+}
+const _sp = new T.Vector3();
+function updateSailor(dt) {
+  const m = sailor, k = Math.min(1, dt*14);
+  m.g.position.set(crew.x, crew.y, crew.z); m.g.rotation.y = crew.face;
+  const sw = Math.sin(crew.walk), id = crew.st ? crew.st.id : '';
+  let la = 0, ra = 0, ll = 0, rl = 0;
+  if (id === 'mast' && crew.climb > 0 && crew.climb < 1) { const c = Math.sin(crew.climb*42); la = -2.7 + c*0.4; ra = -2.7 - c*0.4; ll = -0.7 + c*0.5; rl = -0.7 - c*0.5; }
+  else if (crew.moving) { la = sw*0.8; ra = -sw*0.8; ll = -sw*0.7; rl = sw*0.7; }
+  else if (id === 'helm') { la = -1.35 - input.rud*0.3; ra = -1.35 + input.rud*0.3; }
+  else if (id === 'capstan') { la = ra = -1.45; if (crew.work) { ll = -sw*0.6; rl = sw*0.6; } }
+  else if ((id === 'bow' || id === 'stern') && throwSt) { ra = -2.3 + Math.sin(simT*12)*0.9; la = -0.5; }
+  else if (crew.work) { const p = Math.sin(simT*9); la = -1.9 + p*0.6; ra = -1.9 - p*0.6; }
+  else if (id === 'mast' && crew.climb >= 1) { la = -0.3; ra = -2.4; }        // смотрит вдаль из-под ладони
+  else if (id) { la = ra = -0.6; }
+  m.armL.rotation.x = lerp(m.armL.rotation.x, la, k); m.armR.rotation.x = lerp(m.armR.rotation.x, ra, k);
+  m.legL.rotation.x = lerp(m.legL.rotation.x, ll, k); m.legR.rotation.x = lerp(m.legR.rotation.x, rl, k);
+  // метки постов: на посту — зелёная, рядом — жёлтая, куда идти по обучению — мигает
+  const near = crew.st ? null : nearStation(), tt = tutTargets(), blink = Math.sin(simT*8) > 0;
+  STATIONS.forEach((s, i) => {
+    const mk = shipParts.marks[i], mat = mk.material;
+    let c = '#7a6a40', e = 0.05;
+    if (crew.st === s) { c = '#8be04e'; e = 0.5; }
+    else if (near === s) { c = '#ffd84a'; e = 0.4 + 0.25*Math.sin(simT*6); }
+    else if (tt.includes(s.id)) { c = blink ? '#ff9a4a' : '#7a6a40'; e = blink ? 0.6 : 0.05; }
+    mat.color.set(c); mat.emissive.set(c); mat.emissiveIntensity = e;
+  });
+}
+// подсказка над головой матроса
+let promptCache = null;
+function stationKeys(s) {
+  switch (s.id) {
+    case 'helm': return '←/→ РУЛЬ';
+    case 'halyard': return '↑ ПОДНЯТЬ  ↓ СПУСТИТЬ';
+    case 'braceL': case 'braceR': return '↑ ТЯНУТЬ  ↓ ТРАВИТЬ';
+    case 'capstan': return '↑ ВЫБРАТЬ  ↓ ТРАВИТЬ';
+    case 'mast': return crew.climb >= 1 ? 'ВИДНО ДАЛЕКО  ↓ ВНИЗ' : '↑ ВВЕРХ  ↓ ВНИЗ';
+    case 'bow': case 'stern':
+      if (ropes[s.rope]) return '↑ ПОДТЯНУТЬ  ↓ ОТДАТЬ';
+      if (flying) return 'ЛЕТИТ...';
+      if (throwSt) return 'ОТПУСТИ ↑ НА ЗЕЛЁНОЙ';
+      return 'ДЕРЖИ ↑ — БРОСОК';
+  }
+  return '';
+}
+function updatePrompt() {
+  const el = $('act');
+  let txt = '';
+  if (state === 'play') {
+    const E = TOUCH ? 'ДЕЙСТВИЕ' : 'E';
+    if (crew.st) txt = crew.st.name + '<br><b>' + stationKeys(crew.st) + '</b>' + (crew.st.id === 'mast' && crew.climb > 0.02 ? '' : '  ' + E + ' ОТОЙТИ');
+    else { const s = nearStation(); if (s) txt = '<b>' + E + '</b> ' + s.name; }
+  }
+  if (txt !== promptCache) { promptCache = txt; el.innerHTML = txt; el.style.display = txt ? 'block' : 'none'; }
+  if (!txt) return;
+  sailor.g.localToWorld(_sp.set(0, 1.35, 0)).project(camera);
+  el.style.left = Math.round((_sp.x*0.5 + 0.5)*innerWidth) + 'px';
+  el.style.top = Math.round((-_sp.y*0.5 + 0.5)*innerHeight - 8) + 'px';
+}
+
 // ================= Главный цикл =================
 const camPos = { x:0, z:0 };
-let camYaw = Math.PI/4, shake = 0, lastFrame = performance.now(), lastMini = 0, hudT = 0;
+let camYaw = Math.PI/4, shake = 0, lastFrame = performance.now(), lastMini = 0, hudT = 0, lastReveal = -1;
 const _q = new T.Vector3();
 function updateShipVisual(dt) {
   // ход по волнам: высота, дифферент и крен
@@ -1583,7 +1831,7 @@ function updateShipVisual(dt) {
   shipParts.yard.rotation.y = -ship.yard;
   shipParts.rudder.rotation.y = ship.rudder*0.55;
   shipParts.wheel.rotation.z = -ship.rudder*2.5;
-  if (input.winch && (ropes[0] || ropes[1])) shipParts.capstan.rotation.y += dt*3;
+  shipParts.capstan.rotation.y = crew.capA + 0.35;
   // паруса: площадь (подъём/уборка) и пузо от ветра
   const ap = apparent(), am = Math.hypot(ap.Af, ap.Ar);
   const pn = ship.F.pn || 0, luff = ship.area > 0.03 && Math.abs(pn) < 0.18;
@@ -1616,6 +1864,7 @@ function updateShipVisual(dt) {
     if (Math.random() < sp*dt*4) { const s = Math.random() < 0.5 ? -1 : 1; spawn(ship.x + f.x*4.5 + r.x*s*1.8, 0, ship.z + f.z*4.5 + r.z*s*1.8, r.x*s*0.8, 0, r.z*s*0.8, R(0.8,1.4), '#ffffff', true, R(0.6,1.0)); }
     if (sp > 3.5 && Math.random() < dt*6) spawn(ship.x + f.x*6, waveH(ship.x+f.x*6, ship.z+f.z*6)+0.3, ship.z + f.z*6, f.x*sp*0.3 + R(-1,1), R(1.5,3), f.z*sp*0.3 + R(-1,1), 0.7, '#ffffff', false, 0.8);
   }
+  shipG.updateMatrixWorld(true);
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1624,7 +1873,7 @@ function frame(now) {
   if (running) {
     simT += dt;
     updateWind(dt);
-    if (state === 'play') { const n = 4; for (let i=0;i<n;i++) physicsStep(dt/n); updateThrow(dt); }
+    if (state === 'play') { updateCrew(dt); const n = 4; for (let i=0;i<n;i++) physicsStep(dt/n); updateThrow(dt); }
     updateCranes(dt);
     updateTut();
     if (state === 'play') {
@@ -1640,6 +1889,7 @@ function frame(now) {
     if (state === 'sinking' && ship.sinking > 3.2) { state = 'over'; goMenu('КОРАБЛЬ<br>ЗАТОНУЛ', 'Корпус не выдержал ударов. Золото: ' + gold + '.', 'ЕЩЁ РАЗ'); }
   } else if (state === 'menu') simT += dt*0.6, updateWind(0);
   updateShipVisual(dt);
+  updateSailor(dt);
   updateParts(running ? dt : 0);
   drawRopes();
   // камера
@@ -1652,12 +1902,18 @@ function frame(now) {
   const cy = camYaw + menuSpin, dist = 28.3;
   camera.position.set(camPos.x + Math.sin(cy)*dist + sx, 26, camPos.z + Math.cos(cy)*dist + sz);
   camera.lookAt(camPos.x + sx, 0, camPos.z + sz);
+  // с марса обзор шире
+  const vmT = crew.nest && state === 'play' ? 2.2 : 1;
+  if (Math.abs(vmT - viewMul) > 0.003) { viewMul += (vmT - viewMul) * Math.min(1, dt*2.2); applyCam(); }
+  if (state === 'play' && simT - lastReveal > 0.25) { lastReveal = simT; reveal(ship.x, ship.z, crew.nest ? 105 : 36); }
+  camera.updateMatrixWorld();
+  updatePrompt();
   sun.position.set(camPos.x - 16, 34, camPos.z + 10);
   sun.target.position.set(camPos.x, 0, camPos.z);
   updateWater(camPos.x, camPos.z);
   updateClouds(running || state === 'menu' ? dt : 0, camPos.x, camPos.z);
   updateRain(running ? dt : 0, camPos.x, camPos.z);
-  for (const p of PORTS) p.label.visible = Math.hypot(p.o.x - camPos.x, p.o.z - camPos.z) < 70;
+  for (const p of PORTS) p.label.visible = Math.hypot(p.o.x - camPos.x, p.o.z - camPos.z) < (crew.nest ? 150 : 70);
   // экранные кнопки прячем в меню
   $('touch').classList.toggle('off', isMenuState());
   $('helm').classList.toggle('hidden', isMenuState());
@@ -1669,7 +1925,7 @@ function frame(now) {
 
 // ================= Старт =================
 resetGame();
-goMenu('ПАРУСНИК<br>ЭПОХА ПАРУСА', 'Воксельный прототип: ветер, паруса, швартовка канатом и погрузка ящиков краном.');
+goMenu('ПАРУСНИК<br>ЭПОХА ПАРУСА', 'Воксельный прототип. Ты матрос: бегай по палубе, крути штурвал, тяни фал и брасы, лезь на марс, бросай канат на кнехт и крути шпиль.');
 requestAnimationFrame(frame);
 </script>
 </body>
