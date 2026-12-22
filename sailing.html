@@ -102,6 +102,16 @@
   #lobbyPlayers .lp span { flex:1; text-align:left; }
   #lobbyPlayers .lp b { color:#ffd84a; font-weight:normal; font-size:.8em; }
   #panelBots { width:min(520px,94vw); }
+  #panelFlag { width:min(540px,94vw); }
+  #flagNow { font-size:clamp(8px,1vw,11px); color:#fff3d6; margin:6px 0; }
+  #flagRows { display:flex; flex-direction:column; gap:5px; width:100%; }
+  #flagRows button { display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; padding:7px 10px; font-size:clamp(7px,0.9vw,10px); width:100%; }
+  #flagRows button span { font-size:clamp(6px,0.8vw,8px); line-height:1.5; opacity:.85; }
+  #repRows { width:100%; display:flex; flex-direction:column; gap:4px; margin-top:8px; }
+  .rep { display:grid; grid-template-columns:90px 1fr 130px; align-items:center; gap:8px; font-size:clamp(7px,0.9vw,9px); color:#fff3d6; }
+  .rep .rb { position:relative; height:10px; background:rgba(255,255,255,.12); border:2px solid rgba(255,243,214,.35); }
+  .rep .rb i { position:absolute; top:0; bottom:0; }
+  .rep .rb::after { content:''; position:absolute; left:50%; top:-2px; bottom:-2px; width:2px; background:#fff3d6; }
   #botNote { font-size:clamp(7px,0.95vw,10px); line-height:1.8; color:#fff3d6; text-align:center; }
   #botRows { width:100%; display:flex; flex-direction:column; gap:5px; max-height:46vh; overflow-y:auto; touch-action:pan-y; }
   #botRows .br { display:flex; align-items:center; gap:8px; background:rgba(12,12,22,.82); border:2px solid rgba(255,243,214,.35); padding:6px 8px; }
@@ -184,6 +194,7 @@
   body.tbtn #tStickL { display:none; }
   #tTop { position:absolute; right:calc(10px + env(safe-area-inset-right,0px)); top:calc(232px + env(safe-area-inset-top,0px)); display:flex; flex-direction:column; gap:6px; }
   #tTop button { width:44px; height:40px; font-size:16px; }
+  #tTop #tBots, #tTop #tFlag { font-size:9px; }
   @media (pointer:coarse), (max-width:820px) {
     #touch:not(.off) { display:block; }
     #hint { bottom:auto; top:calc(54px + env(safe-area-inset-top,0px)); left:8px; right:132px; transform:none; max-width:none; font-size:clamp(7px,2.2vw,10px); padding:7px 10px; line-height:1.7; }
@@ -260,6 +271,7 @@
     <button type="button" id="pRepair" class="alt2">РЕМОНТ</button>
     <button type="button" id="pAmmo" class="alt">ЗАРЯДЫ</button>
     <button type="button" id="pSupply" class="alt">ПРИПАСЫ</button>
+    <button type="button" id="pLetter" class="alt2 hidden">ГРАМОТА</button>
     <button type="button" id="pTavern" class="alt2">ТАВЕРНА</button>
   </div>
 </div>
@@ -281,6 +293,7 @@
     <button type="button" id="tZoomOut" aria-label="Отдалить">&#x2212;</button>
     <button type="button" id="tCam" aria-label="Камера">&#x25CE;</button>
     <button type="button" id="tBots" aria-label="Боты">БОТ</button>
+    <button type="button" id="tFlag" aria-label="Флаг">ФЛАГ</button>
   </div>
 </div>
 <div class="overlay" id="overlay">
@@ -321,6 +334,13 @@
     <div id="botRows"></div>
     <div class="rowbtns"><button id="botAll" type="button" class="alt2">НАНЯТЬ ВСЕХ</button><button id="botNone" type="button" class="alt">УБРАТЬ ВСЕХ</button></div>
     <div class="rowbtns"><button id="botPlay" type="button">В ИГРУ</button><button id="botBack" type="button" class="alt">НАЗАД</button></div>
+  </div>
+  <div class="panel hidden" id="panelFlag">
+    <div class="panelTitle">ФЛАГ И РЕПУТАЦИЯ</div>
+    <div id="flagNow"></div>
+    <div id="flagRows"></div>
+    <div id="repRows"></div>
+    <div class="rowbtns"><button id="flagBack" type="button">В ИГРУ</button></div>
   </div>
   <div class="panel hidden" id="panelTavern">
     <div class="panelTitle" id="tavName">ТАВЕРНА</div>
@@ -461,13 +481,22 @@ const GOODS = { rum:{ name:'РОМ', color:'#c68a5a' }, tob:{ name:'ТАБАК',
 const GKEY = Object.keys(GOODS);
 // у каждого порта свой товар на продажу и свой спрос: из этого складываются торговые пути
 const PORTS = [
-  { name:'ПОРТ-РОЯЛ',  isl:0,  sells:'rum', buyPrice:10, wants:'tob', base:24 },
-  { name:'БУХТА ЧАЕК', isl:1,  sells:'tob', buyPrice:12, wants:'rum', base:22 },
-  { name:'САН-ХУАН',   isl:9,  sells:'sug', buyPrice:9,  wants:'clo', base:30 },
-  { name:'ТОРТУГА',    isl:10, sells:'clo', buyPrice:14, wants:'rum', base:30 },
-  { name:'НАССАУ',     isl:11, sells:'spi', buyPrice:18, wants:'sug', base:27 },
-  { name:'КАРТАХЕНА',  isl:12, sells:'tob', buyPrice:11, wants:'spi', base:40 },
+  { name:'ПОРТ-РОЯЛ',  isl:0,  nat:'eng', sells:'rum', buyPrice:10, wants:'tob', base:24 },
+  { name:'БУХТА ЧАЕК', isl:1,  nat:'fra', sells:'tob', buyPrice:12, wants:'rum', base:22 },
+  { name:'САН-ХУАН',   isl:9,  nat:'spa', sells:'sug', buyPrice:9,  wants:'clo', base:30 },
+  { name:'ТОРТУГА',    isl:10, nat:'brd', sells:'clo', buyPrice:14, wants:'rum', base:30 },
+  { name:'НАССАУ',     isl:11, nat:'eng', sells:'spi', buyPrice:18, wants:'sug', base:27 },
+  { name:'КАРТАХЕНА',  isl:12, nat:'spa', sells:'tob', buyPrice:11, wants:'spi', base:40 },
 ];
+// державы: у каждого порта своя, репутация у каждой своя
+const NAT = {
+  eng:{ name:'АНГЛИЯ',   of:'АНГЛИИ',   tex:'flagEng' },
+  spa:{ name:'ИСПАНИЯ',  of:'ИСПАНИИ',  tex:'flagSpa' },
+  fra:{ name:'ФРАНЦИЯ',  of:'ФРАНЦИИ',  tex:'flagFra' },
+  brd:{ name:'БРАТСТВО', of:'БРАТСТВА', tex:'flagRed' },
+};
+const NKEY = Object.keys(NAT), CIVIL = ['eng', 'spa', 'fra'];
+const ENEMY = { eng:'spa', spa:'eng' };          // Англия и Испания воюют, Франция ни с кем
 const PIER = { L:20, W:3.4, deckY:0.95 };
 {
   const A = ISL[0], B = ISL[1];
@@ -531,6 +560,10 @@ const TX = {
   flagRed: makeTex(16, (g,s) => { P(g,0,0,'#8e1414',s,s);
     P(g,6,3,'#f2f2f2',4,4); P(g,7,7,'#f2f2f2',2,1); P(g,7,4,'#8e1414',1,1); P(g,9,4,'#8e1414',1,1);
     for (let i=0;i<6;i++) { P(g,4+i,9+(i%2),'#f2f2f2'); P(g,11-i,9+(i%2),'#f2f2f2'); } }),
+  flagEng: makeTex(16, (g,s) => { P(g,0,0,'#f2f2f2',s,s); P(g,6,0,'#c8202a',4,s); P(g,0,6,'#c8202a',s,4); }),
+  flagSpa: makeTex(16, (g,s) => { P(g,0,0,'#c8202a',s,s); P(g,0,4,'#f5c400',s,8); P(g,3,6,'#c8202a',2,4); }),
+  flagFra: makeTex(16, (g,s) => { P(g,0,0,'#f2f2f2',s,s); for (const [x,y] of [[3,3],[10,3],[6,7],[3,11],[10,11]]) { P(g,x,y,'#d4a800',3,3); P(g,x+1,y-1,'#d4a800',1,1); } }),
+  flagTrade: makeTex(16, (g,s) => { P(g,0,0,'#f2f2f2',s,s); P(g,0,5,'#2f5fb0',s,6); P(g,0,7,'#f2f2f2',s,2); }),
   lattice: makeTex(8, (g,s) => { P(g,0,0,grey(240),s,s); for (let i=0;i<s;i++) { P(g,i,i,grey(150)); P(g,s-1-i,i,grey(150)); }
     P(g,0,0,grey(130),s,1); P(g,0,0,grey(130),1,s); }),
 };
@@ -1180,7 +1213,9 @@ function resetGame() {
   const side = 1, c = p.local(11.2, side*(PIER.W/2 + 2.62));
   Object.assign(ship, { x:c.x, z:c.z, psi:p.ang, u:0, v:0, r:0, rudder:0, yard:0, area:0, areaT:0, hull:100, sail:100,
     heel:0, roll:0, pitch:0, y:0, cargo:[], sinking:0, thrust:0, F:{Ff:0,Fr:0,pn:0}, winch:false, water:0, ammo:10, sinkMsg:'', morale:60,
-    food:20, fresh:20, limes:4, planks:4, scurvy:0, starve:0, seaT:0, supWarn:{} });
+    food:20, fresh:20, limes:4, planks:4, scurvy:0, starve:0, seaT:0, supWarn:{},
+    rep:{ eng:10, spa:0, fra:0, brd:0 }, flag:'trade', letters:{ eng:false, spa:false } });
+  applyFlag();
   STATIONS.forEach(s => s.by = null);
   net.mates.forEach(m => m.st = null);
   resetBots();
@@ -1517,10 +1552,11 @@ function craneReach(p) {
 function portBuy() {
   if (net.client) { netEv({ k:'port', a:'buy' }); return; }
   const ms = mooredState(); if (!ms.ok) return;
+  { const why = portWelcome(ms.p); if (why) { toast(why, 'bad', 2400); return; } }
   const p = ms.p, cr = p.crane;
   const pending = cr.queue.filter(q => q === 'load').length + (cr.task && cr.task.type === 'load' ? 1 : 0);
   if (ship.cargo.length + pending >= CAP) { toast('Трюм полон: ' + CAP + ' ящиков', 'warn', 1800); return; }
-  if (gold < p.buyPrice * (pending + 1)) { toast('Не хватает золота', 'bad', 1800); return; }
+  if (gold < priceBuy(p) * (pending + 1)) { toast('Не хватает золота', 'bad', 1800); return; }
   if (ship.cargo.some(c => c.good !== p.sells)) { toast('Сначала выгрузи то, что везёшь', 'warn', 2000); return; }
   if (!craneReach(p)) { toast('Кран не дотягивается. Подтяни корабль ближе', 'warn', 2000); return; }
   cr.queue.push('load');
@@ -1528,6 +1564,7 @@ function portBuy() {
 function portSell() {
   if (net.client) { netEv({ k:'port', a:'sell' }); return; }
   const ms = mooredState(); if (!ms.ok) return;
+  { const why = portWelcome(ms.p); if (why) { toast(why, 'bad', 2400); return; } }
   const p = ms.p, cr = p.crane;
   const pending = cr.queue.filter(q => q === 'unload').length + (cr.task && cr.task.type === 'unload' ? 1 : 0);
   const sellable = ship.cargo.filter(c => c.good === p.wants).length;
@@ -1539,6 +1576,7 @@ function portSell() {
 function portRepair() {
   if (net.client) { netEv({ k:'port', a:'repair' }); return; }
   const ms = mooredState(); if (!ms.ok) return;
+  { const why = portWelcome(ms.p); if (why) { toast(why, 'bad', 2400); return; } }
   const cost = repairCost(); if (!cost) { toast('Корабль цел', '', 1500); return; }
   if (gold < cost) { toast('Ремонт стоит ' + cost + ' золота, не хватает', 'bad', 2000); return; }
   gold -= cost; ship.hull = 100; ship.sail = 100; ship.water = 0;
@@ -1550,6 +1588,7 @@ const repairCost = () => Math.ceil((100 - ship.hull)*0.8 + (100 - ship.sail)*0.4
 function portAmmo() {
   if (net.client) { netEv({ k:'port', a:'ammo' }); return; }
   const ms = mooredState(); if (!ms.ok) return;
+  { const why = portWelcome(ms.p); if (why) { toast(why, 'bad', 2400); return; } }
   if (ship.ammo >= 30) { toast('Крюйт-камера полна: 30 зарядов', 'warn', 1800); return; }
   if (gold < 12) { toast('Порох и ядра стоят 12 золота, не хватает', 'bad', 2000); return; }
   gold -= 12; ship.ammo = Math.min(30, ship.ammo + 6); floatText('−12 ЗОЛОТА', '#ff8a8a'); toast('Куплено 6 зарядов: порох и ядра', 'good', 1800); sfx('clunk');
@@ -1564,7 +1603,7 @@ function updateCranes(dt) {
       const type = cr.queue.shift();
       const ms = mooredState();
       if (ms.p === p && ms.ok) {
-        if (type === 'load') { if (gold >= p.buyPrice && ship.cargo.length < CAP) { gold -= p.buyPrice; floatText('−' + p.buyPrice + ' ЗОЛОТА', '#ff8a8a'); cr.task = { type, phase:0, t:0, good:p.sells }; } }
+        if (type === 'load') { const bp = priceBuy(p); if (gold >= bp && ship.cargo.length < CAP) { gold -= bp; floatText('−' + bp + ' ЗОЛОТА', '#ff8a8a'); cr.task = { type, phase:0, t:0, good:p.sells }; } }
         else if (ship.cargo.some(c => c.good === p.wants)) {
           const idx = ship.cargo.map(c => c.good).lastIndexOf(p.wants); cr.task = { type, phase:-1, t:0, good:ship.cargo[idx].good, idx };
         }
@@ -1604,7 +1643,8 @@ function updateCranes(dt) {
             if (ms.p === p && ms.ok && craneReach(p) && ship.cargo.length < CAP) { ship.cargo.push({ good:tk.good }); updateCrates(); sfx('clunk'); if (tut === 0 && ship.cargo.length >= 4) setTut(1); }
             else { cr.hook.getWorldPosition(_v); splash(_v.x, _v.z); toast('Ящик упал в воду!', 'bad', 2000); sfx('splash'); }
           } else {
-            const price = p.price; gold += price; floatText('+' + price + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
+            const price = priceSell(p); gold += price; floatText('+' + price + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
+            if (ship.rep[p.nat] < 60) repAdd(p.nat, 1);                  // честная торговля — уважение порта
             p.price = Math.max(Math.round(p.base*0.6), p.price - 1);
             if (tut === 7 && !ship.cargo.some(c => c.good === p.wants)) setTut(8);
           }
@@ -1659,7 +1699,7 @@ function tutTargets() {
   if (tut === 4) return ['mast'];
   if (tut === 6) return !ropes[0] ? ['bow'] : !ropes[1] ? ['stern'] : ['capstan'];
   const t = [];
-  if (foe.on && foe.state === 'hunt' && !crew.st) t.push('gunL', 'gunR');
+  if (foe.on && foe.hostile && foe.state === 'hunt' && !crew.st) t.push('gunL', 'gunR');
   if (ship.water > 15) t.push('pump');
   return t;
 }
@@ -1739,7 +1779,7 @@ function updateHud() {
     const k = clamp(rp.T / ROPE_BREAK, 0, 1);
     html += '<div class="bar"><span class="lab">' + ROPE_NAMES[i] + '</span><span class="trk"><span class="fill" style="width:' + (k*100) + '%;background:' + (k > 0.65 ? '#ff6b6b' : k > 0.35 ? '#ffd84a' : '#c8a46a') + '"></span></span><span class="val">' + rp.L.toFixed(0) + 'м</span></div>';
   }
-  html += '<div class="sup">ЛИМОНЫ ' + Math.ceil(ship.limes) + ' · ДОСКИ ' + ship.planks + '</div>';
+  html += '<div class="sup">ЛИМОНЫ ' + Math.ceil(ship.limes) + ' · ДОСКИ ' + ship.planks + '</div><div class="sup">ФЛАГ: ' + FLAG_NAME[ship.flag] + '</div>';
   if (ship.scurvy > 2) html += '<div class="bar"><span class="lab">ЦИНГА</span><span class="trk"><span class="fill" style="width:' + ship.scurvy.toFixed(0) + '%;background:#c77dff"></span></span><span class="val">' + Math.round(ship.scurvy) + '%</span></div>';
   if (ship.starve > 0.5) html += '<div class="bar"><span class="lab">ГОЛОД</span><span class="trk"><span class="fill" style="width:' + ship.starve.toFixed(0) + '%;background:#ff6b6b"></span></span><span class="val">' + Math.round(ship.starve) + '%</span></div>';
   if (ship.water > 0.5 || holes.length) {
@@ -1771,14 +1811,19 @@ function updatePortPanel() {
     info = 'Канаты закреплены. Ещё: ' + need.join(', ');
   } else {
     const busy = p.crane.task || p.crane.queue.length ? ' | КРАН РАБОТАЕТ' + (p.crane.queue.length ? ' (+' + p.crane.queue.length + ')' : '') : '';
-    info = 'ПРОДАЁТ ' + GOODS[p.sells].name + ' ' + p.buyPrice + ' · БЕРЁТ ' + GOODS[p.wants].name + ' ' + p.price + busy;
+    info = 'ПРОДАЁТ ' + GOODS[p.sells].name + ' ' + priceBuy(p) + ' · БЕРЁТ ' + GOODS[p.wants].name + ' ' + priceSell(p) + busy;
   }
-  const key = p.name + info + exitWind(p)[0] + gold + ship.cargo.length + ship.hull + ship.sail + ship.ammo + holes.length + ship.water.toFixed(0) + supplyCost();
+  const why = portWelcome(p), rv = ship.rep[p.nat];
+  info = NAT[p.nat].name + ': ' + repWord(rv) + ' (' + Math.round(rv) + ')' + (rv >= 30 ? ', СКИДКИ' : rv < 0 ? ', НАЦЕНКИ' : '') + ' · ' + (why ? 'ПОРТ ЗАКРЫТ: ' + why : info);
+  const key = p.name + info + ship.flag + ship.letters.eng + ship.letters.spa + exitWind(p)[0] + gold + ship.cargo.length + ship.hull + ship.sail + ship.ammo + holes.length + ship.water.toFixed(0) + supplyCost();
   if (key === portCache) return; portCache = key;
   $('portTitle').textContent = p.name + (ms.ok ? ' ⚓' : '');
   $('portInfo').textContent = info;
-  $('pBuy').textContent = 'КУПИТЬ ' + GOODS[p.sells].name + ' ' + p.buyPrice;
-  $('pSell').textContent = 'ПРОДАТЬ ' + GOODS[p.wants].name + ' ' + p.price;
+  $('pBuy').textContent = 'КУПИТЬ ' + GOODS[p.sells].name + ' ' + priceBuy(p);
+  $('pSell').textContent = 'ПРОДАТЬ ' + GOODS[p.wants].name + ' ' + priceSell(p);
+  const ln = ENEMY[p.nat] ? p.nat : null;
+  $('pLetter').classList.toggle('hidden', !ln);
+  if (ln) { $('pLetter').textContent = ship.letters[ln] ? (ship.flag === ln ? 'ГРАМОТА ' + NAT[ln].of + ' ПОДНЯТА' : 'ПОДНЯТЬ ГРАМОТУ ' + NAT[ln].of) : 'ГРАМОТА ' + NAT[ln].of + ' ' + LETTER_COST; $('pLetter').disabled = !ms.ok || !!why || ship.flag === ln; }
   const rc = repairCost();
   $('pTavern').textContent = 'ТАВЕРНА · ВЕТЕР ' + exitWind(p)[0];
   $('pRepair').textContent = rc ? 'РЕМОНТ ' + rc : 'РЕМОНТ НЕ НУЖЕН';
@@ -1789,12 +1834,14 @@ function updatePortPanel() {
   $('pAmmo').disabled = !ms.ok || ship.ammo >= 30;
   $('pTavern').disabled = !ms.ok;
   $('pBuy').disabled = !ms.ok; $('pSell').disabled = !ms.ok || !ship.cargo.some(c => c.good === p.wants); $('pRepair').disabled = !ms.ok || !rc;
+  if (why) ['pBuy','pSell','pRepair','pAmmo','pSupply','pTavern'].forEach(id => $(id).disabled = true);
 }
 $('pBuy').addEventListener('click', () => portBuy());
 $('pSell').addEventListener('click', () => portSell());
 $('pRepair').addEventListener('click', () => portRepair());
 $('pAmmo').addEventListener('click', () => portAmmo());
 $('pSupply').addEventListener('click', () => portSupply());
+$('pLetter').addEventListener('click', () => buyLetter());
 function portKey() {
   if (net.client) { netEv({ k:'port', a:'key' }); return; }
   const ms = mooredState(); if (!ms.p) return;
@@ -1905,7 +1952,7 @@ function drawBigMap() {
     g.fillStyle = p === gp ? '#ffd84a' : '#fff3d6'; g.fillRect(Math.round(x)-3, Math.round(z)-3, 7, 7);
     g.fillStyle = '#1d140c'; g.fillRect(Math.round(x)-1, Math.round(z)-1, 3, 3);
     const up = z > 40 ? -1 : 1, ty = z + up*12;
-    const t1 = p.name + (p === gp ? ' ★' : ''), t2 = '↑' + GOODS[p.sells].name + ' ' + p.buyPrice + '  ↓' + GOODS[p.wants].name + ' ' + p.price;
+    const t1 = p.name + ' · ' + NAT[p.nat].name + (portWelcome(p) ? ' ✖' : '') + (p === gp ? ' ★' : ''), t2 = '↑' + GOODS[p.sells].name + ' ' + priceBuy(p) + '  ↓' + GOODS[p.wants].name + ' ' + priceSell(p);
     const w = Math.max(g.measureText(t1).width, g.measureText(t2).width) + 8;
     const bx = clamp(x, w/2 + 2, BIG - w/2 - 2);
     g.fillStyle = 'rgba(12,12,22,.82)'; g.fillRect(bx - w/2, ty - 9 - (up < 0 ? 10 : 0), w, 22);
@@ -1992,7 +2039,7 @@ function updateAudio() {
 
 // ================= Меню =================
 function showOverlay(on) { $('overlay').classList.toggle('hidden', !on); }
-function showPanel(id) { ['menu','panelSettings','panelHelp','panelPad','panelOnline','panelLobby','panelBots','panelTavern'].forEach(p => $(p).classList.toggle('hidden', p !== id)); }
+function showPanel(id) { ['menu','panelSettings','panelHelp','panelPad','panelOnline','panelLobby','panelBots','panelTavern','panelFlag'].forEach(p => $(p).classList.toggle('hidden', p !== id)); }
 let selOpt = 0;
 function renderOpts() {
   $('opts').innerHTML = OPTS.map((o,i) => {
@@ -2031,6 +2078,7 @@ $('helpText').innerHTML = [
   '<div><i>БОТЫ.</i> <b>R</b> или кнопка <b>БОТ</b> (в меню — <b>БОТЫ В КОМАНДЕ</b>): найми ботов на роли — рулевой, парусный, брасовый, два канонира, плотник, марсовый. Бот сам идёт на свой пост и работает: рулевой держит курс и в бою ставит борт к пирату, канониры сами заряжают и стреляют. Встанешь на пост бота — он уступит. В команде ботов нанимает капитан.</div>',
   '<div><i>КАМЕРА</i> следит за твоим матросом. У пушки вид от первого лица: смотришь с борта вдоль ствола, метка показывает, куда упадёт ядро.</div>',
   '<div><i>КАРТА МИРА.</i> Шесть портов, у каждого свой товар и свои цены. Сначала известны два, остальные откроются, когда подплывёшь к ним. Нажми <b>N</b> или на мини-карту (на геймпаде <b>SELECT</b>): там видно, кто что продаёт (↑) и что берёт (↓), а пунктир показывает выгодные пути. Цель вверху ведёт к ближайшему известному порту, который берёт твой груз.</div>',
+  '<div><i>ФЛАГ И РЕПУТАЦИЯ.</i> У каждого порта своя держава: Англия, Испания, Франция или Братство (Тортуга). Флаг меняется клавишей <b>J</b> (кнопка ФЛАГ, на геймпаде <b>L3</b>). <b>ТОРГОВЫЙ</b> — пираты нападают, патрули не трогают. <b>ВЕСЁЛЫЙ РОДЖЕР</b> — пираты свои, торговцы бегут, патрули стреляют, в порты держав не пускают, только в Тортугу. <b>КАПЕРСКАЯ ГРАМОТА</b> Англии или Испании покупается в их порту: корабли врага становятся законной добычей. Напасть на мирный корабль без грамоты — разбой: держава закроет порты. Торговля поднимает репутацию, при хорошей — скидки, при плохой — наценки. Таблица репутации — в панели ФЛАГ.</div>',
   '<div><i>ПРИПАСЫ.</i> В море команда ест и пьёт: <b>ЕДА/ВОДА</b> вверху. Сырость в трюме и шторм портят сухари, крысы воруют, дождь наполняет бочки. Без <b>лимонов</b> в долгом рейсе начнётся <b>цинга</b>: работа медленнее, здоровье не восстанавливается. Голод и жажда роняют дух и здоровье, а если не накормить команду, корабль погибнет. Всё покупается в порту кнопкой <b>ПРИПАСЫ</b> (<b>V</b>), у причала команда ест на берегу и лечится от цинги.</div>',
   '<div><i>ДОСКИ.</i> Пробоину заделывают досками; без досок её латают парусиной, и парус рвётся. На <i>ВЕРСТАКЕ ПЛОТНИКА</i> у левого борта держи <b>↑</b>: доска добавляет корпусу 8%, в море можно починить до 85%. Бот-плотник делает это сам.</div>',
   '<div><i>ГЕЙМПАД</i> работает сразу: левый стик или крестовина — ходьба и снасти, <b>A</b> — действие. <b>Правый стик</b>: у пушки вверх-вниз наводит ствол, вбок — посмотреть по сторонам; в остальное время вбок крутит камеру, вверх-вниз приближает. Кнопки и стики можно переназначить в <b>НАСТРОЙКИ → ГЕЙМПАД</b>.</div>',
@@ -2095,6 +2143,7 @@ addEventListener('keydown', e => {
   if (c === 'KeyC' && !e.repeat) { lookYaw = 0; S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); }
   if (c === 'KeyR' && !e.repeat) { openBots(); return; }
   if (c === 'KeyN' && !e.repeat) { toggleBigMap(); return; }
+  if (c === 'KeyJ' && !e.repeat) { openFlag(); return; }
   if (c === 'KeyM' && !e.repeat) { S.sound = S.sound ? 0 : 1; saveSettings(); toastL(S.sound ? 'Звук включён' : 'Звук выключен', '', 1200); }
   if (bigMapOn && (c === 'Escape' || c === 'KeyP')) { toggleBigMap(false); return; }
   if (c === 'Escape' || c === 'KeyP') togglePause();
@@ -2153,6 +2202,7 @@ touchStick($('tStickR'), (x, y) => { tsk.lx = Math.abs(x) < 0.15 ? 0 : x; tsk.ly
 const touchMode = () => document.body.classList.toggle('tbtn', S.touch === 'btn');
 touchMode();
 pressHold($('tBots'), () => openBots());
+pressHold($('tFlag'), () => openFlag());
 
 // ================= Матрос: ходьба и работа на постах =================
 function nearStation() {
@@ -2648,6 +2698,7 @@ function updateHunger(dt) {
 function portSupply() {
   if (net.client) { netEv({ k:'port', a:'supply' }); return; }
   const ms = mooredState(); if (!ms.ok) return;
+  { const why = portWelcome(ms.p); if (why) { toast(why, 'bad', 2400); return; } }
   const got = [];
   let spent = 0;
   for (const k of ['fresh', 'food', 'limes', 'planks']) {
@@ -2705,6 +2756,103 @@ const foeGuns = foeParts.guns.map(() => ({ recoil:0, elev:0.3, rust:0.5, broken:
 const foe = { on:false, x:0, z:0, psi:0, vx:0, vz:0, hull:100, sail:100, state:'hunt', reload:[0,0], sink:0, heel:0, roll:0, pitch:0,
   area:1, yard:0, desPsi:0, tgtSpd:0, stuck:0, F:{ x:0, z:0 }, salvo:[], portWarn:0 };
 let foeTimer = 30;
+
+// ================= Репутация и флаги =================
+// Флаг корабля: ТОРГОВЫЙ, ВЕСЁЛЫЙ РОДЖЕР или каперская грамота Англии/Испании.
+// Пираты не трогают своих под чёрным флагом. Патрули держав нападают на пиратов, на тех, у кого с ними плохая
+// репутация, и на каперов вражеской державы. Торговцы не нападают никогда, но бегут от тех, кого боятся.
+// Напасть на мирный корабль без грамоты — разбой: держава запомнит. С грамотой против врага — законный приз.
+const FLAG_NAME = { trade:'ТОРГОВЫЙ', pirate:'ВЕСЁЛЫЙ РОДЖЕР', eng:'ГРАМОТА АНГЛИИ', spa:'ГРАМОТА ИСПАНИИ' };
+const FLAG_TEX = { trade:'flagTrade', pirate:'flag', eng:'flagEng', spa:'flagSpa' };
+const LETTER_COST = 50;
+function applyFlag() { if (shipParts.flag) { shipParts.flag.material.map = TX[FLAG_TEX[ship.flag] || 'flagTrade']; shipParts.flag.material.needsUpdate = true; } }
+function repAdd(n, d) { if (!ship.rep || !(n in ship.rep)) return; ship.rep[n] = clamp(Math.round((ship.rep[n] + d)*10)/10, -100, 100); }
+const repWord = v => v >= 30 ? 'ДРУГ' : v >= 0 ? 'НЕЙТРАЛЬНО' : v > -30 ? 'НЕДОВОЛЬНЫ' : 'ВРАГ';
+function flagsOwned() { return ['trade', 'pirate', ...['eng','spa'].filter(n => ship.letters[n])]; }
+function setFlag(f, quiet) {
+  if (net.client) { netEv({ k:'flag', f }); return; }
+  if (!flagsOwned().includes(f) || ship.flag === f) return;
+  ship.flag = f; applyFlag(); sfx('clunk');
+  if (!quiet) toast('Поднят флаг: ' + FLAG_NAME[f] + (f === 'pirate' ? '. Пираты примут за своих, а порты держав не пустят' : f === 'trade' ? '. Мирный торговец' : '. Можно законно брать корабли ' + NAT[ENEMY[f]].of), f === 'pirate' ? 'warn' : 'good', 3200);
+  foeRethink();
+}
+function cycleFlag() { const fl = flagsOwned(); setFlag(fl[(fl.indexOf(ship.flag) + 1) % fl.length]); }
+// приём в порту: закрыт ли и почему
+function portWelcome(p) {
+  if (p.nat === 'brd') return ship.rep.brd > -40 ? '' : 'Тортуга помнит, как ты топил Братство. Здесь тебе не рады';
+  if (ship.flag === 'pirate') return 'Под чёрным флагом в порт ' + NAT[p.nat].of + ' не пустят. Подними другой флаг (J)';
+  if (ship.rep[p.nat] <= -30) return NAT[p.nat].name + ' считает тебя врагом. Порт закрыт';
+  return '';
+}
+const buyK = p => { const r = ship.rep[p.nat] || 0; return r >= 30 ? 0.9 : r < 0 ? 1.15 : 1; };
+const priceBuy = p => Math.max(1, Math.round(p.buyPrice*buyK(p)));
+const priceSell = p => { const r = ship.rep[p.nat] || 0; return Math.max(1, Math.round(p.price*(r >= 30 ? 1.1 : r < 0 ? 0.85 : 1))); };
+function buyLetter() {
+  if (net.client) { netEv({ k:'port', a:'letter' }); return; }
+  const ms = mooredState(); if (!ms.ok) return;
+  const n = ms.p.nat; if (!ENEMY[n]) return;
+  const why = portWelcome(ms.p); if (why) { toast(why, 'bad', 2400); return; }
+  if (ship.letters[n]) { setFlag(n); return; }
+  if (ship.rep[n] < 0) { toast(NAT[n].name + ' не даёт грамоту тем, кому не доверяет. Поторгуй здесь', 'warn', 2600); return; }
+  if (gold < LETTER_COST) { toast('Каперская грамота стоит ' + LETTER_COST + ' золота', 'bad', 2000); return; }
+  gold -= LETTER_COST; floatText('−' + LETTER_COST + ' ЗОЛОТА', '#ff8a8a');
+  const e = ENEMY[n];
+  if (ship.letters[e]) { ship.letters[e] = false; repAdd(e, -10); }
+  ship.letters[n] = true; repAdd(n, 5);
+  setFlag(n, true);
+  toast('Каперская грамота ' + NAT[n].of + '! Корабли ' + NAT[e].of + ' теперь законная добыча, но и они будут стрелять в тебя', 'good', 4200); sfx('coin');
+}
+// кого как встречают в море
+function foeHostile() {
+  if (foe.provoked) return true;
+  if (foe.kind === 'pirate') return !(ship.flag === 'pirate' && ship.rep.brd > -30);
+  if (foe.kind === 'navy') return ship.flag === 'pirate' || ship.rep[foe.nat] <= -30 || ship.flag === ENEMY[foe.nat];
+  return false;
+}
+const traderAfraid = () => ship.flag === 'pirate' || ship.rep[foe.nat] <= -30 || ship.flag === ENEMY[foe.nat];
+function foeName(cap) {
+  const n = foe.kind === 'pirate' ? 'пират' : foe.kind === 'navy' ? 'патруль ' + NAT[foe.nat].of : 'торговец ' + NAT[foe.nat].of;
+  return cap ? n[0].toUpperCase() + n.slice(1) : n;
+}
+function foeRethink() {
+  if (!foe.on || net.client || foe.state === 'sinking' || foe.state === 'captured' || foe.state === 'grappled') return;
+  const was = foe.hostile;
+  foe.hostile = foeHostile();
+  if (foe.kind === 'trader') { const st = foe.provoked || traderAfraid() ? 'flee' : 'pass'; if (st !== foe.state) { foe.state = st; if (st === 'flee') toast(foeName(true) + ' видит твой флаг и поворачивает прочь', 'warn', 2600); } return; }
+  if (foe.hostile && !was) { foe.state = 'hunt'; toast(foeName(true) + ' меняет курс и идёт на тебя!', 'bad', 3000); sfx('bell'); }
+  else if (!foe.hostile && was && foe.state === 'hunt') { foe.state = 'pass'; toast(foeName(true) + ' видит твой флаг и отворачивает', 'good', 2600); }
+}
+// первый выстрел или абордаж мирного корабля
+function provokeFoe() {
+  if (foe.provoked) return;
+  foe.provoked = true;
+  if (!foe.hostile) {
+    const legal = foe.kind !== 'pirate' && ship.flag === ENEMY[foe.nat];
+    if (!legal && foe.kind !== 'pirate') { repAdd(foe.nat, -10); toast('Ты напал на мирный корабль! ' + NAT[foe.nat].name + ' это запомнит', 'bad', 3200); }
+    else if (foe.kind === 'pirate') { repAdd('brd', -10); toast('Ты стреляешь по своим! Братство это запомнит', 'bad', 3000); }
+  }
+  foe.hostile = true;
+  if (foe.state === 'pass') foe.state = foe.kind === 'trader' ? 'flee' : 'hunt';
+}
+// чем кончился бой: награда и репутация
+function prizeOf(how) {
+  const k = foe.kind, n = foe.nat, f = ship.flag, letter = f === 'eng' || f === 'spa';
+  let bonus = 0, msg = '';
+  if (k === 'pirate') {
+    repAdd('brd', f === 'pirate' ? -25 : -10);
+    CIVIL.forEach(c => repAdd(c, letter ? 8 : 4));
+    if (letter) { bonus = 15; msg = 'Награда за пирата от ' + NAT[f].of + ': +15 золота'; }
+    else msg = 'Державы довольны: одним пиратом меньше';
+  } else if (f === ENEMY[n]) {
+    repAdd(n, -10); repAdd(f, 10); bonus = 25;
+    msg = 'Законный приз по грамоте ' + NAT[f].of + ': +25 золота призовых';
+  } else {
+    repAdd(n, -30); CIVIL.forEach(c => { if (c !== n) repAdd(c, -10); }); repAdd('brd', 10);
+    msg = 'Разбой! ' + NAT[n].name + ' объявляет тебя врагом, другие державы тоже недовольны. Братство тебя уважает';
+  }
+  if (bonus) { gold += bonus; floatText('+' + bonus + ' ЗОЛОТА', '#ffd84a'); }
+  setTimeout(() => toast(msg, bonus || k === 'pirate' ? 'good' : 'bad', 4200), 3600);
+}
 function foeLocal(ax, az) { const c = Math.cos(foe.psi), sn = Math.sin(foe.psi); return { x: foe.x + c*ax + sn*az, z: foe.z - sn*ax + c*az }; }
 function foeAnchor(ax, az) { const a = { foe:true, ax, az, x:0, z:0, y:1.6 }; foeAnchorUpdate(a); return a; }
 function foeAnchorUpdate(a) { const w = foeLocal(a.ax, a.az); a.x = w.x; a.z = w.z; a.y = foeG.position.y + 1.15; }
@@ -2717,14 +2865,29 @@ function spawnFoe() {
     let ok = true;
     for (let t=0;t<12 && ok;t++) { const aa = t/12*Math.PI*2; for (const rr of [4, 8]) if (!freeWater(x + Math.sin(aa)*rr, z + Math.cos(aa)*rr)) ok = false; }
     if (!ok) continue;
-    Object.assign(foe, { on:true, x, z, psi:Math.atan2(ship.x - x, ship.z - z), vx:0, vz:0, hull:100, sail:100, state:'hunt', sink:0, area:1, stuck:0, salvo:[], reload:[R(3,5), R(3,5)] });
+    // кто это: пират, патруль или торговец, и чей
+    const rp = Math.random(), pir = ship.flag === 'pirate' ? 0.2 : 0.45;
+    const kind = rp < pir ? 'pirate' : rp < pir + (1 - pir)*0.45 ? 'navy' : 'trader';
+    let nat = 'brd';
+    if (kind !== 'pirate') { const np = PORTS.filter(q => q.nat !== 'brd').sort((a, b) => Math.hypot(a.o.x - x, a.o.z - z) - Math.hypot(b.o.x - x, b.o.z - z))[0]; nat = Math.random() < 0.6 ? np.nat : CIVIL[Math.floor(Math.random()*3)]; }
+    const pass = Math.atan2(ship.x + R(-18, 18) - x, ship.z + R(-18, 18) - z);
+    Object.assign(foe, { on:true, x, z, psi:pass, vx:0, vz:0, hull:100, sail:100, state:'hunt', sink:0, area:1, stuck:0, salvo:[], reload:[R(3,5), R(3,5)],
+      kind, nat, provoked:false, route:pass, paid:false });
+    foe.hostile = foeHostile();
+    foe.state = foe.kind === 'trader' ? (traderAfraid() ? 'flee' : 'pass') : foe.hostile ? 'hunt' : 'pass';
+    if (foe.state === 'hunt') foe.psi = Math.atan2(ship.x - x, ship.z - z);
     foe.desPsi = foe.psi;
+    foeLook();
     foeGuns.forEach(g => g.recoil = 0);
     pirates.forEach(resetPirate);
     foeParts.flag.visible = true; foeG.visible = true;
     return true;
   }
   return false;
+}
+function foeLook() {
+  foeParts.flag.material.map = TX[NAT[foe.nat] ? NAT[foe.nat].tex : 'flagRed']; foeParts.flag.material.needsUpdate = true;
+  foeParts.sailTint = foe.kind === 'trader' ? 1.25 : foe.kind === 'navy' ? 1.1 : 0.85;
 }
 function despawnFoe(next) {
   if (crew.onFoe) swimBack(false);
@@ -2739,15 +2902,17 @@ function foeSunk() {
   for (let i=0;i<2;i++) if (ropes[i] && ropes[i].bl.foe) ropes[i] = null;
   if (crew.onFoe) swimBack(false);
   gold += 35; floatText('+35 ЗОЛОТА', '#ffd84a'); sfx('coin');
-  toast('Пират идёт ко дну! Выловили с обломков 35 золота', 'good', 3400);
+  toast(foeName(true) + ' идёт ко дну! Выловили с обломков 35 золота', 'good', 3400);
+  if (!foe.paid) { foe.paid = true; prizeOf('sink'); }
 }
 function foeHit(b) {
-  const dmg = Math.round(R(12, 17));
+  provokeFoe();
+  const dmg = Math.round(R(12, 17) * (foe.kind === 'navy' ? 0.75 : foe.kind === 'trader' ? 1.15 : 1));
   foe.hull = Math.max(0, foe.hull - dmg); sfx('crash');
   for (let i=0;i<14;i++) spawn(b.x, b.y, b.z, R(-3,3), R(1,4), R(-3,3), R(0.5,1), i%3 ? '#3b2a1e' : '#8f7a5c', false, R(0.6,1.1));
-  if (foe.hull <= 0) foeSunk(); else toast('Попал! Пират −' + dmg + '%', 'good', 1400);
+  if (foe.hull <= 0) foeSunk(); else toast('Попал! ' + foeName(true) + ' −' + dmg + '%', 'good', 1400);
 }
-function foeSailHit() { foe.sail = Math.max(0, foe.sail - 14); toast('Ядро порвало пирату парус: он медленнее', 'good', 1600); }
+function foeSailHit() { provokeFoe(); foe.sail = Math.max(0, foe.sail - 14); toast('Ядро порвало парус: ' + foeName() + ' идёт медленнее', 'good', 1600); }
 function desFree(des) {
   for (const o of [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.7, -1.7, 2.3, -2.3, Math.PI]) {
     const a = des + o;
@@ -2760,7 +2925,10 @@ function windFactor(psi) {
   return a < 1.9 ? 0.8 + 0.2*Math.sin(Math.min(a, Math.PI/2)) : clamp(1 - (a - 1.9)/0.7, 0.12, 1);
 }
 function announceFoe() {
-  toast('Парус на горизонте! Пират идёт на перехват', 'warn', 3500); sfx('bell');
+  const who = foeName(true);
+  if (foe.state === 'pass') { toast('Парус на горизонте: ' + who + '. ' + (foe.kind === 'pirate' ? 'Под чёрным флагом он тебя не тронет' : 'Он идёт своим курсом и тебя не тронет'), '', 3500); return; }
+  if (foe.kind === 'trader') { toast('Парус на горизонте: ' + who + '. Он боится тебя и уходит', 'warn', 3500); return; }
+  toast('Парус на горизонте! ' + who + ' идёт на перехват', 'warn', 3500); sfx('bell');
   battleHint('foe', '<b>Пират!</b> Встань к <b>ПУШКЕ</b> у борта ({E}). Держи <b>↑</b>: банник, порох, ядро. Потом <b>↑/↓</b> — прицел, {E} — огонь. Поворачивай борт к врагу штурвалом.');
 }
 function updateFoe(dt) {
@@ -2774,16 +2942,17 @@ function updateFoe(dt) {
   if (foe.state === 'sinking') { foe.sink += dt; foe.tgtSpd = 0; if (foe.sink > 4.5) despawnFoe(R(80, 120)); return; }
   if (foe.state === 'captured') { foe.tgtSpd = 0; if (d > 70) despawnFoe(R(80, 120)); return; }
   const grappled = ropes.some(r => r && r.bl.foe);
-  if (grappled) foe.state = 'grappled';
-  else if (foe.state === 'grappled') foe.state = foe.hull < 40 ? 'flee' : 'hunt';
+  if (grappled) { if (foe.state !== 'grappled') provokeFoe(); foe.state = 'grappled'; }
+  else if (foe.state === 'grappled') foe.state = foe.hull < 40 || foe.kind === 'trader' ? 'flee' : 'hunt';
   if (foe.state === 'hunt' && foe.hull < 35) {
-    foe.state = 'flee'; toast('Пират подбит и уходит! Догони и бери на абордаж', 'good', 3000);
-    battleHint('flee', 'Пират удирает. Подойди борт к борту, брось канат с <b>носа</b> или <b>кормы</b> на его борт, подтяни <b>ШПИЛЕМ</b>. Потом у борта {E} — на абордаж!');
+    foe.state = 'flee'; toast(foeName(true) + ' подбит и уходит! Догони и бери на абордаж', 'good', 3000);
+    battleHint('flee', 'Враг удирает. Подойди борт к борту, брось канат с <b>носа</b> или <b>кормы</b> на его борт, подтяни <b>ШПИЛЕМ</b>. Потом у борта {E} — на абордаж!');
   }
   const pd = Math.min(...PORTS.map(p => Math.hypot(ship.x - p.o.x, ship.z - p.o.z)));
   let des, spd = 1;
-  if (foe.state === 'flee' || foe.state === 'grappled') des = toP + Math.PI;
-  else if (pd < 34) { des = toP + Math.PI; spd = 0.6; if (simT - foe.portWarn > 30 && d < 40) { foe.portWarn = simT; toast('Пират не суётся под пушки форта', '', 2200); } }
+  if (foe.state === 'pass') { des = foe.route; spd = 0.75; }
+  else if (foe.state === 'flee' || foe.state === 'grappled') des = toP + Math.PI;
+  else if (pd < 34) { des = toP + Math.PI; spd = 0.6; if (simT - foe.portWarn > 30 && d < 40) { foe.portWarn = simT; toast(foeName(true) + ' не суётся под пушки форта', '', 2200); } }
   else if (d > 17) { const lt = d/4; des = Math.atan2(dx + shipFwd().x*ship.u*lt*0.5, dz + shipFwd().z*ship.u*lt*0.5); }
   else {
     const a1 = toP + Math.PI/2, a2 = toP - Math.PI/2, first = Math.abs(angDiff(foe.psi, a1)) < Math.abs(angDiff(foe.psi, a2));
@@ -2795,16 +2964,17 @@ function updateFoe(dt) {
   foe.desPsi = desFree(des);
   const vmax = 3.2 * clamp(wind.str/0.7, 0.75, 1.3);
   foe.tgtSpd = vmax * spd * windFactor(foe.psi) * (0.4 + 0.6*foe.sail/100) * (foe.state === 'flee' ? 0.55 + 0.45*foe.hull/100 : 1) * (foe.state === 'grappled' ? 0.45 : 1);
-  if ((foe.state === 'flee' && d > 100) || d > 140) { toast('Пират ушёл за горизонт', '', 2500); despawnFoe(R(70, 110)); return; }
+  if (foe.state === 'pass' && foe.desPsi !== des) foe.route = foe.desPsi;
+  if ((foe.state === 'flee' && d > 100) || (foe.state === 'pass' && d > 110) || d > 140) { if (foe.state !== 'pass') toast(foeName(true) + ' ушёл за горизонт', '', 2500); despawnFoe(R(70, 110)); return; }
   // залпы бортом
-  if (foe.state === 'hunt' || foe.state === 'flee') {
+  if ((foe.state === 'hunt' || foe.state === 'flee') && foe.hostile) {
     [1, -1].forEach((side, k) => {
       foe.reload[k] -= dt;
       if (foe.reload[k] > 0) return;
       const gx = Math.cos(foe.psi)*side, gz = -Math.sin(foe.psi)*side;
       if (d > 6 && d < 26 && (dx*gx + dz*gz)/d > 0.86) {
         foeParts.guns.forEach((m, i) => { if (m.side === side) foe.salvo.push({ t: foe.salvo.length*0.3 + R(0, 0.15), i }); });
-        foe.reload[k] = R(9, 12) * (foe.state === 'flee' ? 1.5 : 1);
+        foe.reload[k] = R(9, 12) * (foe.state === 'flee' ? 1.5 : 1) * (foe.kind === 'trader' ? 1.6 : foe.kind === 'navy' ? 0.85 : 1);
       }
     });
   }
@@ -2895,7 +3065,7 @@ function updateFoeVisual(dt) {
   foeG.rotation.set(foe.pitch, foe.psi, foe.heel - foe.roll);
   foe.yard += (clamp(angDiff(foe.psi, wind.th)*0.55, -1, 1) - foe.yard)*k;
   foeParts.yard.rotation.y = -foe.yard;
-  foeParts.sailMat.color.setRGB(lerp(0.32, 0.56, foe.sail/100), lerp(0.3, 0.54, foe.sail/100), lerp(0.28, 0.52, foe.sail/100));
+  { const t = foeParts.sailTint || 1; foeParts.sailMat.color.setRGB(Math.min(1, t*lerp(0.32, 0.56, foe.sail/100)), Math.min(1, t*lerp(0.3, 0.54, foe.sail/100)), Math.min(1, t*lerp(0.28, 0.52, foe.sail/100))); }
   billow(foeParts.sails, foe.area, 0.55*wind.str);
   foeParts.flag.rotation.y = foe.yard;
   foeGuns.forEach(g => g.recoil = Math.max(0, g.recoil - dt*1.6));
@@ -2909,7 +3079,7 @@ function updateFoeTag() {
   foeG.localToWorld(_sp.set(0, 11.2, 0)).project(viewCam);
   const sx = (_sp.x*0.5 + 0.5)*innerWidth, sy = (-_sp.y*0.5 + 0.5)*innerHeight;
   if (_sp.z > 1 || sx < -50 || sy < -50 || sx > innerWidth + 50 || sy > innerHeight + 50) { el.style.display = 'none'; return; }
-  const name = { hunt:'ПИРАТ', flee:'ПИРАТ БЕЖИТ', grappled:'ПИРАТ НА КАНАТАХ', captured:'ВЗЯТ НА АБОРДАЖ', sinking:'ТОНЕТ' }[foe.state];
+  const who = foeName().toUpperCase(), name = { hunt:who, flee:who + ' БЕЖИТ', grappled:who + ' НА КАНАТАХ', captured:'ВЗЯТ НА АБОРДАЖ', sinking:'ТОНЕТ', pass:who + ' · МИРНО' }[foe.state];
   const html = name + '<span class="pb"><i style="width:' + Math.round(foe.hull) + '%;background:' + (foe.hull < 35 ? '#ff6b6b' : '#ffd84a') + '"></i></span>';
   if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
   el.style.display = 'block'; el.style.left = Math.round(sx) + 'px'; el.style.top = Math.round(sy) + 'px';
@@ -3001,11 +3171,14 @@ function strike(who) {
 }
 function captureFoe() {
   foe.state = 'captured'; foeParts.flag.visible = false;
-  const loot = 90 + Math.round(R(0, 40)); gold += loot; floatText('+' + loot + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
-  const good = ship.cargo.length ? ship.cargo[0].good : GKEY[Math.floor(Math.random()*GKEY.length)];
-  let n = 0; while (n < 2 && ship.cargo.length < CAP) { ship.cargo.push({ good }); n++; }
+  const loot = (foe.kind === 'trader' ? 40 : foe.kind === 'navy' ? 120 : 90) + Math.round(R(0, 40)); gold += loot; floatText('+' + loot + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
+  const own = foe.kind === 'trader' ? (PORTS.find(q => q.nat === foe.nat) || PORTS[0]).sells : GKEY[Math.floor(Math.random()*GKEY.length)];
+  const good = ship.cargo.length ? ship.cargo[0].good : own;
+  let n = 0; const nMax = foe.kind === 'trader' ? 4 : 2; while (n < nMax && ship.cargo.length < CAP) { ship.cargo.push({ good }); n++; }
+  if (foe.kind === 'navy') ship.ammo = Math.min(30, ship.ammo + 6);
   updateCrates();
-  toast('Пират взят! Трофей: ' + loot + ' золота' + (n ? ' и ' + n + ' ящ. ' + GOODS[good].name : '') + '. Вернись к борту и отдай канаты', 'good', 4500);
+  toast(foeName(true) + ' взят! Трофей: ' + loot + ' золота' + (n ? ' и ' + n + ' ящ. ' + GOODS[good].name : '') + (foe.kind === 'navy' ? ', 6 зарядов' : '') + '. Вернись к борту и отдай канаты', 'good', 4500);
+  if (!foe.paid) { foe.paid = true; prizeOf('capture'); }
 }
 function updateMelee(dt) {
   crew.atkCd = Math.max(0, crew.atkCd - dt);
@@ -3075,6 +3248,7 @@ const PAD_ACTIONS = [
   { k:'repair', name:'РЕМОНТ В ПОРТУ (H)' },
   { k:'supply', name:'ПРИПАСЫ В ПОРТУ (V)' },
   { k:'map',    name:'КАРТА МИРА (N)' },
+  { k:'flag',   name:'СМЕНИТЬ ФЛАГ (J)' },
   { k:'cam',    name:'КАМЕРА (C)' },
   { k:'zin',    name:'ПРИБЛИЗИТЬ (+)' },
   { k:'zout',   name:'ОТДАЛИТЬ (−)' },
@@ -3087,7 +3261,7 @@ const PAD_STICKS = [
   { k:'lx', name:'ОБЗОР: СТИК ВПРАВО' },
   { k:'ly', name:'ПРИЦЕЛ: СТИК ВВЕРХ' },
 ];
-const PAD_DEFAULT = { up:'b12', dn:'b13', lf:'b14', rt:'b15', act:'b0', port:'b2', ammo:'b1', repair:'b7', supply:'b6', map:'b8', cam:'b3', zin:'b5', zout:'b4', pause:'b9',
+const PAD_DEFAULT = { up:'b12', dn:'b13', lf:'b14', rt:'b15', act:'b0', port:'b2', ammo:'b1', repair:'b7', supply:'b6', map:'b8', flag:'b10', cam:'b3', zin:'b5', zout:'b4', pause:'b9',
   mx:'a0+', my:'a1-', lx:'a2+', ly:'a3-' };
 let padMap = Object.assign({}, PAD_DEFAULT);
 try { Object.assign(padMap, JSON.parse(localStorage.getItem('voxSailPad') || '{}')); } catch (e) {}
@@ -3124,7 +3298,7 @@ function captureBind(gp, axesOnly) {
   return null;
 }
 const padHit = {
-  act: () => interact(), port: () => portKey(), ammo: () => portAmmo(), repair: () => portRepair(), supply: () => portSupply(), map: () => toggleBigMap(),
+  act: () => interact(), port: () => portKey(), ammo: () => portAmmo(), repair: () => portRepair(), supply: () => portSupply(), map: () => toggleBigMap(), flag: () => cycleFlag(),
   cam: () => { S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); },
   zin: () => zoomBy(0.85), zout: () => zoomBy(1.18), pause: () => togglePause(),
 };
@@ -3217,7 +3391,8 @@ const MQTT_BROKERS = [
   { url:'wss://public.cloud.shiftr.io/', user:'public', pass:'public' }
 ];
 const r2 = v => Math.round(v*100)/100, r3 = v => Math.round(v*1000)/1000;
-const FOE_ST = ['hunt','flee','grappled','captured','sinking'];
+const FOE_ST = ['hunt','flee','grappled','captured','sinking','pass'];
+const FOE_KIND = ['pirate','navy','trader'];
 const GUN_ST = ['dirty','clean','powder','loaded'];
 const MAX_MATES = 7;
 const numIn = (v, a, b, d = 0) => { v = Number(v); return Number.isFinite(v) ? clamp(v, a, b) : d; };
@@ -3441,6 +3616,7 @@ function mateEvent(m, msg) {
     switch (msg.k) {
       case 'fire': { const g = msg.g | 0; if (st && st.gun === g) fireGun(GUNS[g], m); break; }
       case 'pump': if (st && st.id === 'pump') pumpStroke(); break;
+      case 'flag': if (FLAG_NAME[msg.f]) setFlag(msg.f); break;
       case 'rel': { const i = msg.i | 0; if (st && st.rope === i) releaseRope(i); break; }
       case 'throw': {
         const i = msg.i | 0; if (!st || st.rope !== i || flying || ropes[i]) break;
@@ -3460,7 +3636,7 @@ function mateEvent(m, msg) {
         if (r) netPub({ t:'tav', to:m.id, r:{ rows:r.rows, d:r.d, msg:r.msg, rum:r.rum ? 1 : 0 } });
         break;
       }
-      case 'port': { const f = { buy:portBuy, sell:portSell, repair:portRepair, ammo:portAmmo, key:portKey, supply:portSupply }[msg.a]; if (f) f(); break; }
+      case 'port': { const f = { buy:portBuy, sell:portSell, repair:portRepair, ammo:portAmmo, key:portKey, supply:portSupply, letter:buyLetter }[msg.a]; if (f) f(); break; }
     }
   } finally { curActor = null; }
 }
@@ -3508,7 +3684,9 @@ function sendSnap() {
     fl:f ? [f.i, ...anc(f.bl), f.ok ? 1 : 0, r2(f.t), r2(f.dur), r2(f.to.x), r2(f.to.y), r2(f.to.z)] : 0,
     gu:GUNS.map(g => [GUN_ST.indexOf(g.st), r2(g.prog), r2(g.rust), r2(g.elev), r2(g.damp), g.broken ? 1 : 0, r2(g.recoil)]),
     ho:holes.map(h => [h.hid, r2(h.x), r2(h.z), r2(h.prog)]),
-    fo:foe.on ? [r2(foe.x), r2(foe.z), r3(foe.psi), r2(foe.vx), r2(foe.vz), Math.round(foe.hull), Math.round(foe.sail), FOE_ST.indexOf(foe.state), r2(foe.sink), foeParts.flag.visible ? 1 : 0] : 0,
+    fo:foe.on ? [r2(foe.x), r2(foe.z), r3(foe.psi), r2(foe.vx), r2(foe.vz), Math.round(foe.hull), Math.round(foe.sail), FOE_ST.indexOf(foe.state), r2(foe.sink), foeParts.flag.visible ? 1 : 0,
+      FOE_KIND.indexOf(foe.kind), NKEY.indexOf(foe.nat), foe.hostile ? 1 : 0] : 0,
+    rp:[...NKEY.map(n => Math.round(ship.rep[n]*10)/10), ship.flag, ship.letters.eng ? 1 : 0, ship.letters.spa ? 1 : 0],
     fg:foe.on ? foeGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     pi:foe.on ? pirates.map(p => [r2(p.x), r2(p.z), r2(p.face), p.hp, p.alive ? 1 : 0, r2(p.atk), p.moving ? 1 : 0]) : 0,
     ba:balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner === 'me' ? 1 : 0]),
@@ -3637,6 +3815,11 @@ function applySnap(S0) {
   if (Math.hypot(ship.x - a[0], ship.z - a[1]) > 8) { ship.x = a[0]; ship.z = a[1]; ship.psi = a[2]; }
   Object.assign(ship, { u:a[3], v:a[4], r:a[5], rudder:a[6], yard:a[7], area:a[8], areaT:a[9], hull:a[10], sail:a[11], heel:a[12], water:a[13], ammo:a[14], thrust:a[17] });
   ship.F.pn = a[16]; if (a[18] !== undefined) ship.morale = a[18];
+  if (Array.isArray(S0.rp)) {
+    NKEY.forEach((n, i) => ship.rep[n] = numIn(S0.rp[i], -100, 100));
+    const fl = FLAG_NAME[S0.rp[4]] ? S0.rp[4] : 'trade'; if (fl !== ship.flag) { ship.flag = fl; applyFlag(); }
+    ship.letters.eng = !!S0.rp[5]; ship.letters.spa = !!S0.rp[6];
+  }
   if (a[19] !== undefined) Object.assign(ship, { food:a[19], fresh:a[20], limes:a[21], planks:a[22], scurvy:a[23], starve:a[24] });
   if (a[15] > 0 && ship.sinking === 0) ship.sinking = a[15]; else if (a[15] === 0) ship.sinking = 0;
   ship.sinkMsg = S0.sm || ship.sinkMsg;
@@ -3674,6 +3857,7 @@ function applySnap(S0) {
     if (Math.hypot(foe.x - f[0], foe.z - f[1]) > 8) { foe.x = f[0]; foe.z = f[1]; foe.psi = f[2]; }
     Object.assign(foe, { vx:f[3], vz:f[4], hull:f[5], sail:f[6], state:FOE_ST[f[7]] || 'hunt', sink:f[8] });
     foeParts.flag.visible = !!f[9];
+    if (f[10] !== undefined) { const k = FOE_KIND[f[10]] || 'pirate', n = NKEY[f[11]] || 'brd'; if (k !== foe.kind || n !== foe.nat) { foe.kind = k; foe.nat = n; foeLook(); } foe.hostile = !!f[12]; }
     if (S0.fg) S0.fg.forEach((g, i) => { if (foeGuns[i]) { if (g[0] > foeGuns[i].recoil + 0.2) foeGuns[i].recoil = g[0]; foeGuns[i].elev = g[1]; } });
     if (S0.pi) S0.pi.forEach((q, i) => {
       const p = pirates[i]; if (!p) return;
@@ -4004,7 +4188,7 @@ function botWork(dt) {
   }
 }
 function botAct(b, s, dt) {
-  const threat = foe.on && (foe.state === 'hunt' || foe.state === 'flee');
+  const threat = foe.on && foe.hostile && (foe.state === 'hunt' || foe.state === 'flee');
   const roped = !!(ropes[0] || ropes[1]);
   switch (s.id) {
     case 'helm': {
@@ -4126,6 +4310,34 @@ $('botBack').addEventListener('click', () => showPanel('menu'));
 $('botPlay').addEventListener('click', () => startPlay());
 $('mBots').addEventListener('click', () => { renderBotPanel(); showPanel('panelBots'); });
 
+// ---------- Панель «Флаг и репутация» (J, кнопка ФЛАГ) ----------
+function openFlag() {
+  if (state === 'play') togglePause();
+  if (state !== 'pause') return;
+  renderFlag(); showPanel('panelFlag');
+}
+function renderFlag() {
+  const cur = ship.flag;
+  $('flagNow').innerHTML = 'Сейчас поднят: <b>' + FLAG_NAME[cur] + '</b>';
+  $('flagRows').innerHTML = ['trade', 'pirate', 'eng', 'spa'].map(f => {
+    const own = flagsOwned().includes(f);
+    const note = f === 'trade' ? 'мирный купец: пираты нападают, патрули не трогают'
+      : f === 'pirate' ? 'пираты свои, торговцы бегут, патрули и порты держав враждебны (кроме Тортуги)'
+      : own ? 'законно бери корабли ' + NAT[ENEMY[f]].of + ', их патрули стреляют в тебя'
+      : 'купи в порту ' + NAT[f].of + ' за ' + LETTER_COST + ' золота';
+    return '<button type="button" data-f="' + f + '" class="' + (f === cur ? '' : 'alt') + '"' + (own ? '' : ' disabled') + '><b>' + FLAG_NAME[f] + (f === cur ? ' ✓' : '') + '</b><span>' + note + '</span></button>';
+  }).join('');
+  $('repRows').innerHTML = NKEY.map(n => {
+    const v = ship.rep[n], w = Math.round(Math.abs(v)/2);
+    return '<div class="rep"><span class="rn">' + NAT[n].name + '</span><span class="rb"><i style="' + (v >= 0 ? 'left:50%' : 'right:50%') + ';width:' + w + '%;background:' + (v >= 30 ? '#8be04e' : v >= 0 ? '#ffd84a' : v > -30 ? '#ff9a4a' : '#ff6b6b') + '"></i></span><span class="rv">' + repWord(v) + ' ' + Math.round(v) + '</span></div>';
+  }).join('');
+}
+$('flagRows').addEventListener('click', e => {
+  const btn = e.target.closest ? e.target.closest('button') : e.target; if (!btn || !btn.dataset || !btn.dataset.f) return;
+  setFlag(btn.dataset.f); setTimeout(renderFlag, 50); renderFlag();
+});
+$('flagBack').addEventListener('click', () => startPlay());
+
 // ================= Шлюпка: буксир из гавани =================
 // Пост «ШЛЮПКА» на палубе у носа: держи ↑ — спустить на воду, потом ↑ — гребцы тянут корабль за нос,
 // ←/→ — куда править шлюпку, держи ↓ — поднять обратно. Работает при любом ветре, но медленно.
@@ -4226,6 +4438,7 @@ function exitWind(p) {                                  // каково выхо
 function tavernBusy() { return tavOpen() || [...net.mates.values()].some(m => m.tav); }
 function openTavern() {
   const ms = mooredState(); if (!ms.ok) { toastL('Таверна — когда корабль пришвартован', 'warn', 1800); return; }
+  { const why = portWelcome(ms.p); if (why) { toastL(why, 'bad', 2400); return; } }
   if (state === 'play') state = 'pause';
   if (!tavOpen()) { mugs = 0; tavLast = null; }
   renderTavern();
