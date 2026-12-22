@@ -21,6 +21,12 @@
   #hud span { color:#fff; }
   #hud .warn span { color:#ff8a8a; }
   #hud .good span { color:#8be04e; }
+  #bigMap { position:fixed; inset:0; z-index:6; background:rgba(12,12,22,.78); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; cursor:pointer; }
+  #bigMap.hidden { display:none; }
+  #bigMapC { width:min(92vw, calc(100dvh - 130px)); height:auto; aspect-ratio:1; image-rendering:pixelated; border:4px solid #ffd84a; box-shadow:0 6px 0 rgba(0,0,0,.5); }
+  #bigMapNote, #bigMapHint { font-size:clamp(7px,1vw,10px); color:#fff3d6; text-align:center; max-width:92vw; line-height:1.6; }
+  #bigMapHint { color:#ffd84a; }
+  #mapWrap { cursor:pointer; }
   #mapWrap { position:fixed; right:10px; top:56px; width:176px; height:176px; display:flex; align-items:center; justify-content:center;
     pointer-events:none; z-index:2; }
   #minimap { width:124px; height:124px; transform:rotate(45deg); border:3px solid #fff3d6; box-shadow:0 0 0 3px #1b1030, 6px 6px 0 3px rgba(0,0,0,.25);
@@ -239,6 +245,7 @@
   <div id="ropeRows"></div>
 </div>
 <div id="mapWrap"><canvas id="minimap" width="128" height="128"></canvas></div>
+<div id="bigMap" class="hidden"><div class="panelTitle">КАРТА МИРА</div><canvas id="bigMapC" width="384" height="384"></canvas><div id="bigMapNote"></div><div id="bigMapHint">N, ESC или нажми на карту — закрыть</div></div>
 <div id="act"></div>
 <div id="netBar" class="hidden"><div id="netInfo">КОМАНДА</div><button type="button" id="netShare">ПОЗВАТЬ ДРУЗЕЙ</button></div>
 <div id="foeTag"></div>
@@ -389,7 +396,7 @@ function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a
 const wrng = mulberry32(20261221);                 // мир всегда один и тот же
 const R = (a,b) => a + Math.random()*(b-a);
 
-const WS = 256;                                    // размер мира в клетках
+const WS = 384;                                    // размер мира в клетках
 const LI = (x,z) => z*WS + x;
 const inW = (x,z) => x>=0 && z>=0 && x<WS && z<WS;
 function valueNoise(scale) {
@@ -417,6 +424,19 @@ const ISL = [
   { x:230, z:222, r:7,  top:3 },
   { x:28,  z:36,  r:8,  top:3 },
   { x:200, z:30,  r:6,  top:3, rock:true },
+  // новые земли на востоке и юге
+  { x:318, z:70,  r:20, top:6 },                  // Сан-Хуан
+  { x:330, z:300, r:17, top:6 },                  // Тортуга
+  { x:70,  z:316, r:18, top:5 },                  // Нассау
+  { x:214, z:338, r:20, top:6 },                  // Картахена
+  { x:282, z:184, r:9,  top:4 },
+  { x:150, z:276, r:10, top:4 },
+  { x:356, z:168, r:7,  top:3, rock:true },
+  { x:262, z:116, r:6,  top:3, rock:true },
+  { x:352, z:24,  r:6,  top:3 },
+  { x:24,  z:360, r:7,  top:3, rock:true },
+  { x:120, z:356, r:6,  top:3 },
+  { x:362, z:360, r:8,  top:4 },
   // рифы посреди пути между портами
   { x:131, z:126, r:3.4, top:2, rock:true }, { x:139, z:137, r:2.6, top:2, rock:true },
   { x:122, z:139, r:2.4, top:2, rock:true }, { x:146, z:122, r:2.2, top:1, rock:true },
@@ -436,16 +456,25 @@ const lvlAt = (x,z) => { const ix = Math.round(x), iz = Math.round(z); return in
 const topY = lv => 0.45 + (lv-1)*0.5;
 
 // ================= Порты и причалы =================
-const GOODS = { rum:{ name:'РОМ', color:'#a0522d' }, tob:{ name:'ТАБАК', color:'#d4a84a' } };
+const GOODS = { rum:{ name:'РОМ', color:'#c68a5a' }, tob:{ name:'ТАБАК', color:'#e8c46a' }, sug:{ name:'САХАР', color:'#f2efe6' },
+  clo:{ name:'ТКАНИ', color:'#6a8fd6' }, spi:{ name:'ПРЯНОСТИ', color:'#c0502a' } };
+const GKEY = Object.keys(GOODS);
+// у каждого порта свой товар на продажу и свой спрос: из этого складываются торговые пути
 const PORTS = [
-  { name:'ПОРТ-РОЯЛ', isl:0, sells:'rum', buyPrice:10, wants:'tob', base:24 },
-  { name:'БУХТА ЧАЕК', isl:1, sells:'tob', buyPrice:12, wants:'rum', base:22 },
+  { name:'ПОРТ-РОЯЛ',  isl:0,  sells:'rum', buyPrice:10, wants:'tob', base:24 },
+  { name:'БУХТА ЧАЕК', isl:1,  sells:'tob', buyPrice:12, wants:'rum', base:22 },
+  { name:'САН-ХУАН',   isl:9,  sells:'sug', buyPrice:9,  wants:'clo', base:30 },
+  { name:'ТОРТУГА',    isl:10, sells:'clo', buyPrice:14, wants:'rum', base:30 },
+  { name:'НАССАУ',     isl:11, sells:'spi', buyPrice:18, wants:'sug', base:27 },
+  { name:'КАРТАХЕНА',  isl:12, sells:'tob', buyPrice:11, wants:'spi', base:40 },
 ];
 const PIER = { L:20, W:3.4, deckY:0.95 };
 {
   const A = ISL[0], B = ISL[1];
   PORTS[0].ang = Math.atan2(B.x-A.x, B.z-A.z);
   PORTS[1].ang = Math.atan2(A.x-B.x, A.z-B.z) + 0.25;
+  // новые порты смотрят причалом к середине моря
+  for (const p of PORTS) if (p.ang === undefined) { const is = ISL[p.isl]; p.ang = Math.atan2(WS/2 - is.x, WS/2 - is.z); }
 }
 for (const p of PORTS) {
   const is = ISL[p.isl];
@@ -684,7 +713,7 @@ function nearPier(x,z,m) {
 // ---------- Причалы, кнехты, ящики, краны ----------
 const crateGeo = box(0.9,0.9,0.9);
 const crateMats = {};
-const crateMat = good => crateMats[good] || (crateMats[good] = lam(TX.crate, good === 'rum' ? '#c68a5a' : '#e8c46a'));
+const crateMat = good => crateMats[good] || (crateMats[good] = lam(TX.crate, (GOODS[good] || GOODS.rum).color));
 function buildPort(p) {
   const g = new T.Group(); g.position.set(p.o.x, 0, p.o.z); g.rotation.y = p.ang; scene.add(g);
   const pm = [lam(TX.plank,'#b98b57'), lam(TX.plank,'#a87a4a')];
@@ -1809,6 +1838,8 @@ function drawCompass() {
   g.fillStyle = '#fff3d6'; g.fillRect(Math.round(C - ship.rudder*4), C+14, 1, 3);
 }
 const mm = $('minimap'), mg = mm.getContext('2d');
+$('mapWrap').addEventListener('click', () => toggleBigMap());
+$('bigMap').addEventListener('click', () => toggleBigMap(false));
 const mapBase = document.createElement('canvas'); mapBase.width = mapBase.height = 128;
 {
   const g = mapBase.getContext('2d'), s = 128/WS;
@@ -1821,16 +1852,81 @@ const mapBase = document.createElement('canvas'); mapBase.width = mapBase.height
   }
   for (const p of PORTS) { const e = p.local(PIER.L, 0); g.fillStyle = '#8a5a34'; line(g, p.o.x*s, p.o.z*s, e.x*s, e.z*s, '#6b4423'); }
 }
-const fogC = document.createElement('canvas'); fogC.width = fogC.height = 128;
+const FOG = 256;
+let bigMapOn = false, bigMapCache = '';
+const fogC = document.createElement('canvas'); fogC.width = fogC.height = FOG;
 const fg = fogC.getContext('2d');
-function resetFog() { fg.globalCompositeOperation = 'source-over'; fg.fillStyle = '#0e1a28'; fg.fillRect(0,0,128,128); }
-function reveal(x, z, r) { const s = 128/WS; fg.globalCompositeOperation = 'destination-out'; fg.fillStyle = '#000'; fg.beginPath(); fg.arc(x*s, z*s, r*s, 0, Math.PI*2); fg.fill(); }
+function resetFog() {
+  fg.globalCompositeOperation = 'source-over'; fg.fillStyle = '#0e1a28'; fg.fillRect(0,0,FOG,FOG);
+  PORTS.forEach((p, i) => p.seen = i < 2);                  // Порт-Роял и Бухта Чаек известны с самого начала
+}
+function reveal(x, z, r) {
+  const s = FOG/WS; fg.globalCompositeOperation = 'destination-out'; fg.fillStyle = '#000'; fg.beginPath(); fg.arc(x*s, z*s, r*s, 0, Math.PI*2); fg.fill();
+  // новые порты открываются, когда подходишь к ним
+  for (const p of PORTS) if (!p.seen && Math.hypot(p.o.x - x, p.o.z - z) < r + 16) {
+    p.seen = true; bigMapCache = '';
+    if (state === 'play') { toastL('Открыт порт ' + p.name + ': продаёт ' + GOODS[p.sells].name + ', берёт ' + GOODS[p.wants].name + '. Он появился на карте (N)', 'good', 4200); sfx('bell'); }
+  }
+}
+// ---------- Большая карта мира (N, клик по мини-карте, кнопка SELECT на геймпаде) ----------
+const BIG = 384;
+const bigBase = document.createElement('canvas'); bigBase.width = bigBase.height = BIG;
+{
+  const g = bigBase.getContext('2d'), s = BIG/WS;
+  g.fillStyle = '#3b8fd6'; g.fillRect(0,0,BIG,BIG);
+  for (let z=0;z<WS;z++) for (let x=0;x<WS;x++) {
+    const lv = land[LI(x,z)]; if (!lv) continue;
+    g.fillStyle = rocky[LI(x,z)] ? '#9e9a92' : lv === 1 ? '#ecd391' : lv >= 6 ? '#b9b5aa' : lv >= 4 ? '#5f9a35' : '#7cb342';
+    g.fillRect(Math.floor(x*s), Math.floor(z*s), Math.ceil(s), Math.ceil(s));
+  }
+  for (const p of PORTS) { const e = p.local(PIER.L, 0); line(g, p.o.x*s, p.o.z*s, e.x*s, e.z*s, '#6b4423', 2); }
+}
+function toggleBigMap(on = !bigMapOn) {
+  if (on && isMenuState()) return;
+  bigMapOn = on; $('bigMap').classList.toggle('hidden', !on); bigMapCache = '';
+  if (on) drawBigMap();
+}
+function drawBigMap() {
+  const cv = $('bigMapC'), g = cv.getContext('2d'), s = BIG/WS;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(bigBase, 0, 0);
+  g.drawImage(fogC, 0, 0, BIG, BIG);
+  // торговые пути между известными портами: от того, кто продаёт, к тому, кто берёт
+  const known = PORTS.filter(p => p.seen);
+  g.setLineDash ? g.setLineDash([4, 4]) : 0;
+  for (const a of known) for (const b of known) if (a !== b && a.sells === b.wants) {
+    g.strokeStyle = 'rgba(255,216,74,.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(a.o.x*s, a.o.z*s); g.lineTo(b.o.x*s, b.o.z*s); g.stroke();
+  }
+  g.setLineDash ? g.setLineDash([]) : 0;
+  const gp = PORTS[goalPort];
+  g.font = '7px "Press Start 2P", monospace'; g.textAlign = 'center';
+  for (const p of known) {
+    const x = p.o.x*s, z = p.o.z*s;
+    g.fillStyle = p === gp ? '#ffd84a' : '#fff3d6'; g.fillRect(Math.round(x)-3, Math.round(z)-3, 7, 7);
+    g.fillStyle = '#1d140c'; g.fillRect(Math.round(x)-1, Math.round(z)-1, 3, 3);
+    const up = z > 40 ? -1 : 1, ty = z + up*12;
+    const t1 = p.name + (p === gp ? ' ★' : ''), t2 = '↑' + GOODS[p.sells].name + ' ' + p.buyPrice + '  ↓' + GOODS[p.wants].name + ' ' + p.price;
+    const w = Math.max(g.measureText(t1).width, g.measureText(t2).width) + 8;
+    const bx = clamp(x, w/2 + 2, BIG - w/2 - 2);
+    g.fillStyle = 'rgba(12,12,22,.82)'; g.fillRect(bx - w/2, ty - 9 - (up < 0 ? 10 : 0), w, 22);
+    g.fillStyle = p === gp ? '#ffd84a' : '#fff3d6'; g.fillText(t1, bx, ty - (up < 0 ? 10 : 0));
+    g.fillStyle = '#8be04e'; g.fillText(t2, bx, ty + 10 - (up < 0 ? 10 : 0));
+  }
+  // корабль
+  const f = shipFwd(), x = ship.x*s, z = ship.z*s;
+  g.fillStyle = '#ffffff'; for (let k=0;k<8;k++) g.fillRect(Math.round(x + f.x*(4-k)), Math.round(z + f.z*(4-k)), 2, 2);
+  g.fillStyle = '#ff3b3b'; g.fillRect(Math.round(x + f.x*4)-2, Math.round(z + f.z*4)-2, 4, 4);
+  if (foe.on && foe.state !== 'sinking' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < (crew.nest ? 105 : 45)) { g.fillStyle = '#ff3b3b'; g.fillRect(Math.round(foe.x*s)-2, Math.round(foe.z*s)-2, 5, 5); }
+  const unk = PORTS.length - known.length;
+  $('bigMapNote').textContent = (unk ? 'Неизвестных портов: ' + unk + '. Плыви в туман, чтобы их найти. ' : 'Все порты открыты. ') + '↑ — продаёт, ↓ — берёт. Пунктир — выгодный путь.';
+}
 function drawMini() {
   const g = mg, s = 128/WS;
   g.drawImage(mapBase, 0, 0);
-  g.drawImage(fogC, 0, 0);
+  g.drawImage(fogC, 0, 0, 128, 128);
   const gp = PORTS[goalPort], blink = Math.floor(performance.now()/350) % 2;
   for (const p of PORTS) {
+    if (!p.seen) continue;
     const e = p.local(PIER.L*0.6, 0);
     g.fillStyle = p === gp ? (blink ? '#ffd84a' : '#ff6b00') : '#fff3d6';
     g.fillRect(Math.round(e.x*s)-2, Math.round(e.z*s)-2, 5, 5);
@@ -1934,6 +2030,7 @@ $('helpText').innerHTML = [
   '<div><i>ТАВЕРНА.</i> Когда пришвартован, у борта со стороны пирса светится оранжевая метка <b>СХОДНИ В ТАВЕРНУ</b> (или кнопка <b>ТАВЕРНА</b> на панели порта). Пока сидишь там, время в порту идёт в 12 раз быстрее, и видно, когда сменится ветер. Кости на 5, 10 или 25 золота — против трактирщика, ботов команды и друзей за столом. Кружка рома за 1 золотой поднимает <b>ДУХ</b> команды (с ним быстрее заряжают, качают и гребут), но после третьей кружки матроса шатает.</div>',
   '<div><i>БОТЫ.</i> <b>R</b> или кнопка <b>БОТ</b> (в меню — <b>БОТЫ В КОМАНДЕ</b>): найми ботов на роли — рулевой, парусный, брасовый, два канонира, плотник, марсовый. Бот сам идёт на свой пост и работает: рулевой держит курс и в бою ставит борт к пирату, канониры сами заряжают и стреляют. Встанешь на пост бота — он уступит. В команде ботов нанимает капитан.</div>',
   '<div><i>КАМЕРА</i> следит за твоим матросом. У пушки вид от первого лица: смотришь с борта вдоль ствола, метка показывает, куда упадёт ядро.</div>',
+  '<div><i>КАРТА МИРА.</i> Шесть портов, у каждого свой товар и свои цены. Сначала известны два, остальные откроются, когда подплывёшь к ним. Нажми <b>N</b> или на мини-карту (на геймпаде <b>SELECT</b>): там видно, кто что продаёт (↑) и что берёт (↓), а пунктир показывает выгодные пути. Цель вверху ведёт к ближайшему известному порту, который берёт твой груз.</div>',
   '<div><i>ПРИПАСЫ.</i> В море команда ест и пьёт: <b>ЕДА/ВОДА</b> вверху. Сырость в трюме и шторм портят сухари, крысы воруют, дождь наполняет бочки. Без <b>лимонов</b> в долгом рейсе начнётся <b>цинга</b>: работа медленнее, здоровье не восстанавливается. Голод и жажда роняют дух и здоровье, а если не накормить команду, корабль погибнет. Всё покупается в порту кнопкой <b>ПРИПАСЫ</b> (<b>V</b>), у причала команда ест на берегу и лечится от цинги.</div>',
   '<div><i>ДОСКИ.</i> Пробоину заделывают досками; без досок её латают парусиной, и парус рвётся. На <i>ВЕРСТАКЕ ПЛОТНИКА</i> у левого борта держи <b>↑</b>: доска добавляет корпусу 8%, в море можно починить до 85%. Бот-плотник делает это сам.</div>',
   '<div><i>ГЕЙМПАД</i> работает сразу: левый стик или крестовина — ходьба и снасти, <b>A</b> — действие. <b>Правый стик</b>: у пушки вверх-вниз наводит ствол, вбок — посмотреть по сторонам; в остальное время вбок крутит камеру, вверх-вниз приближает. Кнопки и стики можно переназначить в <b>НАСТРОЙКИ → ГЕЙМПАД</b>.</div>',
@@ -1997,7 +2094,9 @@ addEventListener('keydown', e => {
   if (c === 'KeyV' && !e.repeat) portSupply();
   if (c === 'KeyC' && !e.repeat) { lookYaw = 0; S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); }
   if (c === 'KeyR' && !e.repeat) { openBots(); return; }
+  if (c === 'KeyN' && !e.repeat) { toggleBigMap(); return; }
   if (c === 'KeyM' && !e.repeat) { S.sound = S.sound ? 0 : 1; saveSettings(); toastL(S.sound ? 'Звук включён' : 'Звук выключен', '', 1200); }
+  if (bigMapOn && (c === 'Escape' || c === 'KeyP')) { toggleBigMap(false); return; }
   if (c === 'Escape' || c === 'KeyP') togglePause();
   if (e.key === '+' || e.key === '=' || c === 'NumpadAdd') zoomBy(0.9);
   if (e.key === '-' || e.key === '_' || c === 'NumpadSubtract') zoomBy(1.1);
@@ -2903,7 +3002,7 @@ function strike(who) {
 function captureFoe() {
   foe.state = 'captured'; foeParts.flag.visible = false;
   const loot = 90 + Math.round(R(0, 40)); gold += loot; floatText('+' + loot + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
-  const good = ship.cargo.length ? ship.cargo[0].good : (Math.random() < 0.5 ? 'rum' : 'tob');
+  const good = ship.cargo.length ? ship.cargo[0].good : GKEY[Math.floor(Math.random()*GKEY.length)];
   let n = 0; while (n < 2 && ship.cargo.length < CAP) { ship.cargo.push({ good }); n++; }
   updateCrates();
   toast('Пират взят! Трофей: ' + loot + ' золота' + (n ? ' и ' + n + ' ящ. ' + GOODS[good].name : '') + '. Вернись к борту и отдай канаты', 'good', 4500);
@@ -2975,6 +3074,7 @@ const PAD_ACTIONS = [
   { k:'ammo',   name:'ЗАРЯДЫ В ПОРТУ (B)' },
   { k:'repair', name:'РЕМОНТ В ПОРТУ (H)' },
   { k:'supply', name:'ПРИПАСЫ В ПОРТУ (V)' },
+  { k:'map',    name:'КАРТА МИРА (N)' },
   { k:'cam',    name:'КАМЕРА (C)' },
   { k:'zin',    name:'ПРИБЛИЗИТЬ (+)' },
   { k:'zout',   name:'ОТДАЛИТЬ (−)' },
@@ -2987,7 +3087,7 @@ const PAD_STICKS = [
   { k:'lx', name:'ОБЗОР: СТИК ВПРАВО' },
   { k:'ly', name:'ПРИЦЕЛ: СТИК ВВЕРХ' },
 ];
-const PAD_DEFAULT = { up:'b12', dn:'b13', lf:'b14', rt:'b15', act:'b0', port:'b2', ammo:'b1', repair:'b7', supply:'b6', cam:'b3', zin:'b5', zout:'b4', pause:'b9',
+const PAD_DEFAULT = { up:'b12', dn:'b13', lf:'b14', rt:'b15', act:'b0', port:'b2', ammo:'b1', repair:'b7', supply:'b6', map:'b8', cam:'b3', zin:'b5', zout:'b4', pause:'b9',
   mx:'a0+', my:'a1-', lx:'a2+', ly:'a3-' };
 let padMap = Object.assign({}, PAD_DEFAULT);
 try { Object.assign(padMap, JSON.parse(localStorage.getItem('voxSailPad') || '{}')); } catch (e) {}
@@ -3024,7 +3124,7 @@ function captureBind(gp, axesOnly) {
   return null;
 }
 const padHit = {
-  act: () => interact(), port: () => portKey(), ammo: () => portAmmo(), repair: () => portRepair(), supply: () => portSupply(),
+  act: () => interact(), port: () => portKey(), ammo: () => portAmmo(), repair: () => portRepair(), supply: () => portSupply(), map: () => toggleBigMap(),
   cam: () => { S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); },
   zin: () => zoomBy(0.85), zout: () => zoomBy(1.18), pause: () => togglePause(),
 };
@@ -3403,7 +3503,7 @@ function sendSnap() {
     sh:[r3(ship.x), r3(ship.z), r3(ship.psi), r3(ship.u), r3(ship.v), r3(ship.r), r3(ship.rudder), r3(ship.yard), r3(ship.area), r3(ship.areaT),
       Math.round(ship.hull*10)/10, Math.round(ship.sail*10)/10, r3(ship.heel), r2(ship.water), ship.ammo, r2(ship.sinking), r3(ship.F.pn || 0), r2(ship.thrust), Math.round(ship.morale || 0),
       r2(ship.food), r2(ship.fresh), r2(ship.limes), ship.planks, r2(ship.scurvy), r2(ship.starve)],
-    cg:ship.cargo.map(c => c.good === 'rum' ? 'r' : 't').join(''),
+    cg:ship.cargo.map(c => GKEY.indexOf(c.good)).join(''),
     ro:ropes.map(rp => rp ? [...anc(rp.bl), r2(rp.L), r2(rp.T)] : 0),
     fl:f ? [f.i, ...anc(f.bl), f.ok ? 1 : 0, r2(f.t), r2(f.dur), r2(f.to.x), r2(f.to.y), r2(f.to.z)] : 0,
     gu:GUNS.map(g => [GUN_ST.indexOf(g.st), r2(g.prog), r2(g.rust), r2(g.elev), r2(g.damp), g.broken ? 1 : 0, r2(g.recoil)]),
@@ -3543,7 +3643,7 @@ function applySnap(S0) {
   if (S0.gd > gold && net.goldSeen) floatText('+' + (S0.gd - gold) + ' ЗОЛОТА', '#ffd84a');
   gold = S0.gd; net.goldSeen = true;
   const cg = S0.cg || '';
-  if (cg !== ship.cargo.map(c => c.good === 'rum' ? 'r' : 't').join('')) { ship.cargo = [...cg].map(ch => ({ good: ch === 'r' ? 'rum' : 'tob' })); updateCrates(); }
+  if (cg !== ship.cargo.map(c => GKEY.indexOf(c.good)).join('')) { ship.cargo = [...cg].map(ch => ({ good: GKEY[+ch] || 'rum' })); updateCrates(); }
   // канаты
   const anc = (b, ax, az) => b >= 0 ? BOLLARDS[b] : foeAnchor(ax, az);
   for (let i=0;i<2;i++) {
@@ -4104,7 +4204,7 @@ function updateBoatVisual(dt) {
 // ботов команды и друзей, которые тоже сидят в таверне. Ром поднимает дух команды, а после третьей кружки
 // матроса на палубе шатает.
 const TAVERNS = ['ПЬЯНЫЙ КРАБ', 'СОЛЁНАЯ ЧАЙКА'];
-const KEEPERS = ['ОДНОГЛАЗЫЙ ДЖО', 'ТЁТУШКА МЭГ'];
+const KEEPERS = ['ОДНОГЛАЗЫЙ ДЖО', 'ТЁТУШКА МЭГ', 'СЕНЬОР ПАБЛО', 'РЫЖАЯ АННА', 'СТАРЫЙ ТОМ', 'ДОНЬЯ ИНЕС'];
 const DIE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 const TAV_SPEED = 12;                         // во сколько раз быстрее идёт время, пока сидишь в таверне
 let drunkT = 0, tavLast = null, mugs = 0, tavernSpot = null, tavRefresh = 0;
@@ -4287,11 +4387,16 @@ function frame(now) {
       if (ms.ok && ms.p && lastMoored !== ms.p) { lastMoored = ms.p; toastL('Пришвартован в порту ' + ms.p.name, 'good', 2500); sfx('bell'); }
       if (!ms.ok) lastMoored = null;
       // цель: с грузом — порт, который его покупает; с пустым трюмом — где стоим или ближайший порт
-      if (!ship.cargo.length) goalPort = ms.p ? PORTS.indexOf(ms.p) : PORTS.reduce((bi, p, i) => Math.hypot(ship.x-p.o.x, ship.z-p.o.z) < Math.hypot(ship.x-PORTS[bi].o.x, ship.z-PORTS[bi].o.z) ? i : bi, 0);
+      if (!ship.cargo.length) goalPort = ms.p ? PORTS.indexOf(ms.p) : PORTS.reduce((bi, p, i) => p.seen && Math.hypot(ship.x-p.o.x, ship.z-p.o.z) < Math.hypot(ship.x-PORTS[bi].o.x, ship.z-PORTS[bi].o.z) ? i : bi, 0);
       if (gold >= 600 && !won && !net.client && net.active) { won = true; toast('ПОБЕДА! ' + gold + ' золота: хватит на второй корабль. Плаваем дальше', 'good', 6000); }
       if (gold >= 600 && !won && !net.active) { won = true; state = 'pause'; goMenu('ПОБЕДА!', 'Ты накопил ' + gold + ' золота на второй корабль. Можно плавать дальше.', 'ПРОДОЛЖИТЬ'); }
       // цель: если в трюме чужой для этого порта товар — показываем другой порт
-      if (ship.cargo.length) { const want = PORTS.findIndex(p => p.wants === ship.cargo[0].good); if (want >= 0) goalPort = want; }
+      if (ship.cargo.length) {
+        let best = -1, bd = 1e9;
+        PORTS.forEach((p, i) => { if (p.seen && p.wants === ship.cargo[0].good) { const d = Math.hypot(ship.x - p.o.x, ship.z - p.o.z) * (p === ms.p ? 0 : 1); if (d < bd) { bd = d; best = i; } } });
+        if (best >= 0) goalPort = best;
+        else supWarn('noBuyer', 'Ни один известный порт не берёт ' + GOODS[ship.cargo[0].good].name + '. Ищи новые порты: карта — N', 'warn', 40);
+      }
     }
     if (state === 'sinking' && ship.sinking > 3.2 && !net.client) { state = 'over'; goMenu('КОРАБЛЬ<br>ЗАТОНУЛ', ship.sinkMsg + ' Золото: ' + gold + '.', 'ЕЩЁ РАЗ'); }
     if (bHintT && simT > bHintT) { bHintT = 0; if (tut < TUT.length) showHint(keyText(TUT[tut])); else hideHint(); }
@@ -4365,6 +4470,7 @@ function frame(now) {
   if (fpOn) fpCam.updateMatrixWorld();
   renderer.render(scene, viewCam);
   if (now - lastMini > 150) { lastMini = now; drawMini(); }
+  if (bigMapOn) { if (isMenuState()) toggleBigMap(false); else if (now - (drawBigMap.t || 0) > 300) { drawBigMap.t = now; drawBigMap(); } }
 }
 
 // ================= Старт =================
