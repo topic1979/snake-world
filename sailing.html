@@ -681,6 +681,9 @@ function inst(geo, mat, items, cast=true) {
   m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false;
   scene.add(m); return m;
 }
+// препятствия на суше (дома, деревья, камни, кран, склад, таверна): сетка 8×8 для быстрого поиска
+const LAND_OBS = new Map();
+function addLandObs(x, z, r) { const k = Math.floor(x/8) + ',' + Math.floor(z/8); if (!LAND_OBS.has(k)) LAND_OBS.set(k, []); LAND_OBS.get(k).push({ x, z, r }); }
 function nearPier(x,z,m) {
   for (const p of PORTS) {
     const rx = x - p.o.x, rz = z - p.o.z, a = rx*p.d.x + rz*p.d.z, b = rx*p.perp.x + rz*p.perp.z;
@@ -731,6 +734,8 @@ function nearPier(x,z,m) {
       made++;
     }
   });
+  trunks.forEach(t => addLandObs(t.x, t.z, 0.3)); palmT.forEach(t => addLandObs(t.x, t.z, 0.25));
+  walls.forEach(w => addLandObs(w.x, w.z, 1.1)); rocks.forEach(r => addLandObs(r.x, r.z, 0.35));
   inst(box(0.32,1,0.32), lam(TX.wood), trunks);
   inst(box(1,1,1), lam(TX.ground), leaves);
   inst(box(0.28,1,0.28), lam(TX.wood), palmT);
@@ -749,7 +754,7 @@ function nearPier(x,z,m) {
       for (let i=0;i<6;i++) { const m = new T.Mesh(box(1.3-i*0.08, 0.9, 1.3-i*0.08), lam(TX.ground, i%2 ? '#f5f5f5' : '#d32f2f')); m.position.y = 0.45 + i*0.9; m.castShadow = true; g.add(m); }
       const lamp = new T.Mesh(box(0.9,0.7,0.9), lam(null,'#fff7b0',{ emissive:'#ffcc33', emissiveIntensity:0.9 })); lamp.position.y = 5.75; g.add(lamp);
       const cap = new T.Mesh(box(1.2,0.3,1.2), lam(null,'#333333')); cap.position.y = 6.25; g.add(cap);
-      scene.add(g);
+      scene.add(g); addLandObs(best.x, best.z, 0.85);
     }
   }
 }
@@ -786,6 +791,10 @@ function buildPort(p) {
   // деревянная табличка с названием на острове, у корня причала
   p.label = makeSign(p);
   p.tavern = makeTavernHouse(p);
+  // для схода на берег: кран, склад ящиков, табличка и дверь таверны
+  addLandObs(p.craneBase.x, p.craneBase.z, 0.6); addLandObs(p.pile.x, p.pile.z, 0.85);
+  if (p.label) addLandObs(p.label.position.x, p.label.position.z, 0.3);
+  if (p.tavern) { p.tavern.updateMatrixWorld(true); addLandObs(p.tavern.position.x, p.tavern.position.z, 2.0); p.tavDoor = p.tavern.localToWorld(new T.Vector3(0.6, 0, 2.25)); }
 }
 // домик таверны у корня причала, по другую сторону от таблички
 function makeTavernHouse(p) {
@@ -1039,7 +1048,8 @@ const STATIONS = [
   { id:'gunR2',   name:'ПРАВАЯ ПУШКА 2', x:-0.95, z:-0.15, face:-Math.PI/2, gun:3, need:'guns' },
   { id:'pump',    name:'ПОМПА',          x:-1.2,  z:-3.5,  face:-Math.PI/2 },
   { id:'boat',    name:'ШЛЮПКА',         x:-1.25, z:3.15,  face:-Math.PI/2 },
-  { id:'tavern',  name:'СХОДНИ В ТАВЕРНУ', x:1.45, z:-2.2,  face:Math.PI/2 },     // видна только у причала, со стороны пирса
+  { id:'tavern',  name:'СХОДНИ НА БЕРЕГ', x:1.45, z:-2.2,  face:Math.PI/2 },     // видны только у причала, со стороны пирса
+  { id:'hold',    name:'ТРЮМ: ВЗЯТЬ ЯЩИК', x:0, z:-0.7, face:Math.PI },
   { id:'bench',   name:'ВЕРСТАК ПЛОТНИКА', x:1.2,  z:-3.5,  face:Math.PI/2 },       // в море чинит корпус досками
 ];
 STATIONS.forEach(s => s.by = null);
@@ -1194,11 +1204,12 @@ function buildSailor(parent = shipG, look = {}) {
   const sword = part(0.04,0.5,0.06,'#d8dde3', 0,-0.55,0.03, armR); part(0.14,0.04,0.1,'#c9a24a', 0,-0.32,0.03, armR);
   sword.visible = true;
   const hilt = armR.children[armR.children.length-1]; 
-  return { g, legL, legR, armL, armR, shirt, sword, hilt };
+  const box1 = part(0.5,0.5,0.5,'#c68a5a', 0,1.32,0.02); box1.visible = false;     // ящик, который несут на руках
+  return { g, legL, legR, armL, armR, shirt, sword, hilt, box:box1 };
 }
 const sailor = buildSailor();
 const crew = { x:0, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, walk:0, capA:Math.PI, moving:false, prevUp:false, prevDn:false,
-  hp:10, onFoe:false, atkCd:0, swing:0, hurtT:0, regen:0 };
+  hp:10, onFoe:false, atkCd:0, swing:0, hurtT:0, regen:0, onLand:false, carry:null };
 
 // ================= Состояние игры =================
 const ship = {};
@@ -2149,6 +2160,7 @@ $('helpText').innerHTML = [
   '<div><i>БОТЫ.</i> <b>R</b> или кнопка <b>БОТ</b> (в меню — <b>БОТЫ В КОМАНДЕ</b>): найми ботов на роли — рулевой, парусный, брасовый, два канонира, плотник, марсовый. Бот сам идёт на свой пост и работает: рулевой держит курс и в бою ставит борт к пирату, канониры сами заряжают и стреляют. Встанешь на пост бота — он уступит. В команде ботов нанимает капитан.</div>',
   '<div><i>КАМЕРА</i> следит за твоим матросом. У пушки вид от первого лица: смотришь с борта вдоль ствола, метка показывает, куда упадёт ядро.</div>',
   '<div><i>КАРТА МИРА.</i> Шесть портов, у каждого свой товар и свои цены. Сначала известны два, остальные откроются, когда подплывёшь к ним. Нажми <b>N</b> или на мини-карту (на геймпаде <b>SELECT</b>): там видно, кто что продаёт (↑) и что берёт (↓), а пунктир показывает выгодные пути. Цель вверху ведёт к ближайшему известному порту, который берёт твой груз.</div>',
+  '<div><i>СХОД НА БЕРЕГ.</i> У причала со стороны пирса светится метка <b>СХОДНИ НА БЕРЕГ</b>: <b>E</b> — и ты на причале. Ходи по пирсу и острову, по ступеням вверх и вниз, мимо домов и деревьев. На <b>складе у крана</b> <b>E</b> покупает ящик, и ты несёшь его на руках, а свой ящик там же продаёшь. В трюм ящики кладут и берут у метки <b>ТРЮМ</b> перед грузом на палубе. В таверну можно зайти через дверь дома. Вернуться — подойди к борту и <b>E</b>.</div>',
   '<div><i>ВЕРФЬ</i> есть в каждом порту, где тебя принимают (кнопка <b>ВЕРФЬ</b>). Там ставят вторую пару пушек, дубовую или медную обшивку (меньше урона и пробоин), новые паруса (быстрее ход, меньше рвутся) и расширяют трюм до 10 и 12 ящиков. Улучшения остаются до конца плавания; друзьям верфь даёт скидку.</div>',
   '<div><i>ФЛАГ И РЕПУТАЦИЯ.</i> У каждого порта своя держава: Англия, Испания, Франция или Братство (Тортуга). Флаг меняется клавишей <b>J</b> (кнопка ФЛАГ, на геймпаде <b>L3</b>). <b>ТОРГОВЫЙ</b> — пираты нападают, патрули не трогают. <b>ВЕСЁЛЫЙ РОДЖЕР</b> — пираты свои, торговцы бегут, патрули стреляют, в порты держав не пускают, только в Тортугу. <b>КАПЕРСКАЯ ГРАМОТА</b> Англии или Испании покупается в их порту: корабли врага становятся законной добычей. Напасть на мирный корабль без грамоты — разбой: держава закроет порты. Торговля поднимает репутацию, при хорошей — скидки, при плохой — наценки. Таблица репутации — в панели ФЛАГ.</div>',
   '<div><i>ПРИПАСЫ.</i> В море команда ест и пьёт: <b>ЕДА/ВОДА</b> вверху. Сырость в трюме и шторм портят сухари, крысы воруют, дождь наполняет бочки. Без <b>лимонов</b> в долгом рейсе начнётся <b>цинга</b>: работа медленнее, здоровье не восстанавливается. Голод и жажда роняют дух и здоровье, а если не накормить команду, корабль погибнет. Всё покупается в порту кнопкой <b>ПРИПАСЫ</b> (<b>V</b>), у причала команда ест на берегу и лечится от цинги.</div>',
@@ -2278,7 +2290,7 @@ pressHold($('tFlag'), () => openFlag());
 
 // ================= Матрос: ходьба и работа на постах =================
 function nearStation() {
-  if (crew.onFoe) return null;
+  if (crew.onFoe || crew.onLand) return null;
   let best = null, bd = 0.72;
   for (const s of STATIONS) {
     if (s.id === 'tavern') { if (!tavernSpot) continue; }
@@ -2305,6 +2317,7 @@ function leaveStation() {
 }
 function interact() {
   if (state !== 'play') return;
+  if (crew.onLand) { landInteract(); return; }
   if (crew.onFoe) {
     const near = pirates.some(p => p.alive && Math.hypot(p.x - crew.x, p.z - crew.z) < 1.5), bp = boardPoint();
     if (!near && bp) doBoard(bp); else attack();
@@ -2316,11 +2329,142 @@ function interact() {
     leaveStation(); return;
   }
   const s = nearStation();
-  if (s && s.id === 'tavern') { openTavern(); return; }
+  if (s && s.id === 'tavern') { goAshore(); return; }
+  if (s && s.id === 'hold') { holdAct(); return; }
+  if (s && crew.carry) { toastL('Руки заняты ящиком: отнеси его в трюм или на берег', 'warn', 1800); return; }
   if (s) { grab(s); return; }
   const bp = boardPoint();
   if (bp) { doBoard(bp); return; }
   toastL('Тут не за что взяться. Подойди к светящейся метке', '', 1500);
+}
+// ================= Сход на берег =================
+// У причала сходни ведут на пирс. На берегу матрос ходит по причалу и острову (по ступеням, но не по обрывам),
+// обходит дома, деревья и кран. Ящики носят руками: из трюма на склад порта (продать) и со склада в трюм (купить).
+// В таверну можно зайти через дверь. Корабль ушёл далеко — матроса доставят на борт шлюпкой.
+function pierAt(x, z, m = 0) {
+  for (const p of PORTS) {
+    const rx = x - p.o.x, rz = z - p.o.z, a = rx*p.d.x + rz*p.d.z, b = rx*p.perp.x + rz*p.perp.z;
+    if (a > -2.5 && a < PIER.L + 0.2 - m && Math.abs(b) < PIER.W/2 - 0.22 - m) return p;
+  }
+  return null;
+}
+function landY(x, z) {
+  if (pierAt(x, z)) return PIER.deckY;
+  const lv = lvlAt(x, z); return lv > 0 ? topY(lv) : null;
+}
+function landFree(x, z, y0) {
+  const y = landY(x, z); if (y === null || Math.abs(y - y0) > 0.6) return false;
+  return true;
+}
+function landStep(o, dx, dz) {
+  const y0 = landY(o.x, o.z) ?? o.y;
+  if (landFree(o.x + dx, o.z + dz, y0)) { o.x += dx; o.z += dz; }
+  else if (landFree(o.x + dx, o.z, y0)) o.x += dx;
+  else if (landFree(o.x, o.z + dz, y0)) o.z += dz;
+  // дома, деревья, камни
+  const cx = Math.floor(o.x/8), cz = Math.floor(o.z/8);
+  for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++) {
+    const list = LAND_OBS.get((cx+i) + ',' + (cz+j)); if (!list) continue;
+    for (const ob of list) {
+      const ex = o.x - ob.x, ez = o.z - ob.z, d = Math.hypot(ex, ez), m = ob.r + 0.22;
+      if (d < m && d > 1e-4) { const nx = ob.x + ex/d*m, nz = ob.z + ez/d*m; if (landFree(nx, nz, landY(o.x, o.z) ?? y0)) { o.x = nx; o.z = nz; } }
+    }
+  }
+}
+// точка на причале напротив сходен
+function gangPoint() {
+  if (!tavernSpot) return null;
+  const s = STN.tavern, sd = Math.sign(s.x) || 1;
+  const w = shipG.localToWorld(_g2.set(sd*3.25, 0, -2.2)), p = tavernSpot;
+  const rx = w.x - p.o.x, rz = w.z - p.o.z;
+  const a = clamp(rx*p.d.x + rz*p.d.z, 0.6, PIER.L - 0.6), b = clamp(rx*p.perp.x + rz*p.perp.z, -(PIER.W/2 - 0.4), PIER.W/2 - 0.4);
+  const q = p.local(a, b), far = Math.hypot(q.x - w.x, q.z - w.z);
+  return { x:q.x, z:q.z, far, p };
+}
+function setCarry(g) { crew.carry = g || null; }
+function goAshore() {
+  const gp = gangPoint();
+  if (!gp) { toastL('Сходни кладут только у причала', 'warn', 1800); return; }
+  if (gp.far > 1.4) { toastL('До причала далеко: подтяни корабль шпилем', 'warn', 2000); return; }
+  if (crew.st) leaveStation();
+  crew.onLand = true; scene.add(sailor.g);
+  crew.x = gp.x; crew.z = gp.z; crew.y = PIER.deckY; crew.faceT = crew.face = Math.atan2(gp.p.d.x*-1, gp.p.d.z*-1);
+  sfx('clunk'); toastL('Ты на причале. Склад ящиков — у крана, таверна — дом на берегу', '', 2600);
+  battleHint('ashore', '<b>На берегу.</b> Ходи по причалу и острову. У <b>склада</b> рядом с краном {E} — купить ящик и нести на руках, а свой ящик там же продать. Чтобы вернуться, подойди к борту корабля и нажми {E}.');
+}
+function goAboard(silent) {
+  crew.onLand = false; shipG.add(sailor.g);
+  const l = shipG.worldToLocal(_g2.set(crew.x, shipG.position.y, crew.z));
+  crew.x = clamp((Math.sign(l.x) || 1)*1.3, -1.3, 1.3); crew.z = clamp(l.z, -3.6, 3.6); crew.y = deckY(crew.z);
+  deckCollide();
+  if (!silent) sfx('clunk');
+}
+function nearShipFromLand() { return Math.hypot(crew.x - ship.x, crew.z - ship.z) < 5.2; }
+function landSpot() {
+  for (const p of PORTS) {
+    if (Math.hypot(crew.x - p.pile.x, crew.z - p.pile.z) < 1.6) return { k:'pile', p };
+    if (p.tavDoor && Math.hypot(crew.x - p.tavDoor.x, crew.z - p.tavDoor.z) < 1.3) return { k:'tav', p };
+  }
+  if (nearShipFromLand()) return { k:'ship' };
+  return null;
+}
+function landPrompt(E) {
+  const sp = landSpot();
+  if (!sp) return crew.carry ? 'НЕСЁШЬ ' + GOODS[crew.carry].name : '';
+  if (sp.k === 'ship') return '<b>' + E + '</b> НА КОРАБЛЬ';
+  if (sp.k === 'tav') return '<b>' + E + '</b> ЗАЙТИ В ТАВЕРНУ';
+  const p = sp.p;
+  if (crew.carry) return p.wants === crew.carry ? '<b>' + E + '</b> ПРОДАТЬ ' + GOODS[crew.carry].name + ' ' + priceSell(p) : 'СКЛАД ' + p.name + ' НЕ БЕРЁТ ' + GOODS[crew.carry].name;
+  return '<b>' + E + '</b> КУПИТЬ ' + GOODS[p.sells].name + ' ' + priceBuy(p);
+}
+function landInteract() {
+  const sp = landSpot();
+  if (!sp) { toastL(crew.carry ? 'Ящик продают на складе у крана или кладут в трюм' : 'Тут ничего нет. Склад — у крана на причале, корабль — у причала', '', 1800); return; }
+  if (sp.k === 'ship') { goAboard(); return; }
+  if (sp.k === 'tav') { if (crew.carry) { toastL('С ящиком в таверну не пускают', 'warn', 1600); return; } openTavern(); return; }
+  carryAct(crew.carry ? 'sell' : 'buy', sp.p);
+}
+function holdAct() { carryAct(crew.carry ? 'put' : 'take', null); }
+// ящики руками; у капитана сразу, у гостя — через капитана
+function carryAct(a, p) {
+  if (net.client) { netEv({ k:'carry', a, g:crew.carry || '', pi:p ? PORTS.indexOf(p) : -1 }); return; }
+  const r = carryDo(a, crew.carry, p); if (r.msg) toastL(r.msg, r.ok ? 'good' : 'warn', 2000);
+  if (r.ok) setCarry(r.g);
+}
+function carryDo(a, g, p) {
+  if (a === 'take') {
+    if (!ship.cargo.length) return { msg:'Трюм пуст' };
+    const c = ship.cargo.pop(); updateCrates(); sfx('clunk'); return { ok:true, g:c.good };
+  }
+  if (a === 'put') {
+    if (!GOODS[g]) return { msg:'' };
+    if (ship.cargo.length >= cap()) return { msg:'Трюм полон: ' + cap() + ' ящиков' };
+    if (ship.cargo.some(c => c.good !== g)) return { msg:'В трюме другой товар: продай его сначала' };
+    ship.cargo.push({ good:g }); updateCrates(); sfx('clunk'); return { ok:true, g:null };
+  }
+  if (!p) return { msg:'' };
+  { const why = portWelcome(p); if (why) return { msg:why }; }
+  if (a === 'buy') {
+    const bp = priceBuy(p); if (gold < bp) return { msg:'Не хватает золота: ящик стоит ' + bp };
+    gold -= bp; floatText('−' + bp + ' ЗОЛОТА', '#ff8a8a'); sfx('clunk'); return { ok:true, g:p.sells, msg:'Взял ящик: ' + GOODS[p.sells].name + '. Неси в трюм' };
+  }
+  if (a === 'sell') {
+    if (!GOODS[g]) return { msg:'' };
+    if (p.wants !== g) return { msg:p.name + ' не берёт ' + GOODS[g].name };
+    const price = priceSell(p); gold += price; floatText('+' + price + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
+    p.price = Math.max(Math.round(p.base*0.6), p.price - 1); if (ship.rep[p.nat] < 60) repAdd(p.nat, 1);
+    return { ok:true, g:null, msg:'Продал ' + GOODS[g].name + ' за ' + price };
+  }
+  return { msg:'' };
+}
+// корабль ушёл без тебя — шлюпка доставит на борт; на берегу и в море считаем, куда ушёл матрос
+function updateLand(dt) {
+  if (!crew.onLand) return;
+  if (state === 'sinking' || Math.hypot(crew.x - ship.x, crew.z - ship.z) > 45) {
+    if (crew.carry) toastL('Ящик пришлось бросить на берегу', 'warn', 2000);
+    setCarry(null); goAboard(true);
+    toast('Корабль ушёл без тебя. Матросы вернулись за тобой на шлюпке', 'warn', 3000);
+  }
 }
 // o — матрос или пират; crates — учитывать ящики на нашей палубе
 function deckCollide(o = crew, crates = !crew.onFoe) {
@@ -2405,16 +2549,20 @@ function updateCrew(dt, frozen = false) {
       const wx = -Math.sin(cy)*aU + Math.cos(cy)*aR, wz = -Math.cos(cy)*aU - Math.sin(cy)*aR;
       const psi = crew.onFoe ? foe.psi : ship.psi;
       const wl = Math.hypot(wx, wz) || 1, c = Math.cos(psi), sn = Math.sin(psi);
-      const lx = (wx*c - wz*sn)/wl, lz = (wx*sn + wz*c)/wl;
-      const sp = (crew.onFoe ? 2.5 : 2.8) * (crew.hp <= 3 ? 0.7 : 1) * spd;
-      crew.x += lx*sp*dt; crew.z += lz*sp*dt;
-      crew.faceT = Math.atan2(lx, lz); crew.moving = true;
+      const sp = (crew.onFoe ? 2.5 : 2.8) * (crew.hp <= 3 ? 0.7 : 1) * spd * (crew.carry ? 0.72 : 1);
+      if (crew.onLand) { landStep(crew, wx/wl*sp*dt, wz/wl*sp*dt); crew.faceT = Math.atan2(wx, wz); crew.moving = true; }
+      else {
+        const lx = (wx*c - wz*sn)/wl, lz = (wx*sn + wz*c)/wl;
+        crew.x += lx*sp*dt; crew.z += lz*sp*dt;
+        crew.faceT = Math.atan2(lx, lz); crew.moving = true;
+      }
     } else crew.moving = false;
-    deckCollide();
+    if (!crew.onLand) deckCollide();
   }
   crew.prevUp = U > 0; crew.prevDn = U < 0;
   crew.face += angDiff(crew.face, crew.faceT) * Math.min(1, dt*12);
   if (crew.st && crew.st.id === 'mast') crew.y = lerp(0.5, NEST_Y, crew.climb);
+  else if (crew.onLand) crew.y += ((landY(crew.x, crew.z) ?? crew.y) - crew.y) * Math.min(1, dt*12);
   else crew.y += (deckY(crew.z) - crew.y) * Math.min(1, dt*12);
   crew.nest = !!(crew.st && crew.st.id === 'mast' && crew.climb > 0.97);
   if (crew.moving || (crew.work && crew.st && crew.st.id === 'capstan')) crew.walk += dt*10;
@@ -2439,6 +2587,7 @@ function updateSailor(dt) {
   if (crew.onFoe && !crew.moving) ra = -0.9;
   if (crew.swing > 0) ra = -2.7 + (1 - crew.swing)*2.6;
   m.sword.visible = m.hilt.visible = crew.onFoe;
+  m.box.visible = !!crew.carry; if (crew.carry) { m.box.material = crateMat(crew.carry); la = ra = -2.9; }
   m.shirt.material.color.set(crew.hurtT > 0 && Math.sin(simT*40) > 0 ? '#ff5050' : CREW_COLS[net.myCi] || '#efe6d2');
   if (id === 'hole' && crew.work) m.g.position.y -= 0.18;
   m.armL.rotation.x = lerp(m.armL.rotation.x, la, k); m.armR.rotation.x = crew.swing > 0 ? ra : lerp(m.armR.rotation.x, ra, k);
@@ -2506,7 +2655,8 @@ function updatePrompt() {
   let txt = '';
   if (state === 'play') {
     const E = actName();
-    if (crew.onFoe) {
+    if (crew.onLand) txt = landPrompt(E);
+    else if (crew.onFoe) {
       const near = pirates.some(p => p.alive && Math.hypot(p.x - crew.x, p.z - crew.z) < 1.5), bp = boardPoint();
       txt = !near && bp ? '<b>' + E + '</b> НА СВОЙ КОРАБЛЬ' : pirates.some(p => p.alive) ? '<b>' + E + '</b> УДАР САБЛЕЙ' : 'ТРОФЕИ ВЗЯТЫ. ИДИ К БОРТУ';
     } else if (crew.st) {
@@ -2515,7 +2665,10 @@ function updatePrompt() {
       txt = crew.st.name + '<br><b>' + stationKeys(crew.st) + '</b>' + (crew.st.id === 'mast' && crew.climb > 0.02 ? '' : loaded ? '  ←/→ ОТОЙТИ' : '  ' + E + ' ОТОЙТИ') + (ex ? '<br>' + ex : '');
     } else {
       const s = nearStation();
-      if (s) txt = '<b>' + E + '</b> ' + s.name;
+      if (s && s.id === 'hold') txt = '<b>' + E + '</b> ' + (crew.carry ? 'ПОЛОЖИТЬ ЯЩИК В ТРЮМ' : ship.cargo.length ? 'ВЗЯТЬ ЯЩИК ИЗ ТРЮМА' : 'ТРЮМ ПУСТ');
+      else if (s && s.id === 'tavern') txt = '<b>' + E + '</b> СОЙТИ НА БЕРЕГ' + (crew.carry ? ' С ЯЩИКОМ' : '');
+      else if (s) txt = '<b>' + E + '</b> ' + s.name;
+      else if (crew.carry) txt = 'НЕСЁШЬ ' + GOODS[crew.carry].name;
       else if (boardPoint()) txt = '<b>' + E + '</b> НА АБОРДАЖ!';
     }
   }
@@ -3304,7 +3457,8 @@ function resetCombat() {
   while (holes.length) patchHole(holes[0], false);
   patches.forEach(m => shipG.remove(m)); patches.length = 0;
   balls.length = 0;
-  if (crew.onFoe || sailor.g.parent !== shipG) { crew.onFoe = false; shipG.add(sailor.g); }
+  if (crew.onFoe || crew.onLand || sailor.g.parent !== shipG) { crew.onFoe = false; crew.onLand = false; shipG.add(sailor.g); }
+  crew.carry = null;
   Object.assign(crew, { hp:10, atkCd:0, swing:0, hurtT:0, regen:0 });
   despawnFoe(30);
   hintFlags = {}; bHintT = 0;
@@ -3672,7 +3826,10 @@ function hostGot(msg) {
 }
 function matePos(m, msg, now) {
   const pq = Number(msg.pq) || 0; if (pq && pq <= m.pq) return; m.pq = pq;
-  m.tx = numIn(msg.x, -3, 3, m.tx); m.tz = numIn(msg.z, -7, 7, m.tz); m.ty = numIn(msg.y, -1, 9, m.ty); m.tf = numIn(msg.f, -50, 50, m.tf);
+  m.onLand = !!msg.l; m.carry = GOODS[msg.cr] ? String(msg.cr) : null;
+  if (m.onLand) { m.tx = numIn(msg.x, 0, WS, m.tx); m.tz = numIn(msg.z, 0, WS, m.tz); }
+  else { m.tx = numIn(msg.x, -3, 3, m.tx); m.tz = numIn(msg.z, -7, 7, m.tz); }
+  m.ty = numIn(msg.y, -1, 9, m.ty); m.tf = numIn(msg.f, -50, 50, m.tf);
   m.tav = !!msg.tv; m.onFoe = !!msg.o; m.climb = numIn(msg.cl, 0, 1); m.work = !!msg.w; m.moving = !!msg.m;
   m.U = Math.sign(numIn(msg.U, -1, 1)); m.Rr = Math.sign(numIn(msg.R, -1, 1)); m.UA = numIn(msg.ua, -1, 1); m.tp = now;
   m.swing = Math.max(m.swing, numIn(msg.sw, 0, 1)); m.capA = numIn(msg.ca, -1e4, 1e4, m.capA); m.hp = Math.round(numIn(msg.hp, 0, 10, 10));
@@ -3711,6 +3868,15 @@ function mateEvent(m, msg) {
         if (r) netPub({ t:'tav', to:m.id, r:{ rows:r.rows, d:r.d, msg:r.msg, rum:r.rum ? 1 : 0 } });
         break;
       }
+      case 'carry': {
+        const a = String(msg.a), pi = msg.pi | 0, p = PORTS[pi] || null;
+        if (!['take','put','buy','sell'].includes(a)) break;
+        if ((a === 'take' || a === 'put') && (m.onLand || m.onFoe)) break;
+        if ((a === 'buy' || a === 'sell') && (!m.onLand || !p || Math.hypot(m.tx - p.pile.x, m.tz - p.pile.z) > 3)) break;
+        const r = carryDo(a, GOODS[msg.g] ? String(msg.g) : null, p);
+        netPub({ t:'carry', to:m.id, ok:r.ok ? 1 : 0, g:r.ok ? (r.g || '') : (GOODS[msg.g] ? String(msg.g) : ''), msg:r.msg || '' });
+        break;
+      }
       case 'port': { const f = { buy:portBuy, sell:portSell, repair:portRepair, ammo:portAmmo, key:portKey, supply:portSupply, letter:buyLetter }[msg.a]; if (f) f(); else if (msg.a === 'yard' && UPG.some(u => u.k === msg.u)) buyUpgrade(msg.u); break; }
     }
   } finally { curActor = null; }
@@ -3739,13 +3905,14 @@ function mateWork(dt) {
   }
 }
 function crewRow(c, id, nick, ci) {
-  return [id, nick, ci, r2(c.x), r2(c.z), r2(c.y), r2(c.face), c.st ? stKey(c.st) : '', c.onFoe ? 1 : 0, r2(c.climb || 0), c.work ? 1 : 0, c.moving ? 1 : 0, r2(c.swing || 0), r2(c.capA || 0), c.hp, c.bot ? 1 : 0];
+  return [id, nick, ci, r2(c.x), r2(c.z), r2(c.y), r2(c.face), c.st ? stKey(c.st) : '', c.onFoe ? 1 : 0, r2(c.climb || 0), c.work ? 1 : 0, c.moving ? 1 : 0, r2(c.swing || 0), r2(c.capA || 0), c.hp, c.bot ? 1 : 0,
+    c.onLand ? 1 : 0, c.carry ? GKEY.indexOf(c.carry) : -1];
 }
 function sendSnap() {
   if (!net.host || !net.links.length || !net.started) return;
   const anc = bl => bl.foe ? [-1, r2(bl.ax), r2(bl.az)] : [BOLLARDS.indexOf(bl), 0, 0];
   const cr = [crewRow(crew, net.id, nickName(), 0)];
-  for (const m of net.mates.values()) cr.push(crewRow({ x:m.tx, z:m.tz, y:m.ty, face:m.tf, st:m.st && m.st.by === m ? m.st : null, onFoe:m.onFoe, climb:m.climb, work:m.work, moving:m.moving, swing:m.swing, capA:m.capA, hp:m.hp }, m.id, m.nick, m.ci));
+  for (const m of net.mates.values()) cr.push(crewRow({ x:m.tx, z:m.tz, y:m.ty, face:m.tf, st:m.st && m.st.by === m ? m.st : null, onFoe:m.onFoe, climb:m.climb, work:m.work, moving:m.moving, swing:m.swing, capA:m.capA, hp:m.hp, onLand:m.onLand, carry:m.carry }, m.id, m.nick, m.ci));
   for (const b of bots) cr.push(crewRow(b, b.id, b.nick, -1));
   const f = flying;
   netPub({
@@ -3824,7 +3991,8 @@ function clientBegin(hostId) {
 }
 function clientReset() {
   forceLeave();
-  if (crew.onFoe || sailor.g.parent !== shipG) { crew.onFoe = false; shipG.add(sailor.g); }
+  if (crew.onFoe || crew.onLand || sailor.g.parent !== shipG) { crew.onFoe = false; crew.onLand = false; shipG.add(sailor.g); }
+  crew.carry = null;
   Object.assign(crew, { x:0.9, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, moving:false, hp:10, atkCd:0, swing:0, hurtT:0, regen:0 });
   while (holes.length) patchHole(holes[0], false);
   patches.forEach(m => shipG.remove(m)); patches.length = 0;
@@ -3859,6 +4027,12 @@ function clientGot(msg) {
   if (msg.t === 's') applySnap(msg);
   else if (msg.t === 'toast') { if (net.client) toastL(String(msg.x).slice(0, 200), msg.k, Math.min(8000, Number(msg.ms) || 2000)); }
   else if (msg.t === 'hurt') { if (net.client && (state === 'play' || state === 'pause')) { if (msg.leave) forceLeave(); hurt(Math.min(5, msg.n | 0)); } }
+  else if (msg.t === 'carry') {
+    if (!net.client) return;
+    const g = GOODS[msg.g] ? String(msg.g) : null;
+    if (msg.ok || g !== crew.carry) setCarry(g);
+    if (msg.msg) toastL(String(msg.msg).slice(0, 160), msg.ok ? 'good' : 'warn', 2000);
+  }
   else if (msg.t === 'tav') {
     const r = msg.r || {}; if (!net.client) return;
     const ok = a => Array.isArray(a) && a.length === 2 && a.every(v => v >= 1 && v <= 6);
@@ -3986,7 +4160,7 @@ function applySnap(S0) {
     const id = c[0]; if (id === net.id) return; ids.add(id);
     let m = net.mates.get(id);
     if (!m) { m = { id, model:null, tag:null, walk:0, x:c[3], z:c[4], y:c[5], face:c[6], swing:0 }; net.mates.set(id, m); }
-    Object.assign(m, { bot:!!c[15], nick:c[15] ? String(c[1]).slice(0, 16) : cleanNick(c[1]), ci:c[2] | 0, tx:c[3], tz:c[4], ty:c[5], tf:c[6], sk:c[7] || '', onFoe:!!c[8], climb:c[9], work:!!c[10], moving:!!c[11], capA:c[13], hp:c[14], cap:idx === 0 });
+    Object.assign(m, { bot:!!c[15], nick:c[15] ? String(c[1]).slice(0, 16) : cleanNick(c[1]), ci:c[2] | 0, tx:c[3], tz:c[4], ty:c[5], tf:c[6], sk:c[7] || '', onFoe:!!c[8], climb:c[9], work:!!c[10], moving:!!c[11], capA:c[13], hp:c[14], cap:idx === 0, onLand:!!c[16], carry:GKEY[c[17]] || null });
     if (c[12] > m.swing + 0.2) m.swing = c[12];
   });
   for (const [id, m] of [...net.mates]) if (!ids.has(id)) { dropMateVis(m); net.mates.delete(id); }
@@ -4075,6 +4249,7 @@ function poseMate(mod, m, dt) {
   else if (id) { la = ra = -0.6; }
   if (m.onFoe && !m.moving) ra = -0.9;
   if (m.swing > 0) ra = -2.7 + (1 - m.swing)*2.6;
+  if (m.carry) la = ra = -2.9;
   mod.sword.visible = mod.hilt.visible = m.onFoe;
   mod.armL.rotation.x = lerp(mod.armL.rotation.x, la, k); mod.armR.rotation.x = m.swing > 0 ? ra : lerp(mod.armR.rotation.x, ra, k);
   mod.legL.rotation.x = lerp(mod.legL.rotation.x, ll, k); mod.legR.rotation.x = lerp(mod.legR.rotation.x, rl, k);
@@ -4090,8 +4265,9 @@ function netFrame(dt, now) {
       m.x = m.tx; m.z = m.tz; m.y = m.ty; m.face = m.tf;
     }
     if (m.model.ci !== m.ci && !m.bot) { m.model.ci = m.ci; m.model.shirt.material.color.set(CREW_COLS[m.ci] || '#cccccc'); }
-    const par = m.onFoe ? foeG : shipG;
+    const par = m.onLand ? scene : m.onFoe ? foeG : shipG;
     if (m.model.g.parent !== par) { par.add(m.model.g); m.x = m.tx; m.z = m.tz; m.y = m.ty; }
+    m.model.box.visible = !!m.carry; if (m.carry) m.model.box.material = crateMat(m.carry);
     const k = Math.min(1, dt*12);
     m.x += (m.tx - m.x)*k; m.z += (m.tz - m.z)*k; m.y += (m.ty - m.y)*k; m.face += angDiff(m.face, m.tf)*k;
     if (m.moving || (m.work && m.sk === 'capstan')) m.walk += dt*10;
@@ -4113,11 +4289,11 @@ function netFrame(dt, now) {
     const live = state === 'play' || state === 'pause';
     if (!live) { crew.U = 0; crew.Rr = 0; crew.UA = 0; }
     const sk = crew.st ? stKey(crew.st) : '';
-    const key = sk + '|' + (crew.U || 0) + '|' + (crew.Rr || 0) + '|' + (crew.onFoe ? 1 : 0) + '|' + Math.round((crew.UA || 0)*5);
+    const key = sk + '|' + (crew.U || 0) + '|' + (crew.Rr || 0) + '|' + (crew.onFoe ? 1 : 0) + (crew.onLand ? 'L' : '') + (crew.carry || '') + '|' + Math.round((crew.UA || 0)*5);
     if (now - net.sendT > 90 || (key !== net.lastSent && now - net.sendT > 35)) {
       net.sendT = now; net.lastSent = key;
       netPub({ t:'p', pq:++net.pq, x:r2(crew.x), z:r2(crew.z), y:r2(crew.y), f:r2(crew.face), s:sk, o:crew.onFoe ? 1 : 0, cl:r2(crew.climb), w:crew.work ? 1 : 0,
-        m:crew.moving ? 1 : 0, tv:tavOpen() ? 1 : 0, U:crew.U || 0, R:crew.Rr || 0, ua:crew.UA || 0, sw:r2(crew.swing), ca:r2(crew.capA), hp:crew.hp });
+        m:crew.moving ? 1 : 0, tv:tavOpen() ? 1 : 0, l:crew.onLand ? 1 : 0, cr:crew.carry || '', U:crew.U || 0, R:crew.Rr || 0, ua:crew.UA || 0, sw:r2(crew.swing), ca:r2(crew.capA), hp:crew.hp });
     }
   }
 }
@@ -4668,7 +4844,7 @@ function frame(now) {
     if (live) {
       pollPad(); updateCrew(dt, state !== 'play');
       if (!net.client) { mateWork(dt); botWork(dt); const n = 4; for (let i=0;i<n;i++) physicsStep(dt/n); updateThrow(dt); updateGuns(dt); updateHoles(dt); updateFoe(dt); }
-      updateMelee(dt); updateCrewHealth(dt); updateMorale(dt); updateHunger(dt);
+      updateMelee(dt); updateCrewHealth(dt); updateMorale(dt); updateHunger(dt); updateLand(dt);
     }
     if (!net.client) { updateCranes(dt); updateTut(); }
     if (live) {
