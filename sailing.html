@@ -53,6 +53,7 @@
   #padRows .opt { cursor:pointer; padding:6px 10px; font-size:clamp(7px,0.9vw,10px); }
   #padRows .opt.cap .ctl { color:#ffd84a; }
   #padRows .opt .ctl { color:#8be04e; }
+  #padRows .padSub { font-size:clamp(7px,0.9vw,10px); color:#ffd84a; text-align:center; margin:8px 0 2px; }
   #hint { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:rgba(12,12,22,.86); padding:12px 18px;
     font-size:clamp(8px,1.1vw,12px); line-height:1.8; text-align:center; border:3px solid #ffd84a; z-index:3; display:none; max-width:min(720px,90vw); }
   #hint b { color:#8be04e; font-weight:normal; }
@@ -162,6 +163,18 @@
     display:grid; grid-template-columns:110px 66px; grid-auto-rows:52px; gap:6px; }
   #tAct { grid-column:1; grid-row:1 / span 2; font-size:clamp(9px,2.6vw,12px) !important; border-color:#ffd84a !important; }
   #tPause { grid-column:2; grid-row:2; }
+  .stick { position:absolute; width:128px; height:128px; border-radius:50%; pointer-events:auto; touch-action:none;
+    background:radial-gradient(circle, rgba(12,12,22,.35) 0 38%, rgba(12,12,22,.62) 39% 100%); border:3px solid rgba(255,243,214,.45);
+    box-shadow:0 3px 0 rgba(0,0,0,.45); -webkit-tap-highlight-color:transparent; }
+  .stick .knob { position:absolute; left:50%; top:50%; width:56px; height:56px; margin:-28px 0 0 -28px; border-radius:50%;
+    background:rgba(255,243,214,.8); border:3px solid #ffd84a; box-shadow:0 3px 0 rgba(0,0,0,.45); pointer-events:none; }
+  .stick.down { border-color:#ffd84a; }
+  .stick .tag { position:absolute; left:0; right:0; top:-16px; text-align:center; font-size:7px; color:#fff3d6; text-shadow:0 1px 0 #000; pointer-events:none; }
+  #tStickL { left:calc(12px + env(safe-area-inset-left,0px)); bottom:calc(14px + env(safe-area-inset-bottom,0px)); }
+  #tStickR { width:104px; height:104px; right:calc(64px + env(safe-area-inset-right,0px)); bottom:calc(136px + env(safe-area-inset-bottom,0px)); }
+  #tStickR .knob { width:46px; height:46px; margin:-23px 0 0 -23px; }
+  body:not(.tbtn) #tLeft { display:none; }
+  body.tbtn #tStickL { display:none; }
   #tTop { position:absolute; right:calc(10px + env(safe-area-inset-right,0px)); top:calc(232px + env(safe-area-inset-top,0px)); display:flex; flex-direction:column; gap:6px; }
   #tTop button { width:44px; height:40px; font-size:16px; }
   @media (pointer:coarse), (max-width:820px) {
@@ -241,6 +254,8 @@
   </div>
 </div>
 <div id="touch" class="off">
+  <div id="tStickL" class="stick"><div class="tag">ХОДЬБА</div><div class="knob"></div></div>
+  <div id="tStickR" class="stick"><div class="tag">ПРИЦЕЛ · ОБЗОР</div><div class="knob"></div></div>
   <div id="tLeft">
     <button type="button" id="tUp" aria-label="Вверх">&#x25B2;</button>
     <button type="button" id="tLf" aria-label="Влево">&#x25C0;</button>
@@ -317,7 +332,7 @@
     <div class="panelTitle">ГЕЙМПАД</div>
     <div id="padStatus"></div>
     <div id="padRows"></div>
-    <div id="padNote">Нажми на строку, потом нужную кнопку на геймпаде. Esc — отмена. Левый стик всегда ходит и работает на постах.</div>
+    <div id="padNote">Нажми на строку, потом нужную кнопку на геймпаде (для стиков — отклони стик в указанную сторону). Esc — отмена. Левый стик ходит и работает на постах, правый у пушки наводит ствол и смотрит по сторонам, в остальное время крутит камеру и приближает.</div>
     <div class="rowbtns"><button id="padReset" type="button" class="alt2">СБРОС</button><button id="padBack" type="button" class="alt">НАЗАД</button></div>
   </div>
   <div class="panel hidden" id="panelHelp">
@@ -358,7 +373,11 @@ const OPTS = [
     desc:['Меньше воксельных волн вокруг корабля. Для слабых телефонов.',
           'Обычное море.', 'Большое воксельное море, можно сильнее отдалить камеру. Нужен мощный компьютер.'] },
   { k:'sound', label:'ЗВУК', vals:[1,0], names:['ВКЛ','ВЫКЛ'], desc:['Шум ветра и волн, скрип каната, удары.', 'Без звука.'] },
+  { k:'touch', label:'ТЕЛЕФОН', vals:['stick','btn'], names:['ДЖОЙСТИКИ','КНОПКИ'],
+    desc:['Слева джойстик ходьбы, справа джойстик прицела и обзора: у пушки наводит ствол, в остальное время вертит камеру.',
+          'Слева кнопки ▲◀▶▼ как раньше. Правый джойстик прицела и обзора остаётся.'] },
 ];
+if (S.touch !== 'btn') S.touch = 'stick';
 if (S.assist > 1) S.assist = 1;
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
@@ -1166,7 +1185,8 @@ function apparent() {
 }
 
 // up/dn/lf/rt — кнопки игрока; rud/sail/yard/winch/slack/hand — что сейчас делает матрос на посту
-const input = { up:false, dn:false, lf:false, rt:false, rud:0, sail:0, yard:0, winch:false, slack:false, hand:-1, row:false, boatSteer:0 };
+const input = { up:false, dn:false, lf:false, rt:false, rud:0, sail:0, yard:0, winch:false, slack:false, hand:-1, row:false, boatSteer:0,
+  mx:0, my:0, lookX:0, aim:0 };   // mx/my — стик ходьбы (аналог), lookX/aim — правый стик: обзор и прицел
 const kb = { up:false, dn:false, lf:false, rt:false };      // клавиатура и экранные кнопки; геймпад складывается с ними каждый кадр
 
 function physicsStep(dt) {
@@ -1589,7 +1609,7 @@ const TUT = [
   'Пришвартован! Продай ром: кнопка <b>ПРОДАТЬ</b> или <b>G</b>.',
   'Отлично! Купи здесь табак и отвези в Порт-Роял. Цель: накопить <b>600 золота</b> на второй корабль.',
 ];
-const keyText = s => s.replace(/\{E\}/g, actName()).replace(/\{MOVE\}/g, TOUCH ? 'кнопками <b>▲◀▶▼</b>' : '<b>WASD</b> или стрелками');
+const keyText = s => s.replace(/\{E\}/g, actName()).replace(/\{MOVE\}/g, TOUCH ? (S.touch === 'btn' ? 'кнопками <b>▲◀▶▼</b>' : '<b>левым джойстиком</b>') : pad.on ? '<b>левым стиком</b>' : '<b>WASD</b> или стрелками');
 function setTut(n) { tut = n; tutShownAt = simT; if (tut < TUT.length) showHint(keyText(TUT[tut])); }
 function tutTargets() {
   if (state !== 'play') return [];
@@ -1873,6 +1893,7 @@ $('opts').addEventListener('click', e => {
   const vi = (o.vals.indexOf(S[o.k]) + d + o.vals.length) % o.vals.length;
   S[o.k] = o.vals[vi]; saveSettings();
   if (o.k === 'quality') { buildWater(); zoomBy(1); }
+  if (o.k === 'touch') { touchMode(); tsk.mx = tsk.my = 0; }
   renderOpts();
 });
 $('helpText').innerHTML = [
@@ -1894,7 +1915,8 @@ $('helpText').innerHTML = [
   '<div><i>ТАВЕРНА.</i> Когда пришвартован, у борта со стороны пирса светится оранжевая метка <b>СХОДНИ В ТАВЕРНУ</b> (или кнопка <b>ТАВЕРНА</b> на панели порта). Пока сидишь там, время в порту идёт в 12 раз быстрее, и видно, когда сменится ветер. Кости на 5, 10 или 25 золота — против трактирщика, ботов команды и друзей за столом. Кружка рома за 1 золотой поднимает <b>ДУХ</b> команды (с ним быстрее заряжают, качают и гребут), но после третьей кружки матроса шатает.</div>',
   '<div><i>БОТЫ.</i> <b>R</b> или кнопка <b>БОТ</b> (в меню — <b>БОТЫ В КОМАНДЕ</b>): найми ботов на роли — рулевой, парусный, брасовый, два канонира, плотник, марсовый. Бот сам идёт на свой пост и работает: рулевой держит курс и в бою ставит борт к пирату, канониры сами заряжают и стреляют. Встанешь на пост бота — он уступит. В команде ботов нанимает капитан.</div>',
   '<div><i>КАМЕРА</i> следит за твоим матросом. У пушки вид от первого лица: смотришь с борта вдоль ствола, метка показывает, куда упадёт ядро.</div>',
-  '<div><i>ГЕЙМПАД</i> работает сразу: стик или крестовина — ходьба и снасти, <b>A</b> — действие. Кнопки можно переназначить в <b>НАСТРОЙКИ → ГЕЙМПАД</b>.</div>',
+  '<div><i>ГЕЙМПАД</i> работает сразу: левый стик или крестовина — ходьба и снасти, <b>A</b> — действие. <b>Правый стик</b>: у пушки вверх-вниз наводит ствол, вбок — посмотреть по сторонам; в остальное время вбок крутит камеру, вверх-вниз приближает. Кнопки и стики можно переназначить в <b>НАСТРОЙКИ → ГЕЙМПАД</b>.</div>',
+  '<div><i>ТЕЛЕФОН.</i> Левый джойстик — ходьба и снасти, правый — прицел у пушки и обзор. Кнопки ▲◀▶▼ вместо джойстика включаются в <b>НАСТРОЙКИ → ТЕЛЕФОН</b>.</div>',
   '<div><i>КАМЕРА</i> — колесо мыши или <b>+/−</b>, <b>C</b> меняет вид. <b>M</b> — звук, <b>Esc</b> — пауза.</div>',
 ].join('');
 $('mPlay').addEventListener('click', () => startPlay());
@@ -1951,7 +1973,7 @@ addEventListener('keydown', e => {
   if (c === 'KeyG' && !e.repeat) portKey();
   if (c === 'KeyH' && !e.repeat) portRepair();
   if (c === 'KeyB' && !e.repeat) portAmmo();
-  if (c === 'KeyC' && !e.repeat) { S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); }
+  if (c === 'KeyC' && !e.repeat) { lookYaw = 0; S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); }
   if (c === 'KeyR' && !e.repeat) { openBots(); return; }
   if (c === 'KeyM' && !e.repeat) { S.sound = S.sound ? 0 : 1; saveSettings(); toastL(S.sound ? 'Звук включён' : 'Звук выключен', '', 1200); }
   if (c === 'Escape' || c === 'KeyP') togglePause();
@@ -1962,7 +1984,7 @@ addEventListener('keyup', e => {
   const c = e.code;
   if (KEYMAP[c]) kb[KEYMAP[c]] = false;
 });
-addEventListener('blur', () => { kb.up = kb.dn = kb.lf = kb.rt = false; input.up = input.dn = input.lf = input.rt = false; if (throwSt) throwSt = null; });
+addEventListener('blur', () => { kb.up = kb.dn = kb.lf = kb.rt = false; tsk.mx = tsk.my = tsk.lx = tsk.ly = 0; input.up = input.dn = input.lf = input.rt = false; if (throwSt) throwSt = null; });
 addEventListener('wheel', e => { if (!isMenuState()) zoomBy(e.deltaY > 0 ? 1.1 : 0.9); }, { passive:true });
 
 function pressHold(el, down, up) {
@@ -1982,7 +2004,33 @@ pressHold($('tLf'), ...holdKey('lf')); pressHold($('tRt'), ...holdKey('rt'));
 pressHold($('tAct'), () => interact());
 pressHold($('tPause'), () => togglePause());
 pressHold($('tZoomIn'), () => zoomBy(0.8)); pressHold($('tZoomOut'), () => zoomBy(1.25));
-pressHold($('tCam'), () => { S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); });
+pressHold($('tCam'), () => { lookYaw = 0; S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); });
+
+// ---------- Экранные джойстики ----------
+// Левый — ходьба и работа на постах (как кнопки ▲◀▶▼), правый — у пушки наводит ствол и крутит взгляд, в остальное время вертит камеру и приближает.
+function touchStick(el, onMove) {
+  const knob = el.querySelector('.knob'); let pid = null;
+  const set = (x, y) => { knob.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)'; };
+  const move = e => {
+    const r = el.getBoundingClientRect(), R = r.width*0.36;
+    let x = e.clientX - (r.left + r.width/2), y = e.clientY - (r.top + r.height/2);
+    const d = Math.hypot(x, y); if (d > R) { x *= R/d; y *= R/d; }
+    set(x, y); onMove(x/R, -y/R);
+  };
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); if (pid !== null) return; pid = e.pointerId;
+    try { el.setPointerCapture(pid); } catch (_) {}
+    el.classList.add('down'); audioInit(); move(e);
+  });
+  el.addEventListener('pointermove', e => { if (e.pointerId === pid) move(e); });
+  const end = e => { if (pid === null || (e.pointerId !== undefined && e.pointerId !== pid)) return; pid = null; el.classList.remove('down'); set(0, 0); onMove(0, 0); };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('lostpointercapture', end);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+touchStick($('tStickL'), (x, y) => { tsk.mx = x; tsk.my = y; });
+touchStick($('tStickR'), (x, y) => { tsk.lx = Math.abs(x) < 0.15 ? 0 : x; tsk.ly = Math.abs(y) < 0.15 ? 0 : y; });
+const touchMode = () => document.body.classList.toggle('tbtn', S.touch === 'btn');
+touchMode();
 pressHold($('tBots'), () => openBots());
 
 // ================= Матрос: ходьба и работа на постах =================
@@ -2053,7 +2101,8 @@ function deckCollide(o = crew, crates = !crew.onFoe) {
 function updateCrew(dt, frozen = false) {
   input.rud = 0; input.sail = 0; input.yard = 0; input.winch = false; input.slack = false; input.hand = -1; input.row = false; input.boatSteer = 0;
   const U = frozen ? 0 : (input.up ? 1 : 0) - (input.dn ? 1 : 0), Rr = frozen ? 0 : (input.rt ? 1 : 0) - (input.lf ? 1 : 0);
-  crew.U = U; crew.Rr = Rr;
+  const aim = frozen || Math.abs(input.aim) < 0.2 ? 0 : input.aim;   // правый стик вверх/вниз — наводка ствола
+  crew.U = U; crew.Rr = Rr; crew.UA = 0;
   const upEdge = U > 0 && !crew.prevUp, dnEdge = U < 0 && !crew.prevDn;
   crew.work = false;
   // нажал стрелку, которой этот пост не пользуется, — отпускаешь снасть и идёшь
@@ -2071,7 +2120,7 @@ function updateCrew(dt, frozen = false) {
         crew.work = !!U; crew.capA += U*1.2*dt; break;
       case 'mast':
         crew.climb = clamp(crew.climb + U*dt/2.6, 0, 1); crew.work = !!U && crew.climb > 0 && crew.climb < 1; break;
-      case 'gunL': case 'gunR': gunWork(GUNS[s.gun], U, dt); break;
+      case 'gunL': case 'gunR': { const A = U || aim; crew.UA = U ? 0 : r2(aim); gunWork(GUNS[s.gun], A, dt); break; }
       case 'pump':
         if (upEdge || dnEdge) pumpStroke();
         crew.work = !!U; break;
@@ -2102,14 +2151,16 @@ function updateCrew(dt, frozen = false) {
     crew.x += (tx - crew.x)*k; crew.z += (tz - crew.z)*k; crew.faceT = tf;
     crew.moving = false;
   } else {
-    if (U || Rr) {
-      // стрелки — по экрану, переводим в систему координат корабля
+    const am = frozen ? 0 : Math.min(1, Math.hypot(input.mx, input.my));
+    if (U || Rr || am > 0.22) {
+      // стрелки — по экрану, переводим в систему координат корабля; стик — с плавной скоростью
       const cy = camYaw + (drunkT > 0 ? Math.sin(simT*2.3)*0.6*Math.min(1, drunkT/8) : 0);   // после рома ноги заплетаются
-      const wx = -Math.sin(cy)*U + Math.cos(cy)*Rr, wz = -Math.cos(cy)*U - Math.sin(cy)*Rr;
+      const aU = am > 0.22 ? input.my : U, aR = am > 0.22 ? input.mx : Rr, spd = am > 0.22 ? clamp((am - 0.22)/0.6, 0.35, 1) : 1;
+      const wx = -Math.sin(cy)*aU + Math.cos(cy)*aR, wz = -Math.cos(cy)*aU - Math.sin(cy)*aR;
       const psi = crew.onFoe ? foe.psi : ship.psi;
       const wl = Math.hypot(wx, wz) || 1, c = Math.cos(psi), sn = Math.sin(psi);
       const lx = (wx*c - wz*sn)/wl, lz = (wx*sn + wz*c)/wl;
-      const sp = (crew.onFoe ? 2.5 : 2.8) * (crew.hp <= 3 ? 0.7 : 1);
+      const sp = (crew.onFoe ? 2.5 : 2.8) * (crew.hp <= 3 ? 0.7 : 1) * spd;
       crew.x += lx*sp*dt; crew.z += lz*sp*dt;
       crew.faceT = Math.atan2(lx, lz); crew.moving = true;
     } else crew.moving = false;
@@ -2808,7 +2859,15 @@ const PAD_ACTIONS = [
   { k:'zout',   name:'ОТДАЛИТЬ (−)' },
   { k:'pause',  name:'ПАУЗА / МЕНЮ' },
 ];
-const PAD_DEFAULT = { up:'b12', dn:'b13', lf:'b14', rt:'b15', act:'b0', port:'b2', ammo:'b1', repair:'b7', cam:'b3', zin:'b5', zout:'b4', pause:'b9' };
+// Стики тоже переназначаются: строка ловит ось, которую ты отклонил (и в какую сторону).
+const PAD_STICKS = [
+  { k:'mx', name:'ХОДЬБА: СТИК ВПРАВО' },
+  { k:'my', name:'ХОДЬБА: СТИК ВВЕРХ' },
+  { k:'lx', name:'ОБЗОР: СТИК ВПРАВО' },
+  { k:'ly', name:'ПРИЦЕЛ: СТИК ВВЕРХ' },
+];
+const PAD_DEFAULT = { up:'b12', dn:'b13', lf:'b14', rt:'b15', act:'b0', port:'b2', ammo:'b1', repair:'b7', cam:'b3', zin:'b5', zout:'b4', pause:'b9',
+  mx:'a0+', my:'a1-', lx:'a2+', ly:'a3-' };
 let padMap = Object.assign({}, PAD_DEFAULT);
 try { Object.assign(padMap, JSON.parse(localStorage.getItem('voxSailPad') || '{}')); } catch (e) {}
 const savePad = () => { try { localStorage.setItem('voxSailPad', JSON.stringify(padMap)); } catch (e) {} };
@@ -2826,15 +2885,20 @@ function readBind(gp, b) {
   const m = b.match(/^a(\d+)([+-])$/); if (!m) return false;
   const v = gp.axes[+m[1]] || 0; return m[2] === '+' ? v > 0.5 : v < -0.5;
 }
+function readAxis(gp, b) {
+  const m = b && b.match(/^a(\d+)([+-])$/); if (!m) return 0;
+  const v = gp.axes[+m[1]] || 0; return m[2] === '+' ? v : -v;
+}
+const stickRow = k => PAD_STICKS.some(a => a.k === k);
 function getPad() {
   const list = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const gp of list) if (gp && gp.connected !== false) return gp;
   return null;
 }
 // захват новой кнопки для переназначения: любая нажатая кнопка или отклонённая ось
-function captureBind(gp) {
+function captureBind(gp, axesOnly) {
   if (!padRest) { padRest = { b: gp.buttons.map(b => b.pressed || b.value > 0.5), a: gp.axes.slice() }; return null; }
-  for (let i=0;i<gp.buttons.length;i++) { const on = gp.buttons[i].pressed || gp.buttons[i].value > 0.5; if (on && !padRest.b[i]) return 'b' + i; if (!on) padRest.b[i] = false; }
+  if (!axesOnly) for (let i=0;i<gp.buttons.length;i++) { const on = gp.buttons[i].pressed || gp.buttons[i].value > 0.5; if (on && !padRest.b[i]) return 'b' + i; if (!on) padRest.b[i] = false; }
   for (let i=0;i<gp.axes.length;i++) { const v = gp.axes[i], r = padRest.a[i] || 0; if (Math.abs(v - r) > 0.7 && Math.abs(v) > 0.6) return 'a' + i + (v > 0 ? '+' : '-'); }
   return null;
 }
@@ -2843,6 +2907,9 @@ const padHit = {
   cam: () => { S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); },
   zin: () => zoomBy(0.85), zout: () => zoomBy(1.18), pause: () => togglePause(),
 };
+padHit.cam = (f => () => { lookYaw = 0; f(); })(padHit.cam);
+// экранные джойстики (телефон): tsk.mx/my — ходьба, tsk.lx/ly — обзор и прицел
+const tsk = { mx:0, my:0, lx:0, ly:0 };
 function pollPad() {
   const gp = getPad();
   const wasOn = pad.on; pad.on = !!gp;
@@ -2851,19 +2918,22 @@ function pollPad() {
     toastL(gp ? 'Геймпад подключён' : 'Геймпад отключён', '', 1600);
     if (!$('panelPad').classList.contains('hidden')) renderPad();
   }
-  pad.up = pad.dn = pad.lf = pad.rt = false;
+  pad.up = pad.dn = pad.lf = pad.rt = false; pad.mx = pad.my = pad.lx = pad.ly = 0;
   if (gp) {
     if (padCapture) {
-      const b = captureBind(gp);
+      const stk = stickRow(padCapture), b = captureBind(gp, stk);
       if (b) {
-        for (const k in padMap) if (padMap[k] === b && k !== padCapture) padMap[k] = padMap[padCapture];   // меняем местами, чтобы кнопка не была занята дважды
+        const same = k => stickRow(k) ? padMap[k] && padMap[k].slice(0, -1) === b.slice(0, -1) : padMap[k] === b;
+        for (const k in padMap) if (k !== padCapture && stickRow(k) === stk && same(k)) padMap[k] = padMap[padCapture];   // меняем местами, чтобы не было занято дважды
         padMap[padCapture] = b; savePad(); padCapture = null; padRest = null; renderPad(); sfx('clunk');
         PAD_ACTIONS.forEach(a => pad.prev[a.k] = readBind(gp, padMap[a.k]));
       }
     } else {
-      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, dz = 0.45;
-      pad.up = ay < -dz || readBind(gp, padMap.up); pad.dn = ay > dz || readBind(gp, padMap.dn);
+      const ax = readAxis(gp, padMap.mx), ay = readAxis(gp, padMap.my), dz = 0.45;
+      pad.up = ay > dz || readBind(gp, padMap.up); pad.dn = ay < -dz || readBind(gp, padMap.dn);
       pad.lf = ax < -dz || readBind(gp, padMap.lf); pad.rt = ax > dz || readBind(gp, padMap.rt);
+      const dz2 = v => Math.abs(v) < 0.18 ? 0 : v;
+      pad.mx = dz2(ax); pad.my = dz2(ay); pad.lx = dz2(readAxis(gp, padMap.lx)); pad.ly = dz2(readAxis(gp, padMap.ly));
       const menu = isMenuState();
       for (const a of PAD_ACTIONS) {
         if (a.k === 'up' || a.k === 'dn' || a.k === 'lf' || a.k === 'rt') continue;
@@ -2877,7 +2947,12 @@ function pollPad() {
       }
     }
   }
-  input.up = kb.up || pad.up; input.dn = kb.dn || pad.dn; input.lf = kb.lf || pad.lf; input.rt = kb.rt || pad.rt;
+  const big = (a, b) => Math.abs(a) >= Math.abs(b) ? a : b, tdz = 0.45;
+  input.up = kb.up || pad.up || tsk.my > tdz; input.dn = kb.dn || pad.dn || tsk.my < -tdz;
+  input.lf = kb.lf || pad.lf || tsk.mx < -tdz; input.rt = kb.rt || pad.rt || tsk.mx > tdz;
+  const tm = Math.hypot(tsk.mx, tsk.my) > Math.hypot(pad.mx, pad.my);
+  input.mx = tm ? tsk.mx : pad.mx; input.my = tm ? tsk.my : pad.my;
+  input.lookX = big(pad.lx, tsk.lx); input.aim = big(pad.ly, tsk.ly);
 }
 function menuOk() {
   if (padCapture) return;
@@ -2889,13 +2964,19 @@ function actName() { return pad.on ? bindName(padMap.act).replace(/ \(\d+\)$/, '
 function renderPad() {
   const st = pad.on ? 'Подключён: ' + pad.id.slice(0, 40) : 'Геймпад не найден. Подключи его и нажми любую кнопку.';
   $('padStatus').textContent = st;
-  $('padRows').innerHTML = PAD_ACTIONS.map(a =>
-    '<div class="opt' + (padCapture === a.k ? ' cap' : '') + '" data-k="' + a.k + '"><span class="lab">' + a.name + '</span><span class="ctl">' +
-    (padCapture === a.k ? 'НАЖМИ КНОПКУ...' : bindName(padMap[a.k])) + '</span></div>').join('');
+  const row = (a, cap) => '<div class="opt' + (padCapture === a.k ? ' cap' : '') + '" data-k="' + a.k + '"><span class="lab">' + a.name + '</span><span class="ctl">' +
+    (padCapture === a.k ? cap : bindName(padMap[a.k])) + '</span></div>';
+  $('padRows').innerHTML = PAD_ACTIONS.map(a => row(a, 'НАЖМИ КНОПКУ...')).join('') +
+    '<div class="padSub">СТИКИ</div>' + PAD_STICKS.map(a => row(a, 'ОТКЛОНИ СТИК...')).join('') +
+    '<div class="opt" data-k="_swap"><span class="lab">ПОМЕНЯТЬ СТИКИ МЕСТАМИ</span><span class="ctl">⇄</span></div>' +
+    '<div class="opt" data-k="_inv"><span class="lab">ПРИЦЕЛ: ИНВЕРСИЯ</span><span class="ctl">' + (padMap.ly && padMap.ly.slice(-1) === '+' ? 'ДА' : 'НЕТ') + '</span></div>';
 }
 $('padRows').addEventListener('click', e => {
   const row = e.target.closest('.opt'); if (!row) return;
-  padCapture = padCapture === row.dataset.k ? null : row.dataset.k; padRest = null; renderPad();
+  const k = row.dataset.k;
+  if (k === '_swap') { [padMap.mx, padMap.lx] = [padMap.lx, padMap.mx]; [padMap.my, padMap.ly] = [padMap.ly, padMap.my]; savePad(); padCapture = null; renderPad(); return; }
+  if (k === '_inv') { const b = padMap.ly || 'a3-'; padMap.ly = b.slice(0, -1) + (b.slice(-1) === '+' ? '-' : '+'); savePad(); padCapture = null; renderPad(); return; }
+  padCapture = padCapture === k ? null : k; padRest = null; renderPad();
 });
 $('padReset').addEventListener('click', () => { padMap = Object.assign({}, PAD_DEFAULT); savePad(); padCapture = null; renderPad(); });
 $('padBack').addEventListener('click', () => { padCapture = null; renderPad(); showPanel('panelSettings'); });
@@ -3122,7 +3203,7 @@ function matePos(m, msg, now) {
   const pq = Number(msg.pq) || 0; if (pq && pq <= m.pq) return; m.pq = pq;
   m.tx = numIn(msg.x, -3, 3, m.tx); m.tz = numIn(msg.z, -7, 7, m.tz); m.ty = numIn(msg.y, -1, 9, m.ty); m.tf = numIn(msg.f, -50, 50, m.tf);
   m.tav = !!msg.tv; m.onFoe = !!msg.o; m.climb = numIn(msg.cl, 0, 1); m.work = !!msg.w; m.moving = !!msg.m;
-  m.U = Math.sign(numIn(msg.U, -1, 1)); m.Rr = Math.sign(numIn(msg.R, -1, 1)); m.tp = now;
+  m.U = Math.sign(numIn(msg.U, -1, 1)); m.Rr = Math.sign(numIn(msg.R, -1, 1)); m.UA = numIn(msg.ua, -1, 1); m.tp = now;
   m.swing = Math.max(m.swing, numIn(msg.sw, 0, 1)); m.capA = numIn(msg.ca, -1e4, 1e4, m.capA); m.hp = Math.round(numIn(msg.hp, 0, 10, 10));
   const want = typeof msg.s === 'string' ? msg.s.slice(0, 12) : '';
   if (want !== (m.st ? stKey(m.st) : '') || (m.st && m.st.by !== m)) {
@@ -3177,7 +3258,7 @@ function mateWork(dt) {
       case 'braceL': if (U) input.yard = U > 0 ? -1 : 0.5; break;
       case 'braceR': if (U) input.yard = U > 0 ? 1 : -0.5; break;
       case 'capstan': if (U > 0) input.winch = true; else if (U < 0) input.slack = true; break;
-      case 'gunL': case 'gunR': gunWork(GUNS[s.gun], U, dt, m); break;
+      case 'gunL': case 'gunR': gunWork(GUNS[s.gun], U || (fresh ? m.UA || 0 : 0), dt, m); break;
       case 'hole': if (U > 0) { s.prog += dt/2.2; if (s.prog >= 1) patchHole(s, true); } break;
       case 'bow': case 'stern': if (ropes[s.rope] && U > 0) input.hand = s.rope; break;
     }
@@ -3545,13 +3626,13 @@ function netFrame(dt, now) {
   // гость шлёт капитану себя: где стоит и что жмёт
   if (net.client) {
     const live = state === 'play' || state === 'pause';
-    if (!live) { crew.U = 0; crew.Rr = 0; }
+    if (!live) { crew.U = 0; crew.Rr = 0; crew.UA = 0; }
     const sk = crew.st ? stKey(crew.st) : '';
-    const key = sk + '|' + (crew.U || 0) + '|' + (crew.Rr || 0) + '|' + (crew.onFoe ? 1 : 0);
+    const key = sk + '|' + (crew.U || 0) + '|' + (crew.Rr || 0) + '|' + (crew.onFoe ? 1 : 0) + '|' + Math.round((crew.UA || 0)*5);
     if (now - net.sendT > 90 || (key !== net.lastSent && now - net.sendT > 35)) {
       net.sendT = now; net.lastSent = key;
       netPub({ t:'p', pq:++net.pq, x:r2(crew.x), z:r2(crew.z), y:r2(crew.y), f:r2(crew.face), s:sk, o:crew.onFoe ? 1 : 0, cl:r2(crew.climb), w:crew.work ? 1 : 0,
-        m:crew.moving ? 1 : 0, tv:tavOpen() ? 1 : 0, U:crew.U || 0, R:crew.Rr || 0, sw:r2(crew.swing), ca:r2(crew.capA), hp:crew.hp });
+        m:crew.moving ? 1 : 0, tv:tavOpen() ? 1 : 0, U:crew.U || 0, R:crew.Rr || 0, ua:crew.UA || 0, sw:r2(crew.swing), ca:r2(crew.capA), hp:crew.hp });
     }
   }
 }
@@ -4007,7 +4088,7 @@ $('pTavern').addEventListener('click', () => openTavern());
 // ================= Главный цикл =================
 const camPos = { x:0, z:0 };
 const _fe = new T.Vector3();
-let camYaw = Math.PI/4, shake = 0, lastFrame = performance.now(), lastMini = 0, hudT = 0, lastReveal = -1;
+let camYaw = Math.PI/4, lookYaw = 0, fpLook = 0, shake = 0, lastFrame = performance.now(), lastMini = 0, hudT = 0, lastReveal = -1;
 const _q = new T.Vector3();
 function updateShipVisual(dt) {
   // ход по волнам: высота, дифферент и крен
@@ -4105,7 +4186,15 @@ function frame(now) {
   // камера: следит за матросом; у пушки встаёт позади него и смотрит туда, куда смотрит ствол
   const inGame = state === 'play' || state === 'pause' || state === 'sinking';
   const gunSt = inGame && crew.st && crew.st.gun !== undefined && !GUNS[crew.st.gun].broken ? GUNS[crew.st.gun] : null;
-  let ftx = ship.x, ftz = ship.z, wantYaw = S.cam === 'iso' ? Math.PI/4 : ship.psi + Math.PI, yawK = S.cam === 'iso' ? 3 : 1.6;
+  // правый стик: у пушки — взгляд влево-вправо (и прицел вверх-вниз, это в updateCrew), иначе — поворот камеры и зум
+  const lookOn = state === 'play' && !isMenuState();
+  if (lookOn && !(gunSt)) {
+    if (input.lookX) lookYaw = angDiff(0, lookYaw - input.lookX*2.4*dt);
+    if (Math.abs(input.aim) > 0.3) { viewSize = clamp(viewSize*(1 - input.aim*dt*0.6), 10, QUAL[S.quality].maxView); applyCam(); }
+  }
+  fpLook += ((gunSt && lookOn ? input.lookX*1.05 : 0) - fpLook) * Math.min(1, dt*8);
+  let ftx = ship.x, ftz = ship.z, wantYaw = (S.cam === 'iso' ? Math.PI/4 : ship.psi + Math.PI) + lookYaw, yawK = S.cam === 'iso' ? 3 : 1.6;
+  if (input.lookX && !gunSt) yawK = 12;
   if (inGame) { sailor.g.getWorldPosition(_q); ftx = _q.x; ftz = _q.z; }
   // у пушки — вид от первого лица: глаза матроса за лафетом, смотрим вдоль ствола
   fpOn = !!gunSt && (state === 'play' || state === 'pause');
@@ -4114,7 +4203,8 @@ function frame(now) {
     m.grp.localToWorld(_fe.set(-m.side*0.62, 1.12, 0));
     const pitch = br.th*0.55 - 0.03;
     fpCam.position.copy(_fe);
-    fpCam.lookAt(_fe.x + br.hx*Math.cos(pitch)*10, _fe.y + Math.sin(pitch)*10, _fe.z + br.hz*Math.cos(pitch)*10);
+    const fc = Math.cos(fpLook), fs = Math.sin(fpLook), lhx = br.hx*fc - br.hz*fs, lhz = br.hx*fs + br.hz*fc;   // правый стик — посмотреть в сторону
+    fpCam.lookAt(_fe.x + lhx*Math.cos(pitch)*10, _fe.y + Math.sin(pitch)*10, _fe.z + lhz*Math.cos(pitch)*10);
     ftx = _fe.x + br.hx*14; ftz = _fe.z + br.hz*14;    // волны, тени и тучи — вокруг того, куда смотрим
   }
   sailor.g.visible = !fpOn;
