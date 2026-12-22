@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Парусник: Эпоха паруса</title>
-<meta name="claude:search" content="Воксельная браузерная игра про парусник в изометрии. Игрок — матрос, который ходит по качающейся палубе и работает на постах: штурвал, фал паруса, брасы реи, шпиль, носовой и кормовой концы, воронье гнездо на мачте, откуда видно дальше. Швартовка броском каната на кнехт, погрузка ящиков краном, торговля ромом и табаком между двумя портами. Морской бой: пушки по постам с чисткой и зарядкой, пиратский корабль, пробоины, помпа, абордаж с саблей. Поддержка геймпада с переназначением кнопок. Игра командой по ссылке: несколько игроков на одном корабле, каждый на своём посту. Пиксельный интерфейс, волны из кубиков, шквалы.">
+<meta name="claude:search" content="Воксельная браузерная игра про парусник в изометрии. Игрок — матрос, который ходит по качающейся палубе и работает на постах: штурвал, фал паруса, брасы реи, шпиль, носовой и кормовой концы, воронье гнездо на мачте, откуда видно дальше. Швартовка броском каната на кнехт, погрузка ящиков краном, торговля ромом и табаком между двумя портами. Морской бой: пушки по постам с чисткой и зарядкой, пиратский корабль, пробоины, помпа, абордаж с саблей. Смена дня и ночи, фонари и маяк, дождь, туман и шторм. Поддержка геймпада с переназначением кнопок. Игра командой по ссылке: несколько игроков на одном корабле, каждый на своём посту. Пиксельный интерфейс, волны из кубиков, шквалы.">
 <meta name="description" content="Прототип: воксельный парусник. Матрос сам работает на палубе: штурвал, парус, брасы, шпиль, канаты, пушки с чисткой и зарядкой. Пираты, пробоины, помпа, абордаж. Геймпад. Игра командой по ссылке.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -14,6 +14,7 @@
     font-family:'Press Start 2P', 'Courier New', monospace; color:#fff; }
   .hidden { display:none !important; }
   #view { display:block; position:fixed; inset:0; }
+  #wxVeil { position:fixed; inset:0; pointer-events:none; z-index:1; display:none; }   /* туман и ночь поверх сцены, под интерфейсом */
   #hud { position:fixed; top:0; left:0; right:0; min-height:46px; background:rgba(12,12,22,.88); display:flex; flex-wrap:wrap; align-items:center;
     justify-content:center; column-gap:clamp(8px,2.6vw,3.4vw); row-gap:2px; padding:6px 10px; padding-top:calc(6px + env(safe-area-inset-top,0px));
     font-size:clamp(7px,1.1vw,13px); line-height:1.7; color:#ffd84a; z-index:3; text-align:center; }
@@ -238,11 +239,13 @@
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="wxVeil"></div>
 <div id="hud">
   <div class="hi">ЗОЛОТО <span id="gold">0</span></div>
   <div class="hi">ГРУЗ <span id="cargo">0/8</span></div>
   <div class="hi">ХОД <span id="speed">0.0</span> УЗ</div>
   <div class="hi" id="windHi">ВЕТЕР <span id="wind">-</span></div>
+  <div class="hi" id="envHi"><b id="envLab">ДЕНЬ</b> <span id="clock">09:00 ЯСНО</span></div>
   <div class="hi" id="hullHi">КОРПУС <span id="hull">100%</span></div>
   <div class="hi" id="sailHi">ПАРУС <span id="sailhp">100%</span></div>
   <div class="hi" id="ammoHi">ЗАРЯДЫ <span id="ammo">10</span></div>
@@ -359,7 +362,7 @@
     <div id="tavDice"></div>
     <div id="tavMsg"></div>
     <div class="rowbtns"><button id="tavD5" type="button">КОСТИ: 5</button><button id="tavD10" type="button">КОСТИ: 10</button><button id="tavD25" type="button">КОСТИ: 25</button></div>
-    <div class="rowbtns"><button id="tavRum" type="button" class="alt">КРУЖКА РОМА · 1</button><button id="tavWait" type="button" class="alt2">ЖДАТЬ ПЕРЕМЕНЫ ВЕТРА</button></div>
+    <div class="rowbtns"><button id="tavRum" type="button" class="alt">КРУЖКА РОМА · 1</button><button id="tavWait" type="button" class="alt2">ЖДАТЬ ПЕРЕМЕНЫ ВЕТРА</button><button id="tavDawn" type="button" class="alt2 hidden">ЖДАТЬ УТРА</button></div>
     <button id="tavBack" class="big" type="button">НА КОРАБЛЬ</button>
   </div>
   <div class="panel hidden" id="panelSettings">
@@ -588,6 +591,7 @@ renderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene();
 const SKY_CALM = new T.Color('#8fd3ff'), SKY_STORM = new T.Color('#55687a');
 scene.background = SKY_CALM.clone();
+scene.fog = new T.Fog('#b9c4cc', 1e4, 2e4);          // туман и дымка: включает applySky
 const camera = new T.OrthographicCamera(-1,1,1,-1,-300,500);
 const fpCam = new T.PerspectiveCamera(60, 1, 0.1, 700);   // вид от первого лица у пушки
 let viewCam = camera, fpOn = false;
@@ -615,6 +619,17 @@ const lam = (map, color='#ffffff', extra={}) => new T.MeshLambertMaterial(Object
 const box = (w,h,d) => new T.BoxGeometry(w,h,d);
 const HIDE = new T.Matrix4().makeScale(0,0,0);
 const dummy = new T.Object3D();
+// фонари: один материал на все, ночью и в туман светятся ярче (applySky)
+const LANTERN_MAT = lam(null, '#ffe9a8', { emissive:'#ffb347', emissiveIntensity:0.12 });
+const GLOW_MAT = new T.MeshBasicMaterial({ color:'#ffb347', transparent:true, opacity:0, depthWrite:false, blending:T.AdditiveBlending, fog:false });
+const glowGeo = new T.SphereGeometry(1, 8, 6);
+function makeLantern(parent, x, y, z, s = 0.3) {
+  const m = new T.Mesh(box(s, s*1.25, s), LANTERN_MAT); m.position.set(x, y, z); parent.add(m);
+  const cap = new T.Mesh(box(s*1.25, s*0.25, s*1.25), lam(null, '#2a2a2e')); cap.position.y = s*0.75; m.add(cap);
+  const h = new T.Mesh(glowGeo, GLOW_MAT); h.scale.setScalar(s*2.2); h.renderOrder = 2; m.add(h);
+  return m;
+}
+let LIGHTHOUSE = null;
 
 // ---------- Суша: одна сетка из граней ----------
 function buildGround() {
@@ -754,6 +769,12 @@ function nearPier(x,z,m) {
       const lamp = new T.Mesh(box(0.9,0.7,0.9), lam(null,'#fff7b0',{ emissive:'#ffcc33', emissiveIntensity:0.9 })); lamp.position.y = 5.75; g.add(lamp);
       const cap = new T.Mesh(box(1.2,0.3,1.2), lam(null,'#333333')); cap.position.y = 6.25; g.add(cap);
       scene.add(g); addLandObs(best.x, best.z, 0.85);
+      // луч маяка: ночью и в туман вращается, виден издалека
+      const beam = new T.Group(); beam.position.set(best.x, y0 + 5.75, best.z); beam.visible = false; scene.add(beam);
+      const bg = new T.CylinderGeometry(2.6, 0.35, 30, 8, 1, true); bg.rotateZ(Math.PI/2); bg.translate(-15.4, 0, 0);
+      const bm = new T.MeshBasicMaterial({ color:'#fff2b0', transparent:true, opacity:0, depthWrite:false, blending:T.AdditiveBlending, side:T.DoubleSide, fog:false });
+      beam.add(new T.Mesh(bg, bm)); { const b2 = new T.Mesh(bg, bm); b2.rotation.y = Math.PI; beam.add(b2); }
+      LIGHTHOUSE = { lamp, beam, bm, x:best.x, z:best.z };
     }
   }
 }
@@ -774,6 +795,11 @@ function buildPort(p) {
     const c = new T.Mesh(box(0.52,0.12,0.52), capMat); c.position.set(bl.b, PIER.deckY+0.54, bl.a); g.add(c);
     return c;
   });
+  // фонарь на конце причала
+  { const lx = PIER.W/2 - 0.25, la = PIER.L - 0.4;
+    const post = new T.Mesh(box(0.12, 1.3, 0.12), postMat); post.position.set(lx, PIER.deckY + 0.65, la); post.castShadow = true; g.add(post);
+    makeLantern(g, lx, PIER.deckY + 1.45, la, 0.34);
+    const w = p.local(la, lx); p.lamp = { x:w.x, z:w.z, y:PIER.deckY + 1.6 }; }
   // штабель товара
   for (let i=0;i<6;i++) { const m = new T.Mesh(crateGeo, crateMat(p.sells)); m.position.set((i%2)-0.5, PIER.deckY+0.45+Math.floor(i/4)*0.9, 6.6 + (Math.floor(i/2)%2)-0.5); m.castShadow = true; g.add(m); }
   // кран: башня, вращающаяся стрела, тележка, трос и крюк
@@ -889,6 +915,52 @@ for (let z=0;z<WS;z++) for (let x=0;x<WS;x++) {
   shore[LI(x,z)] = best > 3 ? 0 : 4 - best;
 }
 
+// ================= Время суток и погода =================
+const DAY_LEN = 600;                 // секунд на игровые сутки (10 минут)
+const DAWN = 5.5, DUSK = 20.5;       // восход и закат: день 15 часов, ночь 9
+const WX = ['clear', 'rain', 'fog'];
+const WX_NAME = { clear:'ЯСНО', rain:'ДОЖДЬ', fog:'ТУМАН', storm:'ШТОРМ' };
+const env = { tod:9, wx:'clear', wxT:150, rain:0, fog:0, night:false, flash:0, flashT:6 };
+function sunElev(t = env.tod) {      // 1 — полдень, 0 — горизонт, −1 — полночь
+  if (t >= DAWN && t <= DUSK) return Math.sin((t - DAWN)/(DUSK - DAWN)*Math.PI);
+  return -Math.sin(((t - DUSK + 24) % 24)/(24 - DUSK + DAWN)*Math.PI);
+}
+const sstep = (a, b, x) => { const k = clamp((x - a)/(b - a), 0, 1); return k*k*(3 - 2*k); };
+function dayK(t = env.tod) { return sstep(-0.16, 0.2, sunElev(t)); }                    // 0 ночь … 1 день
+function duskK(t = env.tod) { return clamp(1 - Math.abs(sunElev(t) - 0.03)/0.2, 0, 1); }   // закат и рассвет
+function nightK() { return 1 - dayK(); }
+function wxNow() { return wind.storm > 0.4 || wind.squall > 0 ? 'storm' : env.fog > 0.35 ? 'fog' : env.rain > 0.35 ? 'rain' : 'clear'; }
+function rainK() { return Math.max(clamp((wind.storm - 0.25)/0.6, 0, 1), env.rain*0.6); }
+function visK() { return clamp(1 - env.fog*0.6 - nightK()*0.3 - wind.storm*0.15, 0.3, 1); }   // насколько далеко видно (1 — ясный день)
+function clockText(t = env.tod) { const m = Math.floor(t*6)*10, h = Math.floor(m/60) % 24, mm = m % 60; return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm; }
+function updateEnv(dt) {             // считает капитан (или одиночная игра)
+  if (!dt) return;
+  env.tod = (env.tod + dt*24/DAY_LEN) % 24;
+  env.wxT -= dt;
+  if (env.wxT <= 0) pickWeather();
+  if ((wind.warn || wind.squall > 0) && env.wx === 'fog') { env.wx = 'clear'; env.wxT = R(120, 200); }   // шквал разгоняет туман
+  env.rain += clamp((env.wx === 'rain' ? 1 : 0) - env.rain, -dt*0.05, dt*0.05);
+  env.fog += clamp((env.wx === 'fog' ? 1 : 0) - env.fog, -dt*0.045, dt*0.045);
+  const dk = dayK(), night = env.night ? dk < 0.55 : dk < 0.45;
+  if (night !== env.night) {
+    env.night = night;
+    if (state === 'play') { toast(night ? 'Смеркается: на кораблях зажгли фонари. Пираты ходят без огней' : 'Светает', '', 3500); if (night) sfx('bell'); }
+  }
+}
+function pickWeather() {
+  const old = env.wx, early = env.tod > 3 && env.tod < 9;
+  if (old !== 'clear') { env.wx = 'clear'; env.wxT = R(120, 230); }
+  else {
+    const r = Math.random(), pf = early ? 0.45 : 0.18;       // туман чаще под утро
+    env.wx = r < pf ? 'fog' : r < pf + 0.3 ? 'rain' : 'clear';
+    env.wxT = env.wx === 'rain' ? R(60, 120) : env.wx === 'fog' ? R(55, 100) : R(90, 180);
+  }
+  if (env.wx === old || state !== 'play') return;
+  if (env.wx === 'rain') toast('Начинается дождь: бочки наполняются пресной водой', '', 3200);
+  else if (env.wx === 'fog') toast('Наползает туман: видно только рядом. Ищи огни причалов и луч маяка', 'warn', 4200);
+  else toast(old === 'fog' ? 'Туман рассеялся' : 'Дождь кончился', '', 2500);
+}
+
 // ================= Ветер и погода =================
 const wind = {
   th: 0, thT: 0, base: 0.7, str: 0.7, gust: 0, nextShift: 30, squall: 0, squallT: 170, warn: false, storm: 0,
@@ -896,6 +968,7 @@ const wind = {
 };
 function windVec() { const m = wind.str * 8; return { x: Math.sin(wind.th)*m, z: Math.cos(wind.th)*m }; }
 function updateWind(dt) {
+  updateEnv(dt);
   wind.nextShift -= dt;
   if (wind.nextShift <= 0) { wind.nextShift = R(25, 55); wind.thT = wind.th + R(-1.1, 1.1); }
   wind.th += clamp(angDiff(wind.th, wind.thT), -0.06*dt, 0.06*dt);
@@ -909,14 +982,56 @@ function updateWind(dt) {
   if (wind.squall > 0) { wind.squall -= dt; if (wind.squall <= 0) { wind.squallT = R(150, 260); toast('Шквал прошёл', '', 2500); } }
   const stormT = wind.squall > 0 ? 1 : 0;
   wind.storm += clamp(stormT - wind.storm, -dt*0.12, dt*0.12);
-  wind.str = wind.base + wind.gust + wind.storm*0.7;
+  wind.str = wind.base*(1 - env.fog*0.35) + wind.gust + env.rain*0.12 + wind.storm*0.7;   // в тумане штиль, в дождь свежеет
   wind.waveDir += clamp(angDiff(wind.waveDir, wind.th), -0.03*dt, 0.03*dt);
   wind.amp = 0.12 + 0.22*wind.str + wind.storm*0.18;
-  applySky();
 }
-function applySky() {
-  scene.background.copy(SKY_CALM).lerp(SKY_STORM, wind.storm);
-  hemi.intensity = 0.62 - wind.storm*0.18; sun.intensity = 0.62 - wind.storm*0.3;
+// небо, свет, туман и фонари: зависят от времени суток и погоды. Каждый кадр, у всех игроков
+const SKY_DUSK = new T.Color('#f3a36e'), SKY_NIGHT = new T.Color('#16233f'), FOG_COL = new T.Color('#b9c4cc'), WHITE = new T.Color('#ffffff');
+const HEMI_NIGHT = new T.Color('#8fa6ff'), GND_DAY = new T.Color('#6a8aa0'), GND_NIGHT = new T.Color('#22304a');
+const SUN_DAY = new T.Color('#fff3d8'), SUN_DUSK = new T.Color('#ffa868'), MOON = new T.Color('#b9c9ff');
+const _sky = new T.Color(), sunOff = { x:-16, y:34, z:10 };
+function applySky(dt = 0) {
+  const dk = dayK(), du = duskK(), nk = 1 - dk, st = wind.storm, fg = env.fog, rn = env.rain;
+  if (dt > 0) {                                     // молнии в шторм (у каждого свои, это только картинка)
+    env.flash = Math.max(0, env.flash - dt*5);
+    if (st > 0.6 && (env.flashT -= dt) <= 0) { env.flashT = R(4, 11); env.flash = 1; setTimeout(() => sfx('thunder'), R(300, 1400)); }
+  }
+  const L = lerp(0.32, 1, dk), sky = scene.background;
+  sky.copy(SKY_NIGHT).lerp(SKY_CALM, dk).lerp(SKY_DUSK, du*0.65);
+  _sky.copy(SKY_STORM).multiplyScalar(L); sky.lerp(_sky, st);
+  _sky.copy(FOG_COL).multiplyScalar(L); sky.lerp(_sky, Math.max(fg*0.9, rn*0.35));
+  if (env.flash > 0) sky.lerp(WHITE, env.flash*0.55);
+  scene.fog.color.copy(sky);
+  hemi.color.copy(HEMI_NIGHT).lerp(WHITE, dk); hemi.groundColor.copy(GND_NIGHT).lerp(GND_DAY, dk);
+  hemi.intensity = lerp(0.36, 0.62, dk) - st*0.16*L + fg*0.06 + env.flash*1.2;
+  // солнце ходит по небу (длинные тени на закате), ночью светит луна
+  const e = sunElev();
+  if (dk > 0.5) {
+    const ph = clamp((env.tod - DAWN)/(DUSK - DAWN), 0, 1);
+    sunOff.x = lerp(28, -32, ph); sunOff.y = 10 + 26*Math.max(0, e); sunOff.z = 10;
+    sun.color.copy(SUN_DAY).lerp(SUN_DUSK, du); sun.intensity = 0.62*clamp(e*3 + 0.4, 0.35, 1);
+  } else { sunOff.x = -12; sunOff.y = 32; sunOff.z = -14; sun.color.copy(MOON); sun.intensity = 0.2; }
+  sun.intensity *= (1 - st*0.5)*(1 - fg*0.55)*(1 - rn*0.3);
+  // дымка: у пушки (перспектива) — настоящий туман до горизонта; сверху — лёгкая, круг тумана рисует #wxVeil
+  const haze = Math.max(fg, rn*0.3, st*0.4);
+  if (fpOn) { scene.fog.near = lerp(160, 5, haze); scene.fog.far = lerp(600, 44, haze); }
+  else if (haze > 0.01) { const D = 38.4, h = viewSize*viewMul*0.55; scene.fog.near = D + h*(1.8 - 1.6*haze); scene.fog.far = D + h*(3.5 - 2.4*haze); }
+  else { scene.fog.near = 1e4; scene.fog.far = 2e4; }
+  // фонари на кораблях и причалах, маяк
+  const lampK = clamp(nk*1.15 + fg*0.6 + st*0.35, 0, 1);
+  LANTERN_MAT.emissiveIntensity = 0.12 + lampK*1.6;
+  GLOW_MAT.opacity = lampK*0.3;
+  shipLamp.intensity = lampK*1.3;
+  if (foeParts && foeParts.lantern) foeParts.lantern.visible = !foe.hostile;
+  let bp = null, bd = 70;
+  for (const p of PORTS) if (p.lamp) { const d = Math.hypot(p.lamp.x - camPos.x, p.lamp.z - camPos.z); if (d < bd) { bd = d; bp = p; } }
+  if (bp && lampK > 0.02) { portLamp.position.set(bp.lamp.x, bp.lamp.y, bp.lamp.z); portLamp.intensity = lampK*1.5; } else portLamp.intensity = 0;
+  if (LIGHTHOUSE) {
+    LIGHTHOUSE.lamp.material.emissiveIntensity = 0.9 + lampK*1.6;
+    LIGHTHOUSE.bm.opacity = lampK*0.17; LIGHTHOUSE.beam.visible = lampK > 0.03;
+    LIGHTHOUSE.beam.rotation.y += dt*0.7;
+  }
 }
 let simT = 0;
 function waveH(x, z, t = simT) {
@@ -930,7 +1045,7 @@ const wc = new T.Color(), deepNow = new T.Color();
 function updateWater(cx, cz) {
   const half = G >> 1, gx0 = Math.round(cx) - half, gz0 = Math.round(cz) - half;
   const a = water.instanceMatrix.array, col = water.instanceColor.array;
-  deepNow.copy(DEEP).lerp(DEEP_ST, wind.storm);
+  deepNow.copy(DEEP).lerp(DEEP_ST, Math.max(wind.storm, env.rain*0.5));
   const amp = wind.amp, t = simT;
   for (let iz=0, i=0; iz<G; iz++) for (let ix=0; ix<G; ix++, i++) {
     const x = gx0 + ix, z = gz0 + iz, o = i*16;
@@ -951,7 +1066,7 @@ function updateWater(cx, cz) {
 }
 
 // ---------- Облака: тени бегут по ветру ----------
-const CLOUDS = [];
+const CLOUDS = [], CLOUD_GREY = new T.Color('#7c8894');
 const cloudMesh = new T.InstancedMesh(box(1,1,1), lam(null,'#ffffff'), 14*12);
 cloudMesh.castShadow = true; cloudMesh.frustumCulled = false; scene.add(cloudMesh);
 for (let c=0;c<14;c++) {
@@ -973,7 +1088,7 @@ function updateClouds(dt, cx, cz) {
     }
   }
   cloudMesh.instanceMatrix.needsUpdate = true;
-  cloudMesh.material.color.set('#ffffff').lerp(new T.Color('#7c8894'), wind.storm);
+  cloudMesh.material.color.set('#ffffff').lerp(CLOUD_GREY, Math.max(wind.storm, env.rain*0.7, env.fog*0.4));
 }
 
 // ---------- Дождь ----------
@@ -982,7 +1097,7 @@ const rainMesh = new T.InstancedMesh(box(0.05,0.7,0.05), lam(null,'#cfe6ff'), RA
 rainMesh.frustumCulled = false; scene.add(rainMesh);
 const rain = []; for (let i=0;i<RAIN_N;i++) rain.push({ x:R(-30,30), y:R(0,20), z:R(-30,30), v:R(14,20) });
 function updateRain(dt, cx, cz) {
-  const n = Math.floor(RAIN_N * clamp((wind.storm-0.25)/0.6, 0, 1));
+  const n = Math.floor(RAIN_N * rainK());
   rainMesh.count = n; if (!n) return;
   const wv = windVec();
   for (let i=0;i<n;i++) {
@@ -1181,9 +1296,16 @@ function buildShipModel(g, o) {
     const m = new T.Mesh(crateGeo, crateMat('rum')); m.position.set((k%2) ? 0.5 : -0.5, 0.5 + 0.45 + layer*0.9, -1.6 - Math.floor(k/2)*1.0);
     m.castShadow = true; m.visible = false; g.add(m); crates.push(m);
   }
-  return { hull, wheel, capstan, rudder, yard, sails, sailMat, flag, flagGeo, flagBase, crates, nest, guns, pumpH };
+  // кормовой фонарь: ночью горит (пираты ходят без огней)
+  mk(box(0.1, 0.8, 0.1), woodDark, 0, 1.55, -5.85);
+  const lantern = makeLantern(g, 0, 2.05, -5.85, 0.3);
+  return { hull, wheel, capstan, rudder, yard, sails, sailMat, flag, flagGeo, flagBase, crates, nest, guns, pumpH, lantern };
 }
 Object.assign(shipParts, buildShipModel(shipG, { player:true, pal:PAL_ME, guns:[[1,GUN_Z],[-1,GUN_Z],[1,-0.15],[-1,-0.15]] }));
+// ночью палубу освещают фонари: свет над палубой и у ближайшего причала (обе лампы есть всегда, днём яркость 0)
+// на телефоне (качество «низкое») живых ламп нет, светятся только сами фонари — так быстрее
+const shipLamp = new T.PointLight('#ffc27a', 0, 13, 1.6); shipLamp.position.set(0, 4.2, -1.2); if (S.quality > 0) shipG.add(shipLamp);
+const portLamp = new T.PointLight('#ffb347', 0, 16, 1.6); portLamp.position.set(0, -50, 0); if (S.quality > 0) scene.add(portLamp);
 
 // ================= Матрос (воксельный человечек) =================
 function buildSailor(parent = shipG, look = {}) {
@@ -1256,6 +1378,7 @@ function resetGame() {
   PORTS.forEach(pt => { pt.price = pt.base; pt.crane.task = null; pt.crane.queue = []; pt.crane.carried.visible = false; });
   // ветер дует так, чтобы выйти из гавани бакштагом
   wind.th = wind.thT = PORTS[0].ang + 0.9; wind.waveDir = wind.th; wind.base = 0.7; wind.squall = 0; wind.squallT = 200; wind.storm = 0; wind.warn = false; wind.nextShift = 45;
+  Object.assign(env, { tod:9, wx:'clear', wxT:150, rain:0, fog:0, night:false, flash:0, flashT:6 });
   camPos.x = ship.x; camPos.z = ship.z;
   throwSt = null; flying = null; parts.length = 0;
   resetCombat();
@@ -1847,6 +1970,9 @@ function updateHud() {
   setTxt('speed', knots(Math.hypot(ship.u, ship.v)));
   setTxt('wind', windName(wind.str) + ' ' + Math.round(wind.str*8*2.4));
   $('windHi').classList.toggle('warn', wind.str > 1.05);
+  { const wn = wxNow(), du = duskK();
+    setTxt('envLab', dayK() < 0.4 ? 'НОЧЬ' : du > 0.5 ? (env.tod < 12 ? 'РАССВЕТ' : 'ЗАКАТ') : 'ДЕНЬ');
+    setTxt('clock', clockText() + ' ' + WX_NAME[wn]); $('envHi').classList.toggle('warn', wn === 'storm' || wn === 'fog'); }
   setTxt('hull', Math.round(ship.hull) + '%'); $('hullHi').classList.toggle('warn', ship.hull < 40);
   setTxt('sailhp', Math.round(ship.sail) + '%'); $('sailHi').classList.toggle('warn', ship.sail < 40);
   setTxt('ammo', String(ship.ammo)); $('ammoHi').classList.toggle('warn', ship.ammo <= 2);
@@ -1876,6 +2002,16 @@ function updateHud() {
     html += '<div class="bar"><span class="lab">ТРЮМ</span><span class="trk"><span class="fill" style="width:' + (k*100) + '%;background:' + (k > 0.5 ? '#ff6b6b' : '#5ab0ff') + '"></span></span><span class="val">' + Math.round(ship.water) + '%</span></div>';
   }
   if (hudCache.ropes !== html) { hudCache.ropes = html; $('ropeRows').innerHTML = html; }
+}
+// туман — серый круг вокруг корабля, ночь — тёмные края экрана (CSS поверх сцены, под интерфейсом)
+let veilCache = '';
+function updateVeil() {
+  const el = $('wxVeil'), menu = isMenuState(), fg = menu ? 0 : env.fog, nk = menu ? 0 : nightK(), L = lerp(0.32, 1, dayK());
+  let bg = '';
+  if (fg > 0.02) { const c = [185, 196, 204].map(v => Math.round(v*L)).join(','); bg = 'radial-gradient(ellipse at 50% 52%, rgba(' + c + ',0) ' + Math.round(lerp(55, 12, fg)) + '%, rgba(' + c + ',' + (fg*0.93).toFixed(2) + ') ' + Math.round(lerp(95, 46, fg)) + '%)'; }
+  if (nk > 0.05) bg += (bg ? ',' : '') + 'radial-gradient(ellipse at 50% 52%, rgba(4,8,22,0) 40%, rgba(4,8,22,' + (nk*0.5).toFixed(2) + ') 100%)';
+  if (bg === veilCache) return; veilCache = bg;
+  el.style.display = bg ? 'block' : 'none'; el.style.background = bg;
 }
 // ---------- Панель порта ----------
 let portCache = '';
@@ -2119,11 +2255,12 @@ function sfx(type) {
   else if (type === 'hammer') osc('triangle', 520, 280, 0.07, 0.3);
   else if (type === 'pump') osc('sine', 210, 120, 0.25, 0.22);
   else if (type === 'click') osc('square', 640, 520, 0.05, 0.12);
+  else if (type === 'thunder') noise('lowpass', 140, 2.4, 0.9);
 }
 function updateAudio() {
   if (!AC || !windGain) return;
   master.gain.value = S.sound && state !== 'menu' ? 0.6 : 0;
-  windGain.gain.value = 0.02 + wind.str*0.05 + wind.storm*0.06;
+  windGain.gain.value = 0.02 + wind.str*0.05 + wind.storm*0.06 + env.rain*0.03;
   waveGain.gain.value = 0.12 + wind.amp*0.25 + Math.min(1, Math.hypot(ship.u, ship.v)/5)*0.12;
 }
 
@@ -2173,6 +2310,7 @@ $('helpText').innerHTML = [
   '<div><i>ФЛАГ И РЕПУТАЦИЯ.</i> У каждого порта своя держава: Англия, Испания, Франция или Братство (Тортуга). Флаг меняется клавишей <b>J</b> (кнопка ФЛАГ, на геймпаде <b>L3</b>). <b>ТОРГОВЫЙ</b> — пираты нападают, патрули не трогают. <b>ВЕСЁЛЫЙ РОДЖЕР</b> — пираты свои, торговцы бегут, патрули стреляют, в порты держав не пускают, только в Тортугу. <b>КАПЕРСКАЯ ГРАМОТА</b> Англии или Испании покупается в их порту: корабли врага становятся законной добычей. Напасть на мирный корабль без грамоты — разбой: держава закроет порты. Торговля поднимает репутацию, при хорошей — скидки, при плохой — наценки. Таблица репутации — в панели ФЛАГ.</div>',
   '<div><i>ПРИПАСЫ.</i> В море команда ест и пьёт: <b>ЕДА/ВОДА</b> вверху. Сырость в трюме и шторм портят сухари, крысы воруют, дождь наполняет бочки. Без <b>лимонов</b> в долгом рейсе начнётся <b>цинга</b>: работа медленнее, здоровье не восстанавливается. Голод и жажда роняют дух и здоровье, а если не накормить команду, корабль погибнет. Всё покупается в порту кнопкой <b>ПРИПАСЫ</b> (<b>V</b>), у причала команда ест на берегу и лечится от цинги.</div>',
   '<div><i>ДОСКИ.</i> Пробоину заделывают досками; без досок её латают парусиной, и парус рвётся. На <i>ВЕРСТАКЕ ПЛОТНИКА</i> у левого борта держи <b>↑</b>: доска добавляет корпусу 8%, в море можно починить до 85%. Бот-плотник делает это сам.</div>',
+  '<div><i>ДЕНЬ, НОЧЬ И ПОГОДА.</i> Сутки идут около 10 минут, ночь около четырёх. Время и погода — вверху (<b>ДЕНЬ/НОЧЬ</b>). Ночью темнее и видно не так далеко, на кораблях и причалах горят фонари, на мысу Порт-Рояла крутится луч маяка. Пираты ходят без огней. <b>ДОЖДЬ</b> наполняет бочки пресной водой и чуть усиливает ветер. <b>ТУМАН</b> чаще под утро: ветер стихает, видно только рядом с кораблём, карта открывается медленнее. <b>ШТОРМ</b> приходит со шквалом, с громом и молниями. В таверне ночью можно <b>ЖДАТЬ УТРА</b>.</div>',
   '<div><i>ГЕЙМПАД</i> работает сразу: левый стик или крестовина — ходьба и снасти, <b>A</b> — действие. <b>Правый стик</b>: у пушки вверх-вниз наводит ствол, вбок — посмотреть по сторонам; в остальное время вбок крутит камеру, вверх-вниз приближает. Кнопки и стики можно переназначить в <b>НАСТРОЙКИ → ГЕЙМПАД</b>.</div>',
   '<div><i>ТЕЛЕФОН.</i> Левый джойстик — ходьба и снасти, правый — прицел у пушки и обзор. Кнопки ▲◀▶▼ вместо джойстика включаются в <b>НАСТРОЙКИ → ТЕЛЕФОН</b>.</div>',
   '<div><i>КАМЕРА</i> — колесо мыши или <b>+/−</b>, <b>C</b> меняет вид. <b>M</b> — звук, <b>Esc</b> — пауза.</div>',
@@ -2795,7 +2933,7 @@ const RUST_C = new T.Color('#8a4a22'), IRON_C = new T.Color('#2a2a2e');
 function updateGuns(dt) {
   for (const gn of GUNS) {
     if (!gn.broken) gn.rust = Math.min(1, gn.rust + dt*(0.003 + wind.storm*0.008));
-    if (gn.st === 'powder' || gn.st === 'loaded') gn.damp = Math.min(1, gn.damp + dt*wind.storm*0.035);
+    if (gn.st === 'powder' || gn.st === 'loaded') gn.damp = Math.min(1, gn.damp + dt*Math.max(wind.storm, env.rain*0.5)*0.035);
     gn.recoil = Math.max(0, gn.recoil - dt*1.6);
   }
 }
@@ -2941,7 +3079,8 @@ function updateSupplies(dt, moored) {
     ship.food = Math.max(0, ship.food - spoil);
     if (ship.water > 30 && ship.food > 1) supWarn('spoil', 'Вода в трюме портит сухари. Откачай её помпой');
     if (ship.food > 4 && Math.random() < dt/200) { ship.food -= 3; toast('Крысы прогрызли мешок с сухарями: −3 еды', 'warn', 2600); }
-    if (wind.storm > 0.35 && ship.fresh < SUP.fresh) { ship.fresh = Math.min(SUP.fresh, ship.fresh + dt*0.25*wind.storm); supWarn('rain', 'Дождь: матросы набирают воду в бочки', 'good', 60); }
+    const rk = Math.max(wind.storm, env.rain);
+    if (rk > 0.35 && ship.fresh < SUP.fresh) { ship.fresh = Math.min(SUP.fresh, ship.fresh + dt*0.25*rk); supWarn('rain', 'Дождь: матросы набирают воду в бочки', 'good', 60); }
     // цинга
     if (ship.limes > 0) { ship.limes = Math.max(0, ship.limes - dt*n*0.004); ship.scurvy = Math.max(0, ship.scurvy - dt*0.3); }
     else if (ship.seaT > 150) {
@@ -3352,6 +3491,7 @@ function updateFoeVisual(dt) {
 function updateFoeTag() {
   const el = $('foeTag');
   if (!foe.on || state === 'menu') { if (el.style.display !== 'none') el.style.display = 'none'; return; }
+  if (Math.hypot(foe.x - ship.x, foe.z - ship.z) > 80*visK()*(foe.hostile && env.night ? 0.7 : 1)) { if (el.style.display !== 'none') el.style.display = 'none'; return; }   // туман и ночь прячут чужой корабль
   foeG.localToWorld(_sp.set(0, 11.2, 0)).project(viewCam);
   const sx = (_sp.x*0.5 + 0.5)*innerWidth, sy = (-_sp.y*0.5 + 0.5)*innerHeight;
   if (_sp.z > 1 || sx < -50 || sy < -50 || sx > innerWidth + 50 || sy > innerHeight + 50) { el.style.display = 'none'; return; }
@@ -3966,6 +4106,7 @@ function sendSnap() {
   netPub({
     t:'s', q:++net.snapQ, ep:net.ep, gs:state, T:r3(simT), gd:gold,
     w:[r3(wind.th), r3(wind.str), r3(wind.storm), r3(wind.waveDir), r3(wind.amp), r2(wind.nextShift), r2(wind.squallT), wind.squall > 0 ? 1 : 0],
+    en:[r3(env.tod), WX.indexOf(env.wx), r2(env.rain), r2(env.fog), Math.round(env.wxT), env.night ? 1 : 0],
     sh:[r3(ship.x), r3(ship.z), r3(ship.psi), r3(ship.u), r3(ship.v), r3(ship.r), r3(ship.rudder), r3(ship.yard), r3(ship.area), r3(ship.areaT),
       Math.round(ship.hull*10)/10, Math.round(ship.sail*10)/10, r3(ship.heel), r2(ship.water), ship.ammo, r2(ship.sinking), r3(ship.F.pn || 0), r2(ship.thrust), Math.round(ship.morale || 0),
       r2(ship.food), r2(ship.fresh), r2(ship.limes), ship.planks, r2(ship.scurvy), r2(ship.starve)],
@@ -4106,7 +4247,8 @@ function applySnap(S0) {
   net.hostGs = S0.gs;
   // время и погода
   net.simTT = S0.T; if (Math.abs(simT - S0.T) > 2) simT = S0.T;
-  const w = S0.w; wind.th = w[0]; wind.str = w[1]; wind.storm = w[2]; wind.waveDir = w[3]; wind.amp = w[4]; if (w[5] !== undefined) { wind.nextShift = w[5]; wind.squallT = w[6]; wind.squall = w[7] ? 1 : 0; } applySky();
+  const w = S0.w; wind.th = w[0]; wind.str = w[1]; wind.storm = w[2]; wind.waveDir = w[3]; wind.amp = w[4]; if (w[5] !== undefined) { wind.nextShift = w[5]; wind.squallT = w[6]; wind.squall = w[7] ? 1 : 0; }
+  if (Array.isArray(S0.en)) { const e = S0.en; env.tod = +e[0] || 0; env.wx = WX[e[1]] || 'clear'; env.rain = +e[2] || 0; env.fog = +e[3] || 0; env.wxT = +e[4] || 0; env.night = !!e[5]; }
   // корабль
   const a = S0.sh;
   net.shipT = { x:a[0], z:a[1], psi:a[2], at:now };
@@ -4229,6 +4371,7 @@ function applySnap(S0) {
 function clientWorld(dt) {
   const now = performance.now();
   if (net.simTT !== undefined) { net.simTT += dt; simT += (net.simTT - simT) * Math.min(1, dt*2); }
+  env.tod = (env.tod + dt*24/DAY_LEN) % 24;            // часы идут и между снимками капитана
   const k = Math.min(1, dt*6);
   const t = net.shipT;
   if (t) {
@@ -4811,7 +4954,8 @@ function renderTavern() {
   const ms = mooredState(), p = ms.p || PORTS[goalPort] || PORTS[0], w = exitWind(p), pi = PORTS.indexOf(p);
   $('tavName').textContent = '«' + TAVERNS[pi] + '» · ' + p.name;
   const secs = Math.max(0, wind.nextShift)/(tavernBusy() ? TAV_SPEED : 1);
-  $('tavWind').innerHTML = 'ВЕТЕР ' + windName(wind.str) + ', ДЛЯ ВЫХОДА ИЗ ГАВАНИ: <b style="color:' + w[1] + '">' + w[0] + '</b><br>ПЕРЕМЕНА ВЕТРА ≈ ЧЕРЕЗ ' + Math.ceil(secs) + ' С' +
+  $('tavDawn').classList.toggle('hidden', !env.night);
+  $('tavWind').innerHTML = 'ВРЕМЯ ' + clockText() + ' · ' + WX_NAME[wxNow()] + '<br>ВЕТЕР ' + windName(wind.str) + ', ДЛЯ ВЫХОДА ИЗ ГАВАНИ: <b style="color:' + w[1] + '">' + w[0] + '</b><br>ПЕРЕМЕНА ВЕТРА ≈ ЧЕРЕЗ ' + Math.ceil(secs) + ' С' +
     (wind.squall > 0 ? ' · <b style="color:#ff8a8a">ИДЁТ ШКВАЛ</b>' : wind.squallT < 40 ? ' · <b style="color:#ffd84a">БЛИЗИТСЯ ШКВАЛ</b>' : '') +
     (w[0] === 'ВСТРЕЧНЫЙ' ? '<br>Можно ждать здесь или выйти на шлюпке' : '');
   $('tavGold').textContent = 'ЗОЛОТО ' + gold + ' · ДУХ КОМАНДЫ ' + Math.round(ship.morale || 0) + '% · КРУЖЕК ' + mugs;
@@ -4846,6 +4990,11 @@ function tavernAct(a, bet, who, whoName) {
     gold += d; sfx(d > 0 ? 'coin' : 'clunk');
     return { rows:rows.map(x => ({ n:x.me ? 'ТЫ' : x.n, d:x.d, win:x.win })), d, msg };
   }
+  if (a === 'dawn') {
+    if (!env.night) return { msg:'Уже светло, можно выходить', d:0 };
+    env.tod = DAWN + 0.6; env.night = false; ship.morale = Math.min(100, (ship.morale || 0) + 5);
+    return { msg:'Команда выспалась. Рассвет, дух команды +5%', d:0 };
+  }
   if (a === 'wait') {
     wind.nextShift = 0.01;
     return { msg:'Сидишь до перемены ветра…', d:0 };
@@ -4873,6 +5022,7 @@ $('tavD5').addEventListener('click', () => tavernClick('dice', 5));
 $('tavD10').addEventListener('click', () => tavernClick('dice', 10));
 $('tavD25').addEventListener('click', () => tavernClick('dice', 25));
 $('tavWait').addEventListener('click', () => tavernClick('wait'));
+$('tavDawn').addEventListener('click', () => tavernClick('dawn'));
 $('tavBack').addEventListener('click', () => startPlay());
 
 // ================= Главный цикл =================
@@ -5017,11 +5167,12 @@ function frame(now) {
   // с марса обзор шире
   const vmT = crew.nest && state === 'play' ? 2.2 : 1;
   if (Math.abs(vmT - viewMul) > 0.003) { viewMul += (vmT - viewMul) * Math.min(1, dt*2.2); applyCam(); }
-  if (state === 'play' && simT - lastReveal > 0.25) { lastReveal = simT; reveal(ship.x, ship.z, teamNest() ? 105 : 36); }
+  if (state === 'play' && simT - lastReveal > 0.25) { lastReveal = simT; reveal(ship.x, ship.z, (teamNest() ? 105 : 36)*visK()); }
   camera.updateMatrixWorld();
   updatePrompt();
   updateFoeTag();
-  sun.position.set(camPos.x - 16, 34, camPos.z + 10);
+  applySky(dt);
+  sun.position.set(camPos.x + sunOff.x, sunOff.y, camPos.z + sunOff.z);
   sun.target.position.set(camPos.x, 0, camPos.z);
   updateWater(camPos.x, camPos.z);
   updateClouds(running || state === 'menu' ? dt : 0, camPos.x, camPos.z);
@@ -5030,7 +5181,7 @@ function frame(now) {
   $('touch').classList.toggle('off', isMenuState());
   $('helm').classList.toggle('hidden', isMenuState());
   updateAudio();
-  if (now - hudT > 100) { hudT = now; updateHud(); updatePortPanel(); drawCompass(); }
+  if (now - hudT > 100) { hudT = now; updateHud(); updatePortPanel(); drawCompass(); updateVeil(); }
   if (fpOn) fpCam.updateMatrixWorld();
   renderer.render(scene, viewCam);
   if (now - lastMini > 150) { lastMini = now; drawMini(); }
