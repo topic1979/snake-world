@@ -472,11 +472,14 @@ const scene = new T.Scene();
 const SKY_CALM = new T.Color('#8fd3ff'), SKY_STORM = new T.Color('#55687a');
 scene.background = SKY_CALM.clone();
 const camera = new T.OrthographicCamera(-1,1,1,-1,-300,500);
+const fpCam = new T.PerspectiveCamera(60, 1, 0.1, 700);   // вид от первого лица у пушки
+let viewCam = camera, fpOn = false;
 let viewSize = TOUCH ? 20 : 26, viewMul = 1;
 function applyCam() {
   const a = innerWidth / innerHeight, vs = viewSize*viewMul;
   camera.left = -vs*a/2; camera.right = vs*a/2; camera.top = vs/2; camera.bottom = -vs/2;
   camera.updateProjectionMatrix();
+  fpCam.aspect = a; fpCam.fov = a < 1 ? 75 : 60; fpCam.updateProjectionMatrix();
 }
 function resize() { renderer.setSize(innerWidth, innerHeight); applyCam(); }
 function zoomBy(f) { viewSize = clamp(viewSize * f, 10, QUAL[S.quality].maxView); resize(); }
@@ -662,8 +665,39 @@ function buildPort(p) {
   const hook = new T.Mesh(box(0.35,0.3,0.35), lam(null,'#222222')); jib.add(hook);
   const carried = new T.Mesh(crateGeo, crateMat('rum')); carried.visible = false; carried.castShadow = true; scene.add(carried);
   p.crane = { jib, trolley, rope, hook, carried, yaw:p.ang, trol:4, drop:1.5, task:null, queue:[] };
-  // табличка с названием
-  const sp = makeLabel(p.name); const lp = p.local(0, 0); sp.position.set(lp.x, 6.5, lp.z); scene.add(sp); p.label = sp;
+  // деревянная табличка с названием на острове, у корня причала
+  p.label = makeSign(p);
+}
+function makeSign(p) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  const tex = new T.CanvasTexture(c); tex.magFilter = T.NearestFilter; tex.minFilter = T.LinearFilter;
+  const draw = () => {
+    g.fillStyle = '#8a5a32'; g.fillRect(0,0,512,128);
+    g.fillStyle = '#7a4e2b'; for (let y=0;y<128;y+=32) g.fillRect(0, y+28, 512, 4);          // доски
+    g.fillStyle = '#5b3a21'; g.fillRect(0,0,512,8); g.fillRect(0,120,512,8); g.fillRect(0,0,8,128); g.fillRect(504,0,8,128);
+    g.fillStyle = '#2a1a0e'; g.font = "34px 'Press Start 2P', monospace"; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(p.name, 258, 68);
+    g.fillStyle = '#ffe9b0'; g.fillText(p.name, 256, 66);
+    tex.needsUpdate = true;
+  };
+  draw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+  const grp = new T.Group();
+  // место на суше: чуть вглубь острова от корня причала, сбоку от него
+  let spot = null;
+  for (const [a, b] of [[-3,5],[-3,-5],[-5,5],[-5,-5],[-2,7],[-2,-7],[-7,4],[-7,-4],[-1,4.5],[-1,-4.5]]) { const q = p.local(a, b); if (lvlAt(q.x, q.z) > 0) { spot = q; break; } }
+  if (!spot) spot = p.local(-2, 0);
+  const lv = Math.max(1, lvlAt(spot.x, spot.z)), base = topY(lv) + 0.25;
+  grp.position.set(spot.x, base, spot.z);
+  grp.rotation.y = Math.PI/4;                               // лицом к камере
+  const wood = lam(TX.wood, '#6b4426');
+  for (const x of [-2.1, 2.1]) { const post = new T.Mesh(box(0.22, 2.6, 0.22), wood); post.position.set(x, 1.3, 0); post.castShadow = true; grp.add(post); }
+  const board = new T.Mesh(box(5.0, 1.3, 0.16), wood); board.position.set(0, 2.15, 0); board.castShadow = true; grp.add(board);
+  const face = new T.MeshLambertMaterial({ map:tex });
+  const front = new T.Mesh(new T.PlaneGeometry(4.9, 1.22), face); front.position.set(0, 2.15, 0.085); grp.add(front);
+  const back = new T.Mesh(new T.PlaneGeometry(4.9, 1.22), face); back.position.set(0, 2.15, -0.085); back.rotation.y = Math.PI; grp.add(back);
+  scene.add(grp);
+  return grp;
 }
 function makeLabel(text) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 40;
@@ -1805,7 +1839,7 @@ $('helpText').innerHTML = [
   '<div><i>АБОРДАЖ.</i> Подойди к пирату, брось канат с носа или кормы прямо на его борт (как на кнехт) и подтяни шпилем вплотную. Встань у борта, <b>E</b> — прыжок на чужую палубу, <b>E</b> — удар саблей. Победишь команду — трофеи твои. Обратно — к борту и <b>E</b>.</div>',
   '<div><i>КОМАНДОЙ.</i> В меню <b>ИГРАТЬ КОМАНДОЙ</b>: один создаёт команду и становится капитаном, все собираются в <b>ЛОББИ</b>, кнопка <b>ПОЗВАТЬ ДРУЗЕЙ</b> даёт ссылку. Друзья открывают её и жмут <b>ВОЙТИ</b> (или вводят код из 4 знаков). Капитан жмёт <b>СТАРТ</b>. Опоздавшие заходят по тому же коду прямо в идущую игру. У каждого свой цветной матрос: один на штурвале, другой на фале, третий у пушки. Синяя метка — пост уже занят. Деньги, груз и корабль общие. Пауза в команде не останавливает море. До 8 человек.</div>',
   '<div><i>БОТЫ.</i> <b>R</b> или кнопка <b>БОТ</b> (в меню — <b>БОТЫ В КОМАНДЕ</b>): найми ботов на роли — рулевой, парусный, брасовый, два канонира, плотник, марсовый. Бот сам идёт на свой пост и работает: рулевой держит курс и в бою ставит борт к пирату, канониры сами заряжают и стреляют. Встанешь на пост бота — он уступит. В команде ботов нанимает капитан.</div>',
-  '<div><i>КАМЕРА</i> следит за твоим матросом. У пушки она встаёт позади тебя и смотрит вдоль ствола, чтобы удобно целиться.</div>',
+  '<div><i>КАМЕРА</i> следит за твоим матросом. У пушки вид от первого лица: смотришь с борта вдоль ствола, метка показывает, куда упадёт ядро.</div>',
   '<div><i>ГЕЙМПАД</i> работает сразу: стик или крестовина — ходьба и снасти, <b>A</b> — действие. Кнопки можно переназначить в <b>НАСТРОЙКИ → ГЕЙМПАД</b>.</div>',
   '<div><i>КАМЕРА</i> — колесо мыши или <b>+/−</b>, <b>C</b> меняет вид. <b>M</b> — звук, <b>Esc</b> — пауза.</div>',
 ].join('');
@@ -2126,6 +2160,7 @@ function updatePrompt() {
   }
   if (txt !== promptCache) { promptCache = txt; el.innerHTML = txt; el.style.display = txt ? 'block' : 'none'; }
   if (!txt) return;
+  if (fpOn) { el.style.left = Math.round(innerWidth/2) + 'px'; el.style.top = Math.round(innerHeight*0.8) + 'px'; return; }   // у пушки — внизу по центру
   sailor.g.localToWorld(_sp.set(0, 1.35, 0)).project(camera);
   el.style.left = Math.round((_sp.x*0.5 + 0.5)*innerWidth) + 'px';
   el.style.top = Math.round((-_sp.y*0.5 + 0.5)*innerHeight - 8) + 'px';
@@ -2536,7 +2571,7 @@ function updateFoeVisual(dt) {
 function updateFoeTag() {
   const el = $('foeTag');
   if (!foe.on || state === 'menu') { if (el.style.display !== 'none') el.style.display = 'none'; return; }
-  foeG.localToWorld(_sp.set(0, 11.2, 0)).project(camera);
+  foeG.localToWorld(_sp.set(0, 11.2, 0)).project(viewCam);
   const sx = (_sp.x*0.5 + 0.5)*innerWidth, sy = (-_sp.y*0.5 + 0.5)*innerHeight;
   if (_sp.z > 1 || sx < -50 || sy < -50 || sx > innerWidth + 50 || sy > innerHeight + 50) { el.style.display = 'none'; return; }
   const name = { hunt:'ПИРАТ', flee:'ПИРАТ БЕЖИТ', grappled:'ПИРАТ НА КАНАТАХ', captured:'ВЗЯТ НА АБОРДАЖ', sinking:'ТОНЕТ' }[foe.state];
@@ -3419,7 +3454,7 @@ function netFrame(dt, now) {
     // имя над головой
     const txt = m.nick + (m.cap ? ' ⚓' : '');
     if (m.tag.dataset.t !== txt) { m.tag.dataset.t = txt; m.tag.textContent = txt; m.tag.style.borderColor = m.bot ? BOT_COL : CREW_COLS[m.ci] || '#ccc'; }
-    m.model.g.localToWorld(_tg.set(0, 1.45, 0)).project(camera);
+    m.model.g.localToWorld(_tg.set(0, 1.45, 0)).project(viewCam);
     const sx = (_tg.x*0.5 + 0.5)*innerWidth, sy = (-_tg.y*0.5 + 0.5)*innerHeight;
     const show = !menu && _tg.z < 1 && sx > -40 && sy > -40 && sx < innerWidth + 40 && sy < innerHeight + 40;
     m.tag.style.display = show ? 'block' : 'none';
@@ -3643,7 +3678,7 @@ function renderBots(dt) {
     const m = b.model;
     m.g.position.set(b.x, b.y, b.z); m.g.rotation.y = b.face;
     poseMate(m, b, dt);
-    m.g.localToWorld(_bt.set(0, 1.45, 0)).project(camera);
+    m.g.localToWorld(_bt.set(0, 1.45, 0)).project(viewCam);
     const sx = (_bt.x*0.5 + 0.5)*innerWidth, sy = (-_bt.y*0.5 + 0.5)*innerHeight;
     const show = !menu && _bt.z < 1 && sx > -40 && sy > -40 && sx < innerWidth + 40 && sy < innerHeight + 40;
     b.tag.style.display = show ? 'block' : 'none';
@@ -3689,7 +3724,7 @@ $('mBots').addEventListener('click', () => { renderBotPanel(); showPanel('panelB
 
 // ================= Главный цикл =================
 const camPos = { x:0, z:0 };
-let camLow = 0;                               // 0 — обычная камера, 1 — позади канонира
+const _fe = new T.Vector3();
 let camYaw = Math.PI/4, shake = 0, lastFrame = performance.now(), lastMini = 0, hudT = 0, lastReveal = -1;
 const _q = new T.Vector3();
 function updateShipVisual(dt) {
@@ -3786,23 +3821,29 @@ function frame(now) {
   const gunSt = inGame && crew.st && crew.st.gun !== undefined && !GUNS[crew.st.gun].broken ? GUNS[crew.st.gun] : null;
   let ftx = ship.x, ftz = ship.z, wantYaw = S.cam === 'iso' ? Math.PI/4 : ship.psi + Math.PI, yawK = S.cam === 'iso' ? 3 : 1.6;
   if (inGame) { sailor.g.getWorldPosition(_q); ftx = _q.x; ftz = _q.z; }
-  if (gunSt) {
-    const br = barrel(gunSt.model), h = Math.atan2(br.hx, br.hz);
-    ftx += br.hx*7; ftz += br.hz*7;                       // смотрим вперёд по стволу: видно, куда летит ядро
-    wantYaw = h + Math.PI; yawK = 2.4;
+  // у пушки — вид от первого лица: глаза матроса за лафетом, смотрим вдоль ствола
+  fpOn = !!gunSt && (state === 'play' || state === 'pause');
+  if (fpOn) {
+    const m = gunSt.model, br = barrel(m);
+    m.grp.localToWorld(_fe.set(-m.side*0.62, 1.12, 0));
+    const pitch = br.th*0.55 - 0.03;
+    fpCam.position.copy(_fe);
+    fpCam.lookAt(_fe.x + br.hx*Math.cos(pitch)*10, _fe.y + Math.sin(pitch)*10, _fe.z + br.hz*Math.cos(pitch)*10);
+    ftx = _fe.x + br.hx*14; ftz = _fe.z + br.hz*14;    // волны, тени и тучи — вокруг того, куда смотрим
   }
-  const followK = Math.min(1, dt*(crew.moving ? 5 : 3));
+  sailor.g.visible = !fpOn;
+  viewCam = fpOn ? fpCam : camera;
+  const followK = fpOn ? 1 : Math.min(1, dt*(crew.moving ? 5 : 3));
   camPos.x += (ftx - camPos.x) * followK;
   camPos.z += (ftz - camPos.z) * followK;
   camYaw += angDiff(camYaw, wantYaw) * Math.min(1, dt*yawK);
-  camLow += ((gunSt ? 1 : 0) - camLow) * Math.min(1, dt*2.5);
   let sx = 0, sz = 0; if (shake > 0) { shake -= dt; sx = R(-0.25,0.25)*shake*3; sz = R(-0.25,0.25)*shake*3; }
   const menuSpin = state === 'menu' ? now/9000 : 0;
-  const cy = camYaw + menuSpin, dist = lerp(28.3, 34, camLow), camH = lerp(26, 11, camLow);
+  const cy = camYaw + menuSpin, dist = 28.3, camH = 26;
   camera.position.set(camPos.x + Math.sin(cy)*dist + sx, camH, camPos.z + Math.cos(cy)*dist + sz);
   camera.lookAt(camPos.x + sx, 0, camPos.z + sz);
-  // с марса обзор шире, у пушки чуть шире
-  const vmT = crew.nest && state === 'play' ? 2.2 : gunSt ? 1.3 : 1;
+  // с марса обзор шире
+  const vmT = crew.nest && state === 'play' ? 2.2 : 1;
   if (Math.abs(vmT - viewMul) > 0.003) { viewMul += (vmT - viewMul) * Math.min(1, dt*2.2); applyCam(); }
   if (state === 'play' && simT - lastReveal > 0.25) { lastReveal = simT; reveal(ship.x, ship.z, teamNest() ? 105 : 36); }
   camera.updateMatrixWorld();
@@ -3813,13 +3854,13 @@ function frame(now) {
   updateWater(camPos.x, camPos.z);
   updateClouds(running || state === 'menu' ? dt : 0, camPos.x, camPos.z);
   updateRain(running ? dt : 0, camPos.x, camPos.z);
-  for (const p of PORTS) p.label.visible = Math.hypot(p.o.x - camPos.x, p.o.z - camPos.z) < (crew.nest ? 150 : 70);
   // экранные кнопки прячем в меню
   $('touch').classList.toggle('off', isMenuState());
   $('helm').classList.toggle('hidden', isMenuState());
   updateAudio();
   if (now - hudT > 100) { hudT = now; updateHud(); updatePortPanel(); drawCompass(); }
-  renderer.render(scene, camera);
+  if (fpOn) fpCam.updateMatrixWorld();
+  renderer.render(scene, viewCam);
   if (now - lastMini > 150) { lastMini = now; drawMini(); }
 }
 
