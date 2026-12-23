@@ -17,8 +17,11 @@
   #wxVeil { position:fixed; inset:0; pointer-events:none; z-index:1; display:none; }   /* туман и ночь поверх сцены, под интерфейсом */
   #hud { position:fixed; top:0; left:0; right:0; min-height:46px; background:rgba(12,12,22,.88); display:flex; flex-wrap:wrap; align-items:center;
     justify-content:center; column-gap:clamp(8px,2.6vw,3.4vw); row-gap:2px; padding:6px 10px; padding-top:calc(6px + env(safe-area-inset-top,0px));
-    font-size:clamp(7px,1.1vw,13px); line-height:1.7; color:#ffd84a; z-index:3; text-align:center; }
+    font-size:clamp(7px,0.82vw,10px); line-height:1.7; color:#ffd84a; z-index:3; text-align:center; }
   #hud .hi { white-space:nowrap; }
+  #questBar { position:fixed; left:50%; top:52px; transform:translateX(-50%); max-width:min(560px, max(42vw, calc(100vw - 420px))); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    background:rgba(12,12,22,.8); border:2px solid #ffd84a; padding:3px 10px; font-size:clamp(7px,0.75vw,9px); line-height:1.6; color:#fff3d6; z-index:3; pointer-events:none; }
+  #questBar.late { border-color:#ff8a8a; color:#ffb0b0; }
   #hud span { color:#fff; }
   #hud .warn span { color:#ff8a8a; }
   #hud .good span { color:#8be04e; }
@@ -285,6 +288,7 @@
 <body>
 <canvas id="view"></canvas>
 <div id="wxVeil"></div>
+<div id="questBar" class="hidden"></div>
 <div id="hud">
   <div class="hi">ЗОЛОТО <span id="gold">0</span></div>
   <div class="hi">ГРУЗ <span id="cargo">0/8</span></div>
@@ -297,7 +301,7 @@
   <div class="hi" id="hpHi">ЗДОРОВЬЕ <span id="hp">10/10</span></div>
   <div class="hi" id="moraleHi">ДУХ <span id="morale">60%</span></div>
   <div class="hi" id="foodHi">ЕДА/ВОДА <span id="food">20/20</span></div>
-  <div class="hi">ЦЕЛЬ <span id="goal">-</span></div>
+  <div class="hi hidden">ЦЕЛЬ <span id="goal">-</span></div>
 </div>
 <div id="helm">
   <canvas id="compass" width="81" height="81"></canvas>
@@ -3046,11 +3050,14 @@ function deckCollide(o = crew, crates = !crew.onFoe) {
     if (d < m) { if (d > 1e-4) { o.x = ob.x + dx/d*m; o.z = ob.z + dz/d*m; } else o.x += m; }
   }
   const n = ship.cargo.length;
-  if (n && crates) {                         // ящики на палубе
-    const x0 = -0.85, x1 = 0.85, z1 = -0.93, z0 = n > 2 ? -2.63 : -1.97;
-    if (o.x > x0 && o.x < x1 && o.z > z0 && o.z < z1) {
-      const pen = [o.x - x0, x1 - o.x, o.z - z0, z1 - o.z], m = Math.min(...pen);
-      if (m === pen[0]) o.x = x0; else if (m === pen[1]) o.x = x1; else if (m === pen[2]) o.z = z0; else o.z = z1;
+  if (n && crates) {                         // ящики на палубе: преграда только там, где ящик стоит
+    for (let pass = 0; pass < 2; pass++) for (let k = 0; k < Math.min(4, n); k++) {
+      const cx = (k%2) ? 0.33 : -0.33, cz = -1.45 - Math.floor(k/2)*0.66, H = 0.3 + 0.22;
+      const x0 = cx - H, x1 = cx + H, z0 = cz - H, z1 = cz + H;
+      if (o.x > x0 && o.x < x1 && o.z > z0 && o.z < z1) {
+        const pen = [o.x - x0, x1 - o.x, o.z - z0, z1 - o.z], m = Math.min(...pen);
+        if (m === pen[0]) o.x = x0; else if (m === pen[1]) o.x = x1; else if (m === pen[2]) o.z = z0; else o.z = z1;
+      }
     }
   }
   lim = Math.max(0, deckHalf(o.z) - 0.42);
@@ -6645,6 +6652,31 @@ function updateJobHud() {
   if (h === jobHudCache) return; jobHudCache = h;
   $('jobRows').innerHTML = h; $('jobRows').classList.toggle('hidden', !h);
 }
+// узкая плашка текущего задания по центру сверху: ближайшее по сроку поручение, иначе цель
+let questCache = '';
+function updateQuestBar() {
+  const el = $('questBar'); if (!el) return;
+  let t = '', late = false;
+  if (state === 'play') {
+    const js = (ship.jobs || []).slice().sort((a, b) => jobLeft(a) - jobLeft(b)), j = js[0];
+    if (j) {
+      const left = jobLeft(j), to = PORTS[j.to], d = to && j.kind !== 'hunt' ? ' · ' + Math.round(Math.hypot(ship.x - to.o.x, ship.z - to.o.z)) + 'М' : '';
+      late = left < HOUR*3;
+      t = 'ЗАДАНИЕ: ' + jobTitle(j) + d + ' · ' + hoursText(left) + (js.length > 1 ? ' · ЕЩЁ ' + (js.length - 1) : '');
+    } else if (PORTS[goalPort]) {
+      const gp = PORTS[goalPort];
+      t = 'ЦЕЛЬ: ' + gp.name + ' · ' + Math.round(Math.hypot(ship.x - gp.o.x, ship.z - gp.o.z)) + 'М';
+    }
+  }
+  const key = t + late;
+  if (key !== questCache) { questCache = key; el.textContent = t; el.classList.toggle('hidden', !t); el.classList.toggle('late', late); }
+  if (t) {   // под верхней строкой; если учебная подсказка тоже сверху (телефон) — под ней
+    let top = $('hud').getBoundingClientRect().bottom;
+    const hn = $('hint'), hr = hn && hn.offsetParent ? hn.getBoundingClientRect() : null;
+    if (hr && hr.height && hr.top < top + 30) top = hr.bottom;
+    el.style.top = Math.round(top + 4) + 'px';
+  }
+}
 // для гостя: [вид, куда, товар, ящиков, осталось секунд, награда, добыча, id]
 const jobWire = () => (ship.jobs || []).map(j => [JOB_KINDS.indexOf(j.kind), j.to, j.good ? GKEY.indexOf(j.good) : -1, j.n || 0, Math.round(jobLeft(j)), j.reward, PREY.indexOf(j.prey), j.id, j.nat]);
 function applyJobWire(a) {
@@ -7208,7 +7240,7 @@ function frame(now) {
   $('touch').classList.toggle('off', isMenuState());
   $('helm').classList.toggle('hidden', isMenuState());
   updateAudio();
-  if (now - hudT > 100) { hudT = now; updateHud(); updateJobHud(); updateFleetHud(); updatePortPanel(); drawCompass(); updateVeil(); }
+  if (now - hudT > 100) { hudT = now; updateHud(); updateJobHud(); updateQuestBar(); updateFleetHud(); updatePortPanel(); drawCompass(); updateVeil(); }
   if (fpOn) fpCam.updateMatrixWorld();
   renderer.render(scene, viewCam);
   if (now - lastMini > 150) { lastMini = now; drawMini(); }
