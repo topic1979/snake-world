@@ -80,7 +80,15 @@
     gap:5px; align-items:stretch; font-size:8px; line-height:1.6; }
   #portTitle { color:#ffd84a; text-align:center; }
   #portInfo { color:#fff3d6; text-align:center; font-size:7px; }
-  #portBtns { display:grid; grid-template-columns:1fr; gap:5px; }
+  #portBtns { display:flex; flex-direction:column; gap:5px; }
+  #port { max-height:calc(100vh - 20px); overflow-y:auto; overscroll-behavior:contain; }
+  #portTabs { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
+  #portTabs button { font-size:7px; padding:6px 2px; width:100%; border-width:2px; line-height:1.5; }
+  #portTabs button.on { outline:2px solid #fff3d6; }
+  #portMore { color:#fff3d6; text-align:center; font-size:7px; display:none; }
+  #port.tab-trade #portMore { display:block; }
+  .pgrp { display:none; grid-template-columns:1fr; gap:5px; }
+  #port.tab-trade #pgTrade, #port.tab-serv #pgServ { display:grid; }
   #portBtns button { font-size:8px; padding:6px 4px; width:100%; box-shadow:3px 3px 0 rgba(0,0,0,.45); border-width:2px; line-height:1.5; }
   /* онлайн */
   #panelOnline { width:min(420px,92vw); }
@@ -171,6 +179,15 @@
   .overlay > p { flex:none; }
   .panel { display:flex; flex-direction:column; align-items:center; gap:clamp(8px,1.5vh,14px); width:min(420px,92vw); flex:none; margin-bottom:auto; }
   #menu { width:min(340px,86vw); gap:clamp(10px,1.8vh,16px); }
+  /* главное меню: кнопок стало много — делаем их ниже, а на низком экране ставим в две колонки */
+  #menu { gap:clamp(6px,1.2vh,12px); }
+  #menu button.big { padding:clamp(7px,1.3vh,12px) 12px; font-size:clamp(9px,min(1.3vw,2.1vh),14px); letter-spacing:0; box-shadow:3px 3px 0 rgba(0,0,0,.35); }
+  @media (max-height:640px), (max-width:420px) and (max-height:820px) {
+    #menu { display:grid; grid-template-columns:1fr 1fr; width:min(520px,94vw); gap:8px; }
+    #menu > #saveNote, #menu > #mPlay { grid-column:1 / -1; }
+    #menu button.big { padding:8px 6px; font-size:clamp(8px,min(2.6vw,2.2vh),12px); }
+    #title { font-size:clamp(13px,min(4.4vw,4vh),24px); }
+  }
   #panelSettings, #panelHelp { width:min(620px,94vw); }
   .panelTitle { font-size:clamp(11px,1.4vw,15px); color:#ffd84a; text-shadow:2px 2px 0 #7a5a00; line-height:1.5; }
   .rowbtns { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
@@ -210,6 +227,8 @@
     display:grid; grid-template-columns:110px 66px; grid-auto-rows:52px; gap:6px; }
   #tAct { grid-column:1; grid-row:1 / span 2; font-size:clamp(9px,2.6vw,12px) !important; border-color:#ffd84a !important; }
   #tPause { grid-column:2; grid-row:2; }
+  #tFire { grid-column:2; grid-row:1; font-size:clamp(8px,2.2vw,10px) !important; }
+  #touch #tFire.ready { border-color:#ff9a4a; color:#ffd84a; }
   .stick { position:absolute; width:128px; height:128px; border-radius:50%; pointer-events:auto; touch-action:none;
     background:radial-gradient(circle, rgba(12,12,22,.35) 0 38%, rgba(12,12,22,.62) 39% 100%); border:3px solid rgba(255,243,214,.45);
     box-shadow:0 3px 0 rgba(0,0,0,.45); -webkit-tap-highlight-color:transparent; }
@@ -230,7 +249,8 @@
     #hint { bottom:auto; top:calc(54px + env(safe-area-inset-top,0px)); left:8px; right:132px; transform:none; max-width:none; font-size:clamp(7px,2.2vw,10px); padding:7px 10px; line-height:1.7; }
     body.moored #hint { display:none !important; }
     #port { top:calc(54px + env(safe-area-inset-top,0px)); left:calc(8px + env(safe-area-inset-left,0px)); width:min(300px, calc(100vw - 150px)); }
-    #portBtns { grid-template-columns:1fr 1fr; }
+    .pgrp { grid-template-columns:1fr 1fr; }
+    #port { max-height:calc(100vh - 64px - env(safe-area-inset-top,0px)); }
     #portBtns button { font-size:clamp(7px,2.2vw,9px); padding:8px 3px; }
     #netBar { top:calc(172px + env(safe-area-inset-top,0px)); right:calc(4px + env(safe-area-inset-right,0px)); width:120px; font-size:6px; padding:4px 5px; }
     body.net #tTop { top:calc(236px + env(safe-area-inset-top,0px)); }
@@ -301,18 +321,24 @@
 <div id="port" class="hidden">
   <div id="portTitle">ПОРТ</div>
   <div id="portInfo"></div>
+  <div id="portTabs"><button type="button" id="ptTrade" class="alt" data-t="trade">ТОРГОВЛЯ ▸</button><button type="button" id="ptServ" class="alt2" data-t="serv">УСЛУГИ ▸</button></div>
+  <div id="portMore"></div>
   <div id="portBtns">
-    <button type="button" id="pBuy">КУПИТЬ</button>
-    <button type="button" id="pSell" class="alt">ПРОДАТЬ</button>
-    <button type="button" id="pRepair" class="alt2">РЕМОНТ</button>
-    <button type="button" id="pAmmo" class="alt">ЗАРЯДЫ</button>
-    <button type="button" id="pSupply" class="alt">ПРИПАСЫ</button>
-    <button type="button" id="pLetter" class="alt2 hidden">ГРАМОТА</button>
-    <button type="button" id="pYard" class="alt2">ВЕРФЬ</button>
-    <button type="button" id="pGov" class="alt2">ГУБЕРНАТОР</button>
-    <button type="button" id="pDoctor" class="alt">ЛЕКАРЬ</button>
-    <button type="button" id="pStore" class="alt2">СКЛАД</button>
-    <button type="button" id="pFleet" class="alt hidden">ФЛОТ</button>
+    <div class="pgrp" id="pgTrade">
+      <button type="button" id="pBuy">КУПИТЬ</button>
+      <button type="button" id="pSell" class="alt">ПРОДАТЬ</button>
+      <button type="button" id="pSupply" class="alt">ПРИПАСЫ</button>
+      <button type="button" id="pAmmo" class="alt">ЗАРЯДЫ</button>
+      <button type="button" id="pStore" class="alt2">СКЛАД</button>
+    </div>
+    <div class="pgrp" id="pgServ">
+      <button type="button" id="pRepair" class="alt2">РЕМОНТ</button>
+      <button type="button" id="pDoctor" class="alt">ЛЕКАРЬ</button>
+      <button type="button" id="pYard" class="alt2">ВЕРФЬ</button>
+      <button type="button" id="pGov" class="alt2">ГУБЕРНАТОР</button>
+      <button type="button" id="pLetter" class="alt2 hidden">ГРАМОТА</button>
+      <button type="button" id="pFleet" class="alt hidden">ФЛОТ</button>
+    </div>
   </div>
 </div>
 <div id="touch" class="off">
@@ -326,6 +352,7 @@
   </div>
   <div id="tRight">
     <button type="button" id="tAct">ДЕЙСТВИЕ</button>
+    <button type="button" id="tFire" class="hidden">ОГОНЬ</button>
     <button type="button" id="tPause">ПАУЗА</button>
   </div>
   <div id="tTop">
@@ -1177,6 +1204,20 @@ function updateClouds(dt, cx, cz) {
   cloudMesh.instanceMatrix.needsUpdate = true;
   cloudMesh.material.color.set('#ffffff').lerp(CLOUD_GREY, Math.max(wind.storm, env.rain*0.7, env.fog*0.4));
 }
+// при приближении камеры облака и паруса становятся полупрозрачными, чтобы было видно палубу
+let zoomFade = 0;
+function setFade(mat, op) {
+  const tr = op < 0.99;
+  if (mat.transparent !== tr) { mat.transparent = tr; mat.depthWrite = !tr; mat.needsUpdate = true; }
+  mat.opacity = tr ? op : 1;
+}
+function applyZoomFade(dt, gunFp) {
+  const vs = viewSize*viewMul, want = state === 'menu' ? 0 : clamp((22 - vs)/10, 0, 1);
+  zoomFade += (want - zoomFade) * Math.min(1, dt*6);
+  setFade(cloudMesh.material, lerp(0.55, 0.28, zoomFade));   // облака полупрозрачные всегда, вблизи ещё прозрачнее
+  const sk = gunFp ? 0 : zoomFade;
+  for (const pp of [shipParts, foeParts, allyParts]) if (pp && pp.sailMat) setFade(pp.sailMat, lerp(1, 0.42, sk));
+}
 
 // ---------- Дождь ----------
 const RAIN_N = 420;
@@ -1248,7 +1289,7 @@ const STATIONS = [
   { id:'gunL2',   name:'ЛЕВАЯ ПУШКА 2',  x:0.95,  z:-0.15, face:Math.PI/2, gun:2, need:'guns' },     // ставит верфь
   { id:'gunR2',   name:'ПРАВАЯ ПУШКА 2', x:-0.95, z:-0.15, face:-Math.PI/2, gun:3, need:'guns' },
   { id:'pump',    name:'ПОМПА',          x:-1.2,  z:-3.5,  face:-Math.PI/2 },
-  { id:'boat',    name:'ШЛЮПКА',         x:-1.25, z:3.15,  face:-Math.PI/2 },
+  { id:'boat',    name:'ШЛЮПКА',         x:-0.75, z:-5.5,  face:Math.PI },          // шлюпка висит на корме
   { id:'tavern',  name:'СХОДНИ НА БЕРЕГ', x:1.45, z:-2.2,  face:Math.PI/2 },     // видны только у причала, со стороны пирса
   { id:'hold',    name:'ТРЮМ: ВЗЯТЬ ЯЩИК', x:0, z:-0.7, face:Math.PI },
   { id:'bench',   name:'ВЕРСТАК ПЛОТНИКА', x:1.2,  z:-3.5,  face:Math.PI/2 },       // в море чинит корпус досками
@@ -1256,7 +1297,7 @@ const STATIONS = [
   { id:'sailmend', name:'ПАРУСИНА И ИГЛА', x:-1.3, z:-2.1,  face:-Math.PI/2 },      // штопка паруса из запаса парусины
   { id:'magazine', name:'ПОРОХОВЫЕ БОЧКИ', x:-0.75, z:-4.15, face:-Math.PI/2 },    // ревизия и просушка пороха
   { id:'galley',  name:'КАМБУЗ',         x:0.95,  z:3.4,   face:Math.PI/2 },        // котёл: горячая еда
-  { id:'fish',    name:'УДОЧКА',         x:-0.8,  z:-5.5,  face:Math.PI },          // рыбалка с кормы
+  { id:'fish',    name:'УДОЧКА',         x:1.45,  z:-4.6,  face:Math.PI/2 },        // рыбалка с левого борта у кормы
   { id:'medic',   name:'ЛЕКАРСКИЙ СУНДУК', x:1.35, z:-1.2, face:Math.PI/2 },     // бинты и жгут
 ];
 STATIONS.forEach(s => s.by = null);
@@ -2154,7 +2195,7 @@ const TUT = [
   'Пришвартован! Продай ром: возьми ящик в <b>ТРЮМЕ</b>, сойди по <b>СХОДНЯМ</b> и отнеси его на <b>СКЛАД</b> у причала ({E}).',
   'Отлично! Купи здесь табак и отвези в Порт-Роял. Цель: накопить <b>600 золота</b> на второй корабль.',
 ];
-const keyText = s => s.replace(/\{E\}/g, actName()).replace(/\{MOVE\}/g, TOUCH ? (S.touch === 'btn' ? 'кнопками <b>▲◀▶▼</b>' : '<b>левым джойстиком</b>') : pad.on ? '<b>левым стиком</b>' : '<b>WASD</b> или стрелками');
+const keyText = s => s.replace(/\{FIRE\}/g, '<b>' + fireName() + '</b>').replace(/\{E\}/g, actName()).replace(/\{MOVE\}/g, TOUCH ? (S.touch === 'btn' ? 'кнопками <b>▲◀▶▼</b>' : '<b>левым джойстиком</b>') : pad.on ? '<b>левым стиком</b>' : '<b>WASD</b> или стрелками');
 const TUT3_AUTO = 'Рея поворачивается сама (её можно и тянуть <b>БРАСАМИ</b> у бортов). Рули на корме у <b>ШТУРВАЛА</b>: <b>←/→</b>. Держи нос на <b>зелёную</b> дугу компаса: туда ветер несёт лучше всего. Голубая стрелка — ветер.';
 const tutText = n => n === 3 && autoTrim() ? TUT3_AUTO : TUT[n];
 function setTut(n) { tut = n; tutShownAt = simT; if (tut < TUT.length) showHint(keyText(tutText(tut))); }
@@ -2201,8 +2242,16 @@ function toastL(text, kind='', ms=2000) {
   const el = $('toast'); el.textContent = text; el.className = kind; el.style.display = 'block';
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.display = 'none', ms);
 }
-function showHint(html) { const el = $('hint'); el.innerHTML = html; el.style.display = 'block'; }
-function hideHint() { $('hint').style.display = 'none'; }
+function showHint(html) { const el = $('hint'); el.innerHTML = html; el.style.display = 'block'; hintBox.on = true; hintBox.at = performance.now(); hintBox.html = html; hintBox.off = 0; }
+function hideHint() { $('hint').style.display = 'none'; hintBox.on = false; hintBox.html = ''; }
+// подсказка обучения гаснет через 12 с и напоминает о себе раз в 45 с, пока шаг не сделан
+const hintBox = { on:false, at:0, html:'', off:0 };
+function updateHintFade() {
+  if (!hintBox.html || state !== 'play') return;
+  const now = performance.now(), el = $('hint');
+  if (hintBox.on && now - hintBox.at > 12000) { hintBox.on = false; hintBox.off = now; el.style.display = 'none'; }
+  else if (!hintBox.on && hintBox.off && now - hintBox.off > 45000) { hintBox.on = true; hintBox.at = now; el.style.display = 'block'; }
+}
 function floatText(text, color) {
   const el = document.createElement('div'); el.className = 'float'; el.textContent = text; el.style.color = color;
   el.style.left = (innerWidth/2 - 60) + 'px'; el.style.top = (innerHeight/2 - 40) + 'px';
@@ -2283,7 +2332,9 @@ function updateVeil() {
   el.style.display = bg ? 'block' : 'none'; el.style.background = bg;
 }
 // ---------- Панель порта ----------
-let portCache = '';
+// Кнопки собраны в две раскрывающиеся группы: ТОРГОВЛЯ и УСЛУГИ. Нажал — группа открылась, нажал ещё раз — свернулась.
+let portCache = '', portTab = '';
+$('portTabs').addEventListener('click', e => { const b = e.target.closest ? e.target.closest('button') : null; if (!b || !b.dataset.t) return; portTab = portTab === b.dataset.t ? '' : b.dataset.t; portCache = ''; updatePortPanel(); });
 const MOBILE_UI = matchMedia('(pointer:coarse), (max-width:820px)');
 function updatePortPanel() {
   const ms = mooredState();
@@ -2292,8 +2343,8 @@ function updatePortPanel() {
   if (!show) { portCache = ''; return; }
   // на ПК окно порта стоит под штурманской панелью с компасом
   const pe = $('port');
-  if (!MOBILE_UI.matches) { const hb = $('helm').getBoundingClientRect(); const top = Math.round(hb.bottom + 10) + 'px'; if (pe.style.top !== top) pe.style.top = top; }
-  else if (pe.style.top) pe.style.top = '';
+  if (!MOBILE_UI.matches) { const hb = $('helm').getBoundingClientRect(); const top = Math.round(hb.bottom + 10) + 'px', mh = Math.max(120, Math.round(innerHeight - hb.bottom - 20)) + 'px'; if (pe.style.top !== top) pe.style.top = top; if (pe.style.maxHeight !== mh) pe.style.maxHeight = mh; }
+  else { if (pe.style.top) pe.style.top = ''; if (pe.style.maxHeight) pe.style.maxHeight = ''; }   // если окно низкое — прокрутка внутри
   const p = ms.p;
   let info;
   if (!ms.ok) {
@@ -2308,9 +2359,17 @@ function updatePortPanel() {
     info = 'ПРОДАЁТ ' + GOODS[p.sells].name + ' ' + priceBuy(p) + ' · БЕРЁТ ' + GOODS[p.wants].name + ' ' + priceSell(p) + evTag(p) + busy + (ship.up.crane > 1 ? '' : ' · ГРУЗ РУКАМИ: СХОДНИ И СКЛАД');
   }
   const why = portWelcome(p), rv = ship.rep[p.nat];
-  info = 'ВЫХОД ИЗ ГАВАНИ: ' + exitWind(p)[0] + ' ВЕТЕР · ' + NAT[p.nat].name + ': ' + repWord(rv) + ' (' + Math.round(rv) + ')' + (rv >= 30 ? ', СКИДКИ' : rv < 0 ? ', НАЦЕНКИ' : '') + ' · ' + (why ? 'ПОРТ ЗАКРЫТ: ' + why : info);
+  // коротко сверху; подробности — в раскрытой ТОРГОВЛЕ, чтобы окно не вылезало за экран
+  const more = 'ВЫХОД ИЗ ГАВАНИ: ' + exitWind(p)[0] + ' ВЕТЕР · ' + NAT[p.nat].name + ': ' + repWord(rv) + ' (' + Math.round(rv) + ')' + (rv >= 30 ? ', СКИДКИ' : rv < 0 ? ', НАЦЕНКИ' : '') + (ms.ok ? evTag(p) + (ship.up.crane > 1 ? '' : ' · ГРУЗ РУКАМИ: СХОДНИ И СКЛАД') : '');
+  if (why) info = 'ПОРТ ЗАКРЫТ: ' + why;
+  else if (ms.ok) info = 'ПРОДАЁТ ' + GOODS[p.sells].name + ' ' + priceBuy(p) + (p.ev === 'glut' ? '!' : '') + ' · БЕРЁТ ' + GOODS[p.wants].name + ' ' + priceSell(p) + (p.ev === 'short' ? '!' : '') + (p.crane.task || p.crane.queue.length ? ' · КРАН РАБОТАЕТ' : '');
   const key = p.name + info + ship.up.crane + ship.sold + ship.flag + ship.letters.eng + ship.letters.spa + exitWind(p)[0] + gold + ship.cargo.length + ship.hull + ship.sail + ship.ammo + holes.length + ship.water.toFixed(0) + supplyCost() + '|' + doctorCost() + '|' + priceBuy(p) + '|' + priceSell(p) + p.ev + (p.rent ? (p.store || []).length : -1);
-  const key2 = key + '|' + allyPortKey(); if (key2 === portCache) return; portCache = key2;
+  const key2 = key + '|' + allyPortKey() + '|' + portTab + more; if (key2 === portCache) return; portCache = key2;
+  if (tut < TUT.length && !portTab && ms.ok) portTab = 'trade';     // в обучении торговля сразу открыта
+  pe.classList.toggle('tab-trade', portTab === 'trade'); pe.classList.toggle('tab-serv', portTab === 'serv');
+  $('ptTrade').textContent = 'ТОРГОВЛЯ ' + (portTab === 'trade' ? '▾' : '▸'); $('ptServ').textContent = 'УСЛУГИ ' + (portTab === 'serv' ? '▾' : '▸');
+  $('ptTrade').classList.toggle('on', portTab === 'trade'); $('ptServ').classList.toggle('on', portTab === 'serv');
+  $('portMore').textContent = more;
   $('portTitle').textContent = p.name + (ms.ok ? ' ⚓' : '');
   $('portInfo').textContent = info;
   $('pBuy').textContent = 'КУПИТЬ ' + GOODS[p.sells].name + ' ' + priceBuy(p);
@@ -2581,37 +2640,38 @@ $('helpText').innerHTML = [
   '<div><i>ПОРУЧЕНИЯ.</i> В порту кнопка <b>ГУБЕРНАТОР</b>: депеши, казённый груз и охота на пиратов (в Тортуге — на торговцев). В таверне кнопка <b>ПОРУЧЕНИЯ</b>: пассажиры и груз для знакомых трактирщика. У каждого поручения награда, срок в игровых часах и репутация у державы порта: выполнил — плюс, сорвал или отказался — минус. Груз покупаешь сам и сдаёшь, когда пришвартуешься в порту назначения. Больше трёх сразу не взять. Список — на штурманской панели и в журнале (<b>K</b>, кнопка <b>ЖУРН</b>, в меню <b>ЖУРНАЛ</b>).</div>',
   '<div><i>КЛАДЫ.</i> Карту сокровищ можно найти в обломках пирата, в каюте взятого на абордаж корабля, купить у трактирщика за 60 золота или выиграть в кости. На большой карте (<b>N</b>) клад — красный крест у дикого острова. Подойди к берегу, спусти парус и погаси ход: у борта загорится метка <b>В ШЛЮПКУ И НА БЕРЕГ</b>. Корабль ждёт на якоре. Найди крест на земле, встань на него и нажми <b>' + (TOUCH ? 'ДЕЙСТВИЕ' : 'E') + '</b>: матрос копает 3 секунды. Обратно — к шлюпке у воды.</div>',
   '<div><i>ЦЕЛЬ.</i> Вози грузы между портами и накопи <b>600 золота</b> на второй корабль. Ром дёшев в Порт-Рояле и дорог в Бухте Чаек, табак наоборот.</div>',
-  '<div><i>ТЫ МАТРОС.</i> Ходи по палубе <b>WASD</b> или стрелками. У каждой снасти светится метка: подойди и нажми <b>E</b> (или <b>пробел</b>), чтобы взяться. Теми же стрелками работаешь на посту, <b>E</b> — отойти. Нажмёшь стрелку вбок — отпустишь снасть и пойдёшь.</div>',
+  '<div><i>ТЫ МАТРОС.</i> Ходи по палубе <b>WASD</b> или стрелками. У каждой снасти светится метка: подойди и нажми <b>E</b> (или <b>пробел</b>), чтобы взяться. Теми же стрелками работаешь на посту. Отойти от поста — снова <b>E</b> (на геймпаде та же кнопка, что и встать, на телефоне ДЕЙСТВИЕ): стрелки с поста не уводят.</div>',
   '<div><i>ШТУРВАЛ</i> на корме — <b>←/→</b>. Отошёл — штурвал остаётся как был. Без хода корабль почти не поворачивает.</div>',
   '<div><i>ФАЛ</i> у мачты — <b>↑</b> поднять парус, <b>↓</b> спустить. <i>БРАСЫ</i> у бортов — <b>↑</b> тянуть рею к своему борту, <b>↓</b> травить. Поверни рею так, чтобы ветер дул в парус: полоса <b>ТЯГА</b> и цвет реи на компасе подскажут, зелёный — хорошо, красный — парус работает назад.</div>',
   '<div><i>МАРС</i> — воронье гнездо на мачте. Лезь по вантам: <b>↑</b> вверх, <b>↓</b> вниз. Сверху видно намного дальше, и на карте открывается море. Пока ты наверху, у штурвала никого нет.</div>',
   '<div><i>ВЕТЕР</i> — голубая стрелка на компасе показывает, куда он дует. Он меняется. Прямо против ветра не пройти: иди галсами под углом. Перед шквалом прозвенит колокол: убавь паруса, иначе порвёшь.</div>',
   '<div><i>ШВАРТОВКА.</i> Спусти парус, подойди к причалу бортом и медленно. Встань на нос или корму, держи <b>↑</b>: метка броска бегает туда-сюда. Отпусти, когда она зелёная на кнехте. Нужны два каната. <i>ШПИЛЬ</i> — <b>↑</b> выбирает оба каната и подтягивает корабль, <b>↓</b> травит. Не перетяни: канат лопнет. Отдать конец — <b>↓</b> на носу или корме. Перетянутый канат перетирается (<b>ИЗНОС</b> на панели) и лопается раньше. Лопнул — новый берут из запаса <b>КАНАТЫ</b> (покупаются в припасах), без запаса связывают обрывки, и такой конец слабее. У причала корабль качает волна, а в шторм рвёт: потрави канаты на шпиле, но не слишком, а то борт бьётся о причал. Когда борт уже прижат к причалу, шпилем больше не выбирай: борт трётся о сваи. Панель показывает, сколько <b>ДО ПРИЧАЛА</b>.</div>',
   '<div><i>В ПОРТУ</i> грузы носят руками: по <b>СХОДНЯМ</b> на причал, на <b>СКЛАДЕ</b> у ящиков купить или продать, в <b>ТРЮМ</b> на палубе положить или взять. Когда продашь 10 ящиков, на верфи откроется <b>ПОРТОВЫЙ КРАН</b> за 120 золота: тогда <b>G</b> или кнопки <b>КУПИТЬ/ПРОДАТЬ</b> грузят сами. <b>H</b> — ремонт за золото, <b>B</b> — порох и ядра.</div>',
-  '<div><i>ПУШКИ</i> стоят у бортов, по одной на борт. Работа как в настоящем расчёте: держи <b>↑</b> — прочистить банником, засыпать порох, закатить ядро. Потом <b>↑/↓</b> — угол ствола (метка покажет, куда упадёт ядро), <b>E</b> — огонь. ←/→ доворачивают заряженную пушку на 15° в каждую сторону, а дожатая в упор стрелка уводит от пушки. Борт к врагу разворачивают штурвалом.</div>',
+  '<div><i>ПУШКИ</i> стоят у бортов, по одной на борт. Работа как в настоящем расчёте: держи <b>↑</b> — прочистить банником, засыпать порох, закатить ядро. Потом <b>↑/↓</b> — угол ствола (метка покажет, куда упадёт ядро), <b>←/→</b> — доворот на 15° в каждую сторону, <b>ПРОБЕЛ</b> — огонь (на геймпаде правый курок RT, на телефоне кнопка ОГОНЬ). <b>E</b> — встать к пушке и отойти от неё. Борт к врагу разворачивают штурвалом.</div>',
   '<div><i>РИФЫ И ПАРУСИНА.</i> У мачты пост <b>РИФЫ</b>: держи <b>↑</b> — взять риф, <b>↓</b> — отдать. С одним рифом парус ставится до 70%, с двумя до 45%, зато рвётся заметно реже. Риф берут, когда парус уже убавлен на фале. Порванный парус штопают у правого борта на посту <b>ПАРУСИНА И ИГЛА</b>: держи <b>↑</b>, кусок парусины даёт парусу +12%, в море до 90%. Парусина покупается в припасах, ею же латают пробоины, когда нет досок. В шторм волны перехлёстывают через борт и наливают трюм: качай помпу. Бот-парусный сам берёт рифы перед шквалом, бот-плотник штопает парус.</div>' +
   '<div><i>РЖАВЧИНА И ПОРОХ.</i> Пушки ржавеют от моря, в шторм быстрее. Ржавую пушку может заклинить, а то и разорвать: чисти банником дольше. Заряд в дождь отсыревает и даёт осечку. Заряды покупают в порту. Лафет и ствол смазывают <b>салом</b>: встань к незаряженной пушке и держи <b>↓</b>. Без смазки пушку дольше заряжать и наводить, а сухой лафет может заесть при выстреле. Сало тратится с каждым выстрелом, покупается в припасах. Порох в бочках на юте сыреет от дождя, шторма и воды в трюме, сырой порох даёт осечки. На посту <b>ПОРОХОВЫЕ БОЧКИ</b> держи <b>↑</b> в сухую погоду: порох проветривают и сушат, там же видно, сколько зарядов. Бот-канонир смазывает свою пушку и сушит порох сам.</div>',
   '<div><i>ПРОБОИНЫ.</i> Ядро пирата может пробить корпус: на палубе появится красная метка, в трюм пойдёт вода. Встань на метку, держи <b>↑</b> — забить доски. Воду откачивай на <b>ПОМПЕ</b> у кормы: <b>↑</b> и <b>↓</b> по очереди. Полный трюм воды — корабль тонет.</div>',
   '<div><i>ПИРАТЫ</i> появляются в открытом море и не подходят к портам. Потопишь — выловишь немного золота. Возьмёшь на абордаж — заберёшь всё.</div>',
   '<div><i>АБОРДАЖ.</i> Подойди к пирату, брось канат с носа или кормы прямо на его борт (как на кнехт) и подтяни шпилем вплотную. Встань у борта, <b>E</b> — прыжок на чужую палубу, <b>E</b> — удар саблей. Если над пиратом красная метка, он замахнулся: жми <b>E</b>, чтобы <b>парировать</b>, и он потеряет темп. <b>ПИСТОЛЬ</b> (<b>Q</b>, на телефоне кнопка ПИСТ, на геймпаде R3) бьёт до 7 м и валит пирата одной пулей, но потом его долго заряжать стоя на месте (снова <b>Q</b>), а в дождь и после купания порох сыреет и бывает осечка. Пока медлишь у своего борта, пираты рубят кошки: прыгай к ним скорее. Победишь команду — трофеи твои. Обратно — к борту и <b>E</b>.</div>',
   '<div><i>КОМАНДОЙ.</i> В меню <b>ИГРАТЬ КОМАНДОЙ</b>: один создаёт команду и становится капитаном, все собираются в <b>ЛОББИ</b>, кнопка <b>ПОЗВАТЬ ДРУЗЕЙ</b> даёт ссылку. Друзья открывают её и жмут <b>ВОЙТИ</b> (или вводят код из 4 знаков). Капитан жмёт <b>СТАРТ</b>. Опоздавшие заходят по тому же коду прямо в идущую игру. У каждого свой цветной матрос: один на штурвале, другой на фале, третий у пушки. Синяя метка — пост уже занят. Деньги, груз и корабль общие. Пауза в команде не останавливает море. До 8 человек.</div>',
-  '<div><i>ШЛЮПКА.</i> Ветер не пускает из гавани? Пост <b>ШЛЮПКА</b> у носа справа: держи <b>↑</b> — шлюпку спустят на воду, потом <b>↑</b> — гребцы тянут корабль за нос, <b>←/→</b> — куда править, держи <b>↓</b> — поднять шлюпку обратно. Сначала отдай швартовы.</div>',
+  '<div><i>ШЛЮПКА.</i> Ветер не пускает из гавани? Пост <b>ШЛЮПКА</b> на корме, шлюпка висит за кормой: держи <b>↑</b> — шлюпку спустят на воду, потом <b>↑</b> — гребцы тянут корабль за нос, <b>←/→</b> — куда править, держи <b>↓</b> — поднять шлюпку обратно. Сначала отдай швартовы.</div>',
   '<div><i>ТАВЕРНА.</i> Когда пришвартован, у борта со стороны пирса светится оранжевая метка <b>СХОДНИ В ТАВЕРНУ</b> (или кнопка <b>ТАВЕРНА</b> на панели порта). Пока сидишь там, время в порту идёт в 12 раз быстрее, и видно, когда сменится ветер. Кости на 5, 10 или 25 золота — против трактирщика, ботов команды и друзей за столом. Кружка рома за 1 золотой поднимает <b>ДУХ</b> команды (с ним быстрее заряжают, качают и гребут), но после третьей кружки матроса шатает.</div>',
   '<div><i>БОТЫ.</i> <b>R</b> или кнопка <b>БОТ</b> (в меню — <b>БОТЫ В КОМАНДЕ</b>): найми ботов на роли — рулевой, парусный, брасовый, два канонира, плотник, марсовый. Бот сам идёт на свой пост и работает: рулевой держит курс и в бою ставит борт к пирату, канониры сами заряжают и стреляют. Встанешь на пост бота — он уступит. В команде ботов нанимает капитан.</div>',
-  '<div><i>КАМЕРА</i> следит за твоим матросом. У пушки вид от первого лица: смотришь с борта вдоль ствола, метка показывает, куда упадёт ядро. Заряженную пушку можно довернуть <b>←/→</b> на 15° в каждую сторону, дожми стрелку в упор — отойдёшь от пушки. У <b>ШТУРВАЛА</b> приблизь камеру до упора (колесо мыши, <b>+</b> или правый стик вверх): море видно глазами рулевого, правым стиком вбок можно посмотреть по сторонам. Отдали камеру — вернётся вид сверху.</div>',
+  '<div><i>КАМЕРА</i> следит за твоим матросом. У пушки вид от первого лица: смотришь с борта вдоль ствола, метка показывает, куда упадёт ядро. Заряженную пушку можно довернуть <b>←/→</b> на 15° в каждую сторону. У <b>ШТУРВАЛА</b> приблизь камеру до упора (колесо мыши, <b>+</b> или правый стик вверх): море видно глазами рулевого, правым стиком вбок можно посмотреть по сторонам. Отдали камеру — вернётся вид сверху.</div>',
   '<div><i>КАРТА МИРА.</i> Шесть портов, у каждого свой товар и свои цены. Сначала известны два, остальные откроются, когда подплывёшь к ним. Нажми <b>N</b> или на мини-карту (на геймпаде <b>SELECT</b>): там видно, кто что продаёт (↑) и что берёт (↓), а пунктир показывает выгодные пути. Цель вверху ведёт к ближайшему известному порту, который берёт твой груз.</div>',
   '<div><i>СХОД НА БЕРЕГ.</i> У причала со стороны пирса светится метка <b>СХОДНИ НА БЕРЕГ</b>: дойди до борта и шагай дальше по трапу на причал (или нажми <b>E</b>). Ходи по пирсу и острову, по ступеням вверх и вниз, мимо домов и деревьев. На <b>складе у крана</b> <b>E</b> покупает ящик, и ты несёшь его на руках, а свой ящик там же продаёшь. В трюм ящики кладут и берут у метки <b>ТРЮМ</b> перед грузом на палубе. В таверну можно зайти через дверь дома. Вернуться — поднимись по трапу или подойди к борту и нажми <b>E</b>.</div>',
   '<div><i>ВЕРФЬ</i> есть в каждом порту, где тебя принимают (кнопка <b>ВЕРФЬ</b>). Там ставят вторую пару пушек, дубовую или медную обшивку (меньше урона и пробоин), новые паруса (быстрее ход, меньше рвутся) и расширяют трюм до 10 и 12 ящиков. Улучшения остаются до конца плавания; друзьям верфь даёт скидку.</div>',
   '<div><i>СВОЙ ФЛОТ.</i> На <b>ВЕРФИ</b> продаётся второй корабль: бриг за 400 золота. Им командует бот-капитан: идёт за тобой строем, в порту ждёт на рейде, отбивается четырьмя пушками от тех, кто напал, и везёт ещё 6 ящиков. <b>O</b> (кнопка <b>ФЛОТ</b>) — приказы <b>СЛЕДОВАТЬ</b>, <b>СТОЯТЬ</b>, <b>АТАКОВАТЬ</b>, торговля бригом через лихтеры, когда флагман у причала, а бриг на рейде. <b>НА МОСТИК БРИГА</b> — управлять им самому: <b>←/→</b> руль, <b>↑/↓</b> паруса, <b>E</b> — залп бортом к врагу. В команде на мостик может встать друг. Ремонт в порту чинит и бриг, если он на рейде. Потопят бриг — груз пропадёт, новый можно купить снова.</div>',
   '<div><i>ФЛАГ И РЕПУТАЦИЯ.</i> У каждого порта своя держава: Англия, Испания, Франция или Братство (Тортуга). Флаг меняется клавишей <b>J</b> (кнопка ФЛАГ, на геймпаде <b>L3</b>). <b>ТОРГОВЫЙ</b> — пираты нападают, патрули не трогают. <b>ВЕСЁЛЫЙ РОДЖЕР</b> — пираты свои, торговцы бегут, патрули стреляют, в порты держав не пускают, только в Тортугу. <b>КАПЕРСКАЯ ГРАМОТА</b> Англии или Испании покупается в их порту: корабли врага становятся законной добычей. Напасть на мирный корабль без грамоты — разбой: держава закроет порты. Торговля поднимает репутацию, при хорошей — скидки, при плохой — наценки. Таблица репутации — в панели ФЛАГ.</div>',
   '<div><i>ПРИПАСЫ.</i> В море команда ест и пьёт: <b>ЕДА/ВОДА</b> вверху. Сырость в трюме и шторм портят сухари, крысы воруют, дождь наполняет бочки. Без <b>лимонов</b> в долгом рейсе начнётся <b>цинга</b>: работа медленнее, здоровье не восстанавливается. Голод и жажда роняют дух и здоровье, а если не накормить команду, корабль погибнет. Всё покупается в порту кнопкой <b>ПРИПАСЫ</b> (<b>V</b>), у причала команда ест на берегу и лечится от цинги.</div>',
-  '<div><i>КАМБУЗ И РЫБАЛКА.</i> На корме справа <b>УДОЧКА</b>: <b>↑</b> — закинуть, жди поклёвку, на «Клюёт!» жми <b>↑</b> — подсечь и держи <b>↑</b>, пока не вытянешь. На ходу быстрее 3.5 м/с не клюёт, у берега хуже, ночью лучше. Свежая рыба тухнет за несколько минут. У левого борта на носу <b>КАМБУЗ</b>: держи <b>↑</b>, из двух рыб выйдет уха (и +6 еды), без рыбы — каша из четырёх порций сухарей. Горячая еда 4 минуты: работа на постах быстрее, матрос шустрее, раны заживают вдвое быстрее, дух выше. В шторм огонь не развести. Бот <b>КОК</b> сам ловит рыбу и варит.</div>' +
+  '<div><i>КАМБУЗ И РЫБАЛКА.</i> У левого борта на корме <b>УДОЧКА</b>: <b>↑</b> — закинуть, жди поклёвку, на «Клюёт!» жми <b>↑</b> — подсечь и держи <b>↑</b>, пока не вытянешь. На ходу быстрее 3.5 м/с не клюёт, у берега хуже, ночью лучше. Свежая рыба тухнет за несколько минут. У левого борта на носу <b>КАМБУЗ</b>: держи <b>↑</b>, из двух рыб выйдет уха (и +6 еды), без рыбы — каша из четырёх порций сухарей. Горячая еда 4 минуты: работа на постах быстрее, матрос шустрее, раны заживают вдвое быстрее, дух выше. В шторм огонь не развести. Бот <b>КОК</b> сам ловит рыбу и варит.</div>' +
   '<div><i>РАНЕНИЯ.</i> Щепки от ядра, сабля пирата, хлёст лопнувшего каната могут открыть <b>кровотечение</b>: здоровье тает и само не восстанавливается. У левого борта <b>ЛЕКАРСКИЙ СУНДУК</b>: держи <b>↑</b> — перевязать (бинт, +2 здоровья). Разрыв пушки или ядро могут оторвать руку или ногу: сразу <b>жгут</b> у сундука (держит 2,5 минуты), потом <b>прижечь</b> рану у огня <b>КАМБУЗА</b>. Без ноги ходишь медленно и с трудом лезешь на марс, без руки работаешь на постах медленнее. В порту <b>ЛЕКАРЬ</b> ставит деревянную ногу и крюк (40 золота за протез) и лечит раны (6). Бинты покупаются в припасах. У каждого игрока в команде свои раны.</div>' +
   '<div><i>ЖИВАЯ ЭКОНОМИКА И СКЛАД.</i> Цены живые. Каждый купленный ящик дороже предыдущего, каждый проданный дешевле: если всё время возить ром в один порт, ром там подешевеет вдвое. Со временем цены возвращаются. Иногда приходят <b>вести с моря</b>: в каком-то порту нехватка (товар спроса берут в полтора раза дороже) или затоваривание (его товар почти даром), на карте такие цены с «!». В порту кнопка <b>СКЛАД</b>: аренда 60 золота навсегда, до 10 ящиков любого товара. Грузчики переносят ящики между трюмом и складом за 1 золотой, со склада можно и продать. Так можно купить дёшево, переждать или освободить трюм под другой груз.</div>' +
   '<div><i>ДОСКИ.</i> Пробоину заделывают досками; без досок её латают парусиной, и парус рвётся. На <i>ВЕРСТАКЕ ПЛОТНИКА</i> у левого борта держи <b>↑</b>: доска добавляет корпусу 8%, в море можно починить до 85%. Бот-плотник делает это сам.</div>',
   '<div><i>ДЕНЬ, НОЧЬ И ПОГОДА.</i> Сутки идут около 10 минут, ночь около четырёх. Время и погода — вверху (<b>ДЕНЬ/НОЧЬ</b>). Ночью темнее и видно не так далеко, на кораблях и причалах горят фонари, на мысу Порт-Рояла крутится луч маяка. Пираты ходят без огней. <b>ДОЖДЬ</b> наполняет бочки пресной водой и чуть усиливает ветер. <b>ТУМАН</b> чаще под утро: ветер стихает, видно только рядом с кораблём, карта открывается медленнее. <b>ШТОРМ</b> приходит со шквалом, с громом и молниями. В таверне ночью можно <b>ЖДАТЬ УТРА</b>.</div>',
   '<div><i>ГЕЙМПАД</i> работает сразу: левый стик или крестовина — ходьба и снасти, <b>A</b> — действие. <b>Правый стик</b>: у пушки вверх-вниз наводит ствол, вбок — посмотреть по сторонам; в остальное время вбок крутит камеру, вверх-вниз приближает. Кнопки и стики можно переназначить в <b>НАСТРОЙКИ → ГЕЙМПАД</b>.</div>',
   '<div><i>ТЕЛЕФОН.</i> Левый джойстик — ходьба и снасти, правый — прицел у пушки и обзор. Кнопки ▲◀▶▼ вместо джойстика включаются в <b>НАСТРОЙКИ → ТЕЛЕФОН</b>.</div>',
+  '<div><i>ПОДСКАЗКИ</i> по клавишам видны несколько секунд и гаснут, а снова показываются, когда меняется действие или когда матрос стоит без дела. Окно порта собрано в две группы: <b>ТОРГОВЛЯ</b> и <b>УСЛУГИ</b>, нажми, чтобы раскрыть.</div>',
   '<div><i>КАМЕРА</i> — колесо мыши или <b>+/−</b>, <b>C</b> меняет вид. <b>M</b> — звук, <b>Esc</b> — пауза.</div>',
 ].join('');
 $('mPlay').addEventListener('click', () => startPlay());
@@ -2674,6 +2734,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (KEYMAP[c]) { e.preventDefault(); kb[KEYMAP[c]] = true; return; }
+  if (c === 'Space' && !e.repeat && gunFireKey()) { e.preventDefault(); return; }
   if ((c === 'KeyE' || c === 'KeyF' || c === 'Space') && !e.repeat) { e.preventDefault(); interact(); }
   if (c === 'KeyQ' && !e.repeat) { pistolKey(); return; }
   if (c === 'KeyG' && !e.repeat) portKey();
@@ -2774,6 +2835,16 @@ function leaveStation() {
   s.by = null; crew.st = null; crew.work = false;
   return true;
 }
+// огонь из пушки: ПРОБЕЛ, на геймпаде правый курок (RT), на телефоне кнопка ОГОНЬ
+function gunFireKey() {
+  if (state !== 'play' || !crew.st || crew.st.gun === undefined) return false;
+  const gn = GUNS[crew.st.gun];
+  if (gn.broken) toastL('Пушку разорвало: чинить в порту', 'warn', 1600);
+  else if (gn.st === 'loaded') fireGun(gn);
+  else toastL('Пушка не заряжена: держи ↑, чтобы прочистить и зарядить', '', 1600);
+  return true;
+}
+function fireName() { return pad.on ? bindName(padMap.repair).replace(/ \(\d+\)$/, '') : TOUCH ? 'ОГОНЬ' : 'ПРОБЕЛ'; }
 function interact() {
   if (state !== 'play') return;
   if (crew.ally) { allyFire(); return; }
@@ -2783,11 +2854,7 @@ function interact() {
     if (!near && bp) doBoard(bp); else attack();
     return;
   }
-  if (crew.st) {
-    const gn = crew.st.gun !== undefined ? GUNS[crew.st.gun] : null;
-    if (gn && gn.st === 'loaded' && !gn.broken) { fireGun(gn); return; }
-    leaveStation(); return;
-  }
+  if (crew.st) { leaveStation(); return; }
   const s = nearStation();
   if (s && s.id === 'tavern') { if (tavernSpot) goAshore(); else boatAshore(); return; }
   if (s && s.id === 'hold') { holdAct(); return; }
@@ -2998,10 +3065,7 @@ function updateCrew(dt, frozen = false) {
   crew.work = false;
   if (crew.ally) { crew.work = !!(U || Rr); crew.moving = false; crew.prevUp = U > 0; crew.prevDn = U < 0; return; }   // на мостике брига: стрелки — руль и паруса
   // нажал стрелку, которой этот пост не пользуется, — отпускаешь снасть и идёшь
-  let trainGun = null;
-  if (crew.st && crew.st.gun !== undefined) { const gn = GUNS[crew.st.gun]; if (gn.st === 'loaded' && !gn.broken) trainGun = gn; }
-  if (trainGun) crew.pushT = Rr && gunAtStop(trainGun, Rr) ? (crew.pushT || 0) + dt : 0;
-  if (crew.st) { const other = crew.st.id === 'helm' ? U : crew.st.id === 'boat' ? 0 : trainGun ? (crew.pushT > 0.5 ? Rr : 0) : Rr; if (other && !(crew.st.id === 'mast' && crew.climb > 0.02)) leaveStation(); }
+  // встать на пост и уйти с него — одной кнопкой действия (E, A на геймпаде, ДЕЙСТВИЕ на телефоне); стрелки с поста не уводят
   const s = crew.st;
   if (s) {
     switch (s.id) {
@@ -3144,7 +3208,7 @@ function stationKeys(s) {
       if (gn.st === 'dirty') return 'ДЕРЖИ ↑ ЧИСТИТЬ БАННИКОМ' + gr;
       if (gn.st === 'clean') return (ship.ammo > 0 ? 'ДЕРЖИ ↑ ЗАСЫПАТЬ ПОРОХ' : 'НЕТ ЗАРЯДОВ') + gr;
       if (gn.st === 'powder') return 'ДЕРЖИ ↑ ЗАКАТИТЬ ЯДРО' + gr;
-      return '↑↓ ПРИЦЕЛ  ←→ ДОВОРОТ  ' + actName() + ' ОГОНЬ';
+      return '↑↓ ПРИЦЕЛ  ←→ ДОВОРОТ  ' + fireName() + ' ОГОНЬ';
     }
     case 'pump': return '↑ И ↓ ПО ОЧЕРЕДИ: КАЧАТЬ';
     case 'hole': return ship.planks > 0 ? 'ДЕРЖИ ↑ ЗАБИВАТЬ ДОСКИ' : 'ДЕРЖИ ↑ ЗАЛАТАТЬ ПАРУСИНОЙ';
@@ -3180,9 +3244,14 @@ function stationExtra(s) {
   return '';
 }
 const pbar = k => '<span class="pb"><i style="width:' + Math.round(clamp(k,0,1)*100) + '%"></i></span>';
+// Подсказка по клавишам видна несколько секунд, потом гаснет (остаётся только состояние поста: ржавчина, полоса работы).
+// Снова появляется, когда меняется действие или когда матрос стоит без дела полминуты. Выученную подсказку показываем короче.
+const HINT_SHOW = 7000, HINT_SHORT = 3500, HINT_REMIND = 30000, STATUS_SHOW = 4000;
+let statusKey = '', statusAt = 0;
+let hintKey = '', hintAt = 0, actT = 0; const hintSeen = {};
 function updatePrompt() {
   const el = $('act');
-  let txt = '';
+  let txt = '', status = '';
   if (state === 'play') {
     const E = actName();
     if (crew.ally) txt = 'МОСТИК ' + allyName() + '<br><b>←/→</b> РУЛЬ  <b>↑/↓</b> ПАРУС  <b>' + E + '</b> ЗАЛП  <b>O</b> ФЛОТ';
@@ -3193,7 +3262,8 @@ function updatePrompt() {
     } else if (crew.st) {
       const gn = crew.st.gun !== undefined ? GUNS[crew.st.gun] : null, loaded = gn && gn.st === 'loaded' && !gn.broken;
       const ex = stationExtra(crew.st);
-      txt = crew.st.name + '<br><b>' + stationKeys(crew.st) + '</b>' + (crew.st.id === 'mast' && crew.climb > 0.02 ? '' : loaded ? '  ←/→ ОТОЙТИ' : '  ' + E + ' ОТОЙТИ') + (ex ? '<br>' + ex : '');
+      txt = crew.st.name + '<br><b>' + stationKeys(crew.st) + '</b>' + (crew.st.id === 'mast' && crew.climb > 0.02 ? '' : '  ' + E + ' ОТОЙТИ');
+      status = ex;
     } else {
       const s = nearStation();
       if (s && s.id === 'hold') txt = '<b>' + E + '</b> ' + (crew.carry ? 'ПОЛОЖИТЬ ЯЩИК В ТРЮМ' : ship.cargo.length ? 'ВЗЯТЬ ЯЩИК ИЗ ТРЮМА' : 'ТРЮМ ПУСТ');
@@ -3203,6 +3273,16 @@ function updatePrompt() {
       else if (boardPoint()) txt = '<b>' + E + '</b> НА АБОРДАЖ!';
     }
   }
+  const now = performance.now();
+  if (crew.moving || crew.work || input.up || input.dn || input.lf || input.rt) actT = now;
+  if (txt !== hintKey) { hintKey = txt; hintAt = now; if (txt) hintSeen[txt] = (hintSeen[txt] || 0) + 1; }
+  else if (txt && now - actT > HINT_REMIND && now - hintAt > HINT_REMIND) hintAt = now;      // стоит без дела — напомнить
+  const keysOn = !!txt && now - hintAt < ((hintSeen[txt] || 0) > 3 ? HINT_SHORT : HINT_SHOW);
+  // строка состояния поста тоже гаснет: видна, пока видна подсказка, и ещё немного после того, как поменялась (цифры не в счёт)
+  const sKey = status.replace(/[0-9]+/g, '#');
+  if (sKey !== statusKey) { statusKey = sKey; statusAt = now; }
+  const statusOn = !!status && (keysOn || now - statusAt < STATUS_SHOW);
+  txt = keysOn ? txt + (status ? '<br>' + status : '') : statusOn ? status : '';
   if (txt !== promptCache) { promptCache = txt; el.innerHTML = txt; el.style.display = txt ? 'block' : 'none'; }
   if (!txt) return;
   if (fpOn || crew.ally) { el.style.left = Math.round(innerWidth/2) + 'px'; el.style.top = Math.round(innerHeight*0.8) + 'px'; return; }   // у пушки — внизу по центру
@@ -3371,9 +3451,9 @@ function updateGalleyFx() {
 }
 function drawFishLine() {
   const s = STN.fish; if (!s || !s.fst || s.fst === 'idle' || state !== 'play') return;
-  const tip = shipG.localToWorld(_av.set(s.x, deckY(s.z) + 1.9, s.z - 1.3));
+  const tip = shipG.localToWorld(_av.set(s.x + 1.1, deckY(s.z) + 1.9, s.z - 0.3));
   const out = s.fst === 'cast' ? clamp(1 - s.ft/0.6, 0.1, 1) : 1;
-  const bw = shipG.localToWorld(_g1.set(s.x - 0.4, 0, s.z - 1.3 - 6*out));
+  const bw = shipG.localToWorld(_g1.set(s.x + 1.1 + 5.5*out, 0, s.z - 0.6 - 2.5*out));
   const by = waveH(bw.x, bw.z) + 0.05 - (s.fst === 'bite' ? 0.25 + Math.sin(simT*30)*0.1 : s.fst === 'reel' ? 0.15 : 0);
   drawCurve({ x:tip.x, y:tip.y, z:tip.z }, { x:bw.x, y:by, z:bw.z }, s.fst === 'reel' ? 0.1 : 0.6, '#e8e2d0', 12);
   mark(bw.x, by + 0.06, bw.z, s.fst === 'bite' ? '#ff4040' : '#ffffff', 0.5);
@@ -3434,7 +3514,7 @@ function gunWork(gn, U, dt, who = crew) {
     gn.prog = 0; sfx('clunk');
     if (gn.st === 'dirty') { gn.st = 'clean'; gn.rust = Math.min(gn.rust, 0.03); }
     else if (gn.st === 'clean') { gn.st = 'powder'; ship.ammo--; gn.damp = ship.powderDamp || 0; }
-    else if (gn.st === 'powder') { gn.st = 'loaded'; (who === crew ? toastL : toast)('Заряжено! ↑/↓ — прицел, ' + actName() + ' — огонь', 'good', 2200); }
+    else if (gn.st === 'powder') { gn.st = 'loaded'; (who === crew ? toastL : toast)('Заряжено! ↑/↓ — прицел, ←/→ — доворот, ' + fireName() + ' — огонь', 'good', 2200); }
   }
 }
 function fireGun(gn, who = crew) {
@@ -4013,7 +4093,7 @@ function announceFoe() {
   if (foe.state === 'pass') { toast('Парус на горизонте: ' + who + '. ' + (foe.kind === 'pirate' ? 'Под чёрным флагом он тебя не тронет' : 'Он идёт своим курсом и тебя не тронет'), '', 3500); return; }
   if (foe.kind === 'trader') { toast('Парус на горизонте: ' + who + '. Он боится тебя и уходит', 'warn', 3500); return; }
   toast('Парус на горизонте! ' + who + ' идёт на перехват', 'warn', 3500); sfx('bell');
-  battleHint('foe', '<b>Пират!</b> Встань к <b>ПУШКЕ</b> у борта ({E}). Держи <b>↑</b>: банник, порох, ядро. Потом <b>↑/↓</b> — прицел, {E} — огонь. Поворачивай борт к врагу штурвалом.');
+  battleHint('foe', '<b>Пират!</b> Встань к <b>ПУШКЕ</b> у борта ({E}). Держи <b>↑</b>: банник, порох, ядро. Потом <b>↑/↓</b> — прицел, {FIRE} — огонь, {E} — отойти. Поворачивай борт к врагу штурвалом.');
 }
 function updateFoe(dt) {
   if (!foe.on) {
@@ -4671,6 +4751,7 @@ $('fleetBack').addEventListener('click', () => startPlay());
 $('mFleet').addEventListener('click', () => { renderFleet(); showPanel('panelFleet'); });
 pressHold($('tFleet'), () => openFleet());
 pressHold($('tPistol'), () => pistolKey());
+pressHold($('tFire'), () => gunFireKey());
 $('pFleet').addEventListener('click', () => openFleet());
 // ---------- Для гостя: снимок ----------
 const allyWire = () => ally.on ? [r2(ally.x), r2(ally.z), r3(ally.psi), r2(ally.vx), r2(ally.vz), Math.round(ally.hull), Math.round(ally.sail), r2(ally.area), ALLY_ORD.indexOf(ally.order), ALLY_ST.indexOf(ally.st), r2(ally.sink),
@@ -4862,6 +4943,7 @@ function updatePistol(dt) {
     if (!crew.moving) crew.prel += dt/PISTOL_RELOAD;
     if (crew.prel >= 1) { crew.prel = 0; crew.pistol = 'loaded'; crew.pdamp = false; toastL('Пистоль заряжен', 'good', 1400); sfx('clunk'); }
   }
+  { const tf = $('tFire'), at = state === 'play' && crew.st && crew.st.gun !== undefined; if (tf) { tf.classList.toggle('hidden', !at); if (at) tf.classList.toggle('ready', GUNS[crew.st.gun].st === 'loaded'); } }
   const tp = $('tPistol'); if (tp) { const on = foe.on && state === 'play'; tp.classList.toggle('hidden', !on); if (on) tp.textContent = crew.pistol === 'loaded' ? 'ПИСТ' : crew.prel > 0 ? Math.round(crew.prel*100) + '%' : 'ЗАРЯД'; }
 }
 // красная метка над пиратом, который замахнулся
@@ -4951,7 +5033,7 @@ const PAD_ACTIONS = [
   { k:'act',    name:'ДЕЙСТВИЕ (E)' },
   { k:'port',   name:'КУПИТЬ / ПРОДАТЬ (G)' },
   { k:'ammo',   name:'ЗАРЯДЫ В ПОРТУ (B)' },
-  { k:'repair', name:'РЕМОНТ В ПОРТУ (H)' },
+  { k:'repair', name:'ОГОНЬ У ПУШКИ / РЕМОНТ В ПОРТУ (H)' },
   { k:'supply', name:'ПРИПАСЫ В ПОРТУ (V)' },
   { k:'map',    name:'КАРТА МИРА (N)' },
   { k:'flag',   name:'СМЕНИТЬ ФЛАГ (J)' },
@@ -5005,7 +5087,7 @@ function captureBind(gp, axesOnly) {
   return null;
 }
 const padHit = {
-  act: () => interact(), port: () => portKey(), ammo: () => portAmmo(), repair: () => portRepair(), supply: () => portSupply(), map: () => toggleBigMap(), flag: () => cycleFlag(),
+  act: () => interact(), port: () => portKey(), ammo: () => portAmmo(), repair: () => { if (!gunFireKey()) portRepair(); }, supply: () => portSupply(), map: () => toggleBigMap(), flag: () => cycleFlag(),
   cam: () => { S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); },
   zin: () => zoomBy(0.85), zout: () => zoomBy(1.18), pause: () => togglePause(), pistol: () => pistolKey(),
 };
@@ -5607,7 +5689,7 @@ function applySnap(S0) {
     const gn = GUNS[i], was = gn.st;
     gn.st = GUN_ST[g[0]] || 'dirty'; gn.prog = g[1]; gn.rust = g[2]; gn.elev = g[3]; gn.damp = g[4]; gn.broken = !!g[5]; if (g[7] !== undefined) { gn.grease = numIn(g[7], 0, 1); gn.gprog = numIn(g[8], 0, 1); } if (g[9] !== undefined) gn.yaw = numIn(g[9], -GUN_YAW, GUN_YAW);
     if (g[6] > gn.recoil + 0.2) gn.recoil = g[6];
-    if (crew.st && crew.st.gun === i && was !== 'loaded' && gn.st === 'loaded') toastL('Заряжено! ↑/↓ — прицел, ' + actName() + ' — огонь', 'good', 2200);
+    if (crew.st && crew.st.gun === i && was !== 'loaded' && gn.st === 'loaded') toastL('Заряжено! ↑/↓ — прицел, ←/→ — доворот, ' + fireName() + ' — огонь', 'good', 2200);
   });
   // пробоины
   const want = new Map(S0.ho.map(h => [h[0], h]));
@@ -6138,7 +6220,7 @@ $('flagRows').addEventListener('click', e => {
 $('flagBack').addEventListener('click', () => startPlay());
 
 // ================= Шлюпка: буксир из гавани =================
-// Пост «ШЛЮПКА» на палубе у носа: держи ↑ — спустить на воду, потом ↑ — гребцы тянут корабль за нос,
+// Пост «ШЛЮПКА» на корме: держи ↑ — спустить на воду, потом ↑ — гребцы тянут корабль за нос,
 // ←/→ — куда править шлюпку, держи ↓ — поднять обратно. Работает при любом ветре, но медленно.
 const BOAT_L = 7.5, BOAT_F = 0.45;
 const boat = { out:false, prog:0, ang:0, x:0, z:0, oar:0, rowing:false };
@@ -6146,8 +6228,8 @@ function resetBoat() { Object.assign(boat, { out:false, prog:0, ang:ship.psi || 
 function launchBoat() {
   boat.out = true; boat.prog = 1; boat.ang = ship.psi;
   const w = shipLocal(ATTACH[0]); boat.x = w.x + Math.sin(boat.ang)*BOAT_L; boat.z = w.z + Math.cos(boat.ang)*BOAT_L;
-  splash(boat.x, boat.z, 14); sfx('splash');
-  toast('Шлюпка на воде! ↑ — грести, ←/→ — править, держи ↓ — поднять', 'good', 3000);
+  { const sw = shipLocal({ r:0, f:-6.8 }); splash(sw.x, sw.z, 14); } splash(boat.x, boat.z, 8); sfx('splash');
+  toast('Шлюпка на воде, гребцы завели её к носу. ↑ — грести, ←/→ — править, держи ↓ — поднять', 'good', 3000);
 }
 function stowBoat() { boat.out = false; boat.prog = 0; sfx('clunk'); toast('Шлюпку подняли на борт', '', 1800); }
 // who — кто работает на посту (матрос, гость или бот); у гостя мир не меняется, это делает капитан
@@ -6222,7 +6304,7 @@ function updateGangway() {
   u.cleats.forEach((c, i) => c.position.z = (-0.42 + i*0.17) * len);
   u.posts.forEach((pp, i) => pp.position.z = (i % 2 ? 0.5 : -0.5) * len);
 }
-// шлюпка висит на шлюпбалках у правого борта, пока её не спустили
+// шлюпка висит на шлюпбалках за кормой, пока её не спустили
 const boatStow = new T.Group(); shipG.add(boatStow);
 {
   const wood = lam(TX.wood, '#8a5a34'), dark = lam(TX.wood, '#4a3020');
@@ -6230,17 +6312,17 @@ const boatStow = new T.Group(); shipG.add(boatStow);
   const bw = new T.Mesh(box(0.6, 0.28, 0.45), wood); bw.position.set(0, 0.01, 1.3); boatStow.add(bw);
   for (const z of [-0.45, 0.45]) { const th = new T.Mesh(box(0.9, 0.06, 0.2), dark); th.position.set(0, 0.17, z); boatStow.add(th); }
   const oars = new T.Mesh(box(0.08, 0.05, 2.0), dark); oars.position.set(0.2, 0.22, 0); boatStow.add(oars);
-  boatStow.position.set(-2.6, 1.55, 3.1);
-  for (const z of [2.2, 4.0]) {                      // шлюпбалки
-    const post = new T.Mesh(box(0.1, 1.3, 0.1), dark); post.position.set(-1.95, 1.15, z); shipG.add(post);
-    const arm = new T.Mesh(box(0.75, 0.08, 0.08), dark); arm.position.set(-2.3, 1.82, z); shipG.add(arm);
-    const rope = new T.Mesh(box(0.03, 0.3, 0.03), lam(null, '#3b2a1a')); rope.position.set(-2.6, 1.65, z); shipG.add(rope);
+  boatStow.position.set(0, 1.9, -6.75); boatStow.rotation.y = Math.PI/2;      // поперёк кормы
+  for (const x of [-0.75, 0.75]) {                  // кормовые шлюпбалки
+    const post = new T.Mesh(box(0.1, 1.2, 0.1), dark); post.position.set(x, 1.95, -5.95); shipG.add(post);
+    const arm = new T.Mesh(box(0.08, 0.08, 0.85), dark); arm.position.set(x, 2.55, -6.35); shipG.add(arm);
+    const rope = new T.Mesh(box(0.03, 0.3, 0.03), lam(null, '#3b2a1a')); rope.position.set(x, 2.35, -6.75); shipG.add(rope);
   }
 }
 function updateBoatStow() {
   const k = boat.out ? 0 : clamp(boat.prog, 0, 1);
   boatStow.visible = !boat.out;
-  boatStow.position.y = 1.55 - k*1.3;                // спускают на воду — шлюпка опускается вдоль борта
+  boatStow.position.y = 1.9 - k*1.6;                 // спускают на воду — шлюпка опускается за кормой
 }
 function updateBoatVisual(dt) {
   updateGangway(); updateBoatStow();
@@ -7039,6 +7121,7 @@ function frame(now) {
       }
     }
     if (state === 'sinking' && ship.sinking > 3.2 && !net.client) { state = 'over'; goMenu('КОРАБЛЬ<br>ЗАТОНУЛ', ship.sinkMsg + ' Золото: ' + gold + '.', 'ЕЩЁ РАЗ'); }
+    updateHintFade();
     if (bHintT && simT > bHintT) { bHintT = 0; if (tut < TUT.length) showHint(keyText(tutText(tut))); else hideHint(); }
   } else if (state === 'menu') simT += dt*0.6, updateWind(0);
   if (!running) pollPad();
@@ -7119,6 +7202,7 @@ function frame(now) {
   sun.target.position.set(camPos.x, 0, camPos.z);
   updateWater(camPos.x, camPos.z);
   updateClouds(running || state === 'menu' ? dt : 0, camPos.x, camPos.z);
+  applyZoomFade(dt, fpOn && !helmFp);
   updateRain(running ? dt : 0, camPos.x, camPos.z);
   // экранные кнопки прячем в меню
   $('touch').classList.toggle('off', isMenuState());
