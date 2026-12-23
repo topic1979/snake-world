@@ -1269,46 +1269,49 @@ function updateParts(dt) {
 
 // ================= Корабль =================
 const shipG = new T.Group(); shipG.rotation.order = 'YXZ'; scene.add(shipG);
-const SH = { bow:{ r:0, y:1.05, f:5.7 }, stern:{ r:0, y:1.55, f:-5.6 }, hold:{ r:0, y:0.95, f:-2.1 } };
+// наш корабль чуть крупнее (матросам просторнее), сами матросы на нём своего роста: их модели масштабируются обратно
+const SHIP_K = 1.18; shipG.scale.setScalar(SHIP_K);
+const PEOPLE = [];
+const SH = { bow:{ r:0, y:1.05, f:5.7 }, stern:{ r:0, y:2.05, f:-5.6 }, hold:{ r:0, y:0.95, f:-2.1 } };
 const HULL_PTS = [[0,6.3],[-1.1,5.0],[1.1,5.0],[-1.9,3.0],[1.9,3.0],[-2.15,0],[2.15,0],[-2.1,-3],[2.1,-3],[-1.8,-5.4],[1.8,-5.4],[0,-6.0]];
 const shipParts = {};
 const hullProf = t => t > 0.6 ? Math.sqrt(Math.max(0, 1 - ((t-0.6)/0.42)**2)) : t < 0.1 ? 0.78 + Math.max(0,t)/0.1*0.22 : 1;
 const deckHalf = z => 4.3*hullProf((z/0.5 + 12)/24)*0.5;          // полуширина палубы в точке z (локально)
-const deckY = z => (z >= 3.75 || z <= -3.75) ? 1.0 : 0.5;         // бак и ют выше шкафута
+const deckY = z => z <= -4.25 ? 1.5 : (z >= 3.75 || z <= -3.75) ? 1.0 : 0.5;   // бак и ют выше шкафута, мостик со штурвалом ещё на ступеньку выше
 
 // ================= Посты на палубе =================
 // Каждый пост — отдельное место для одного игрока. Сейчас по ним бегает один матрос,
 // потом их займут разные игроки (поле by — кто стоит на посту).
 const STATIONS = [
-  { id:'helm',    name:'ШТУРВАЛ',        x:0,     z:-4.95, face:0 },
+  { id:'helm',    name:'ШТУРВАЛ',        x:0,     z:-4.9,  face:0 },
   { id:'halyard', name:'ФАЛ ПАРУСА',     x:0.64,  z:0.55,  face:-Math.PI/2 },
   { id:'mast',    name:'ВАНТЫ НА МАРС',  x:-0.64, z:0.55,  face:Math.PI/2 },
   { id:'braceL',  name:'ЛЕВЫЙ БРАС',     x:1.45,  z:-0.8,  face:Math.atan2(1,-0.5) },
   { id:'braceR',  name:'ПРАВЫЙ БРАС',    x:-1.45, z:-0.8,  face:Math.atan2(-1,-0.5) },
   { id:'capstan', name:'ШПИЛЬ',          x:0,     z:2.28,  face:0 },
   { id:'bow',     name:'НОСОВОЙ КОНЕЦ',  x:0,     z:5.0,   face:0, rope:0 },
-  { id:'stern',   name:'КОРМОВОЙ КОНЕЦ', x:0.75,  z:-5.45, face:Math.PI, rope:1 },
+  { id:'stern',   name:'КОРМОВОЙ КОНЕЦ', x:0.9,   z:-5.5,  face:Math.PI, rope:1 },
   { id:'gunL',    name:'ЛЕВАЯ ПУШКА',    x:0.95,  z:1.9,   face:Math.PI/2, gun:0 },
   { id:'gunR',    name:'ПРАВАЯ ПУШКА',   x:-0.95, z:1.9,   face:-Math.PI/2, gun:1 },
   { id:'gunL2',   name:'ЛЕВАЯ ПУШКА 2',  x:0.95,  z:-0.15, face:Math.PI/2, gun:2, need:'guns' },     // ставит верфь
   { id:'gunR2',   name:'ПРАВАЯ ПУШКА 2', x:-0.95, z:-0.15, face:-Math.PI/2, gun:3, need:'guns' },
   { id:'pump',    name:'ПОМПА',          x:-1.2,  z:-3.5,  face:-Math.PI/2 },
-  { id:'boat',    name:'ШЛЮПКА',         x:-0.75, z:-5.5,  face:Math.PI },          // шлюпка висит на корме
+  { id:'boat',    name:'ШЛЮПКА',         x:-0.9,  z:-5.5,  face:Math.PI },          // шлюпка висит на корме
   { id:'tavern',  name:'СХОДНИ НА БЕРЕГ', x:1.45, z:-2.2,  face:Math.PI/2 },     // видны только у причала, со стороны пирса
   { id:'hold',    name:'ТРЮМ: ВЗЯТЬ ЯЩИК', x:0, z:-0.7, face:Math.PI },
   { id:'bench',   name:'ВЕРСТАК ПЛОТНИКА', x:1.2,  z:-3.5,  face:Math.PI/2 },       // в море чинит корпус досками
   { id:'reef',    name:'РИФЫ',           x:0,     z:1.3,   face:Math.PI },          // риф-сезни у мачты: взять или отдать риф
   { id:'sailmend', name:'ПАРУСИНА И ИГЛА', x:-1.3, z:-2.1,  face:-Math.PI/2 },      // штопка паруса из запаса парусины
-  { id:'magazine', name:'ПОРОХОВЫЕ БОЧКИ', x:-0.75, z:-4.15, face:-Math.PI/2 },    // ревизия и просушка пороха
+  { id:'magazine', name:'ПОРОХОВЫЕ БОЧКИ', x:-1.05, z:-4.6, face:-Math.PI/2 },    // ревизия и просушка пороха
   { id:'galley',  name:'КАМБУЗ',         x:0.95,  z:3.4,   face:Math.PI/2 },        // котёл: горячая еда
-  { id:'fish',    name:'УДОЧКА',         x:1.45,  z:-4.6,  face:Math.PI/2 },        // рыбалка с левого борта у кормы
+  { id:'fish',    name:'УДОЧКА',         x:1.55,  z:-4.75, face:Math.PI/2 },        // рыбалка с левого борта у кормы
   { id:'medic',   name:'ЛЕКАРСКИЙ СУНДУК', x:1.35, z:-1.2, face:Math.PI/2 },     // бинты и жгут
 ];
 STATIONS.forEach(s => s.by = null);
 const STN = Object.fromEntries(STATIONS.map(s => [s.id, s]));
 const CAPSTAN = { x:0, z:3.4 }, NEST_Y = 7.45;
 const OBST = [ { x:0, z:0.5, r:0.3 }, { x:0, z:3.4, r:0.62 }, { x:0, z:-4.45, r:0.28 },   // мачта, шпиль, стойка штурвала
-  { x:1.62, z:1.9, r:0.34 }, { x:-1.62, z:1.9, r:0.34 }, { x:-1.78, z:-3.5, r:0.22 }, { x:1.74, z:-3.5, r:0.3 }, { x:-1.25, z:-4.75, r:0.5 },
+  { x:1.62, z:1.9, r:0.34 }, { x:-1.62, z:1.9, r:0.34 }, { x:-1.78, z:-3.5, r:0.22 }, { x:1.74, z:-3.5, r:0.3 }, { x:-1.6, z:-5.0, r:0.45 }, { x:1.78, z:-4.05, r:0.28 },
   { x:1.62, z:-0.15, r:0.34, need:'guns' }, { x:-1.62, z:-0.15, r:0.34, need:'guns' }, { x:-1.82, z:-2.1, r:0.24 }, { x:1.6, z:3.4, r:0.32 }, { x:1.8, z:-1.2, r:0.22 } ];   // вторая пара пушек — после верфи   // пушки, помпа, верстак
 const GUN_Z = 1.9;
 const PAL_ME  = { deckA:'#c49a62', deckB:'#b5895a', port:'#1d140c', band:'#c9a24a', top:'#7a4e2b', lowA:'#5b3a21', lowB:'#4e3119', rail:'#3d2615' };
@@ -1344,11 +1347,12 @@ function buildShipModel(g, o) {
   for (let iz=-12; iz<=12; iz++) {
     for (let iy=-3; iy<=0; iy++) { const hw = hwAt(iz,iy); if (iz === 12 && iy < 0) continue; for (let ix=-hw; ix<=hw; ix++) add(ix,iy,iz,'hull'); }
     const hw0 = hwAt(iz,0);
-    const qd = iz <= -8, fc = iz >= 8;
-    if (qd || fc) { for (let ix=-hw0; ix<=hw0; ix++) add(ix,1,iz,'hull'); add(-hw0,2,iz,'rail'); add(hw0,2,iz,'rail'); }
+    const qd = iz <= -8, fc = iz >= 8, br = iz <= -9;      // br — мостик со штурвалом, на ступеньку выше юта
+    if (br) { for (let ix=-hw0; ix<=hw0; ix++) { add(ix,1,iz,'hull'); add(ix,2,iz,'hull'); } add(-hw0,3,iz,'rail'); add(hw0,3,iz,'rail'); }
+    else if (qd || fc) { for (let ix=-hw0; ix<=hw0; ix++) add(ix,1,iz,'hull'); add(-hw0,2,iz,'rail'); add(hw0,2,iz,'rail'); }
     else { add(-hw0,1,iz,'rail'); add(hw0,1,iz,'rail'); }
   }
-  for (let ix=-hwAt(-12,0); ix<=hwAt(-12,0); ix++) add(ix,2,-12,'rail');
+  for (let ix=-hwAt(-12,0); ix<=hwAt(-12,0); ix++) add(ix,3,-12,'rail');
   const items = [], c = new T.Color();
   for (const s of solid.values()) {
     const exp = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]].some(([dx,dy,dz]) => !solid.has(key(s.x+dx,s.y+dy,s.z+dz)));
@@ -1359,7 +1363,7 @@ function buildShipModel(g, o) {
     if (s.kind === 'rail') col = pal.rail;
     else if (topOpen && Math.abs(s.x) < hw && s.y >= 0) col = (s.x & 1) ? pal.deckA : pal.deckB;
     else if (s.y === 0) col = (s.z === -4 || s.z === 0 || s.z === 4) && Math.abs(s.x) === hw ? pal.port : pal.band;
-    else if (s.y === 1) col = pal.top;
+    else if (s.y >= 1) col = pal.top;
     else col = (s.z & 1) ? pal.lowA : pal.lowB;
     items.push({ x:s.x*v, y:s.y*v + v/2, z:s.z*v, c:col });
   }
@@ -1390,11 +1394,11 @@ function buildShipModel(g, o) {
   }
   const bs = mk(box(0.28,0.28,4.2), woodDark, 0, 1.3, 7.6); bs.rotation.x = -0.32; // бушприт
   const guns = o.guns.map(([side, z]) => makeGun(g, side, z));
-  mk(box(0.3,0.4,0.3), lam(null,'#ffe28a',{ emissive:'#ffb300', emissiveIntensity:0.8 }), -1.2, 1.9, -6.0);
-  mk(box(0.3,0.4,0.3), lam(null,'#ffe28a',{ emissive:'#ffb300', emissiveIntensity:0.8 }), 1.2, 1.9, -6.0);
+  mk(box(0.3,0.4,0.3), lam(null,'#ffe28a',{ emissive:'#ffb300', emissiveIntensity:0.8 }), -1.2, 2.4, -6.0);
+  mk(box(0.3,0.4,0.3), lam(null,'#ffe28a',{ emissive:'#ffb300', emissiveIntensity:0.8 }), 1.2, 2.4, -6.0);
   // штурвал
-  const wheel = new T.Group(); wheel.position.set(0, 1.95, -4.4); g.add(wheel);
-  mk(box(0.2,0.9,0.2), woodDark, 0, 1.45, -4.5);
+  const wheel = new T.Group(); wheel.position.set(0, 2.45, -4.4); g.add(wheel);
+  mk(box(0.2,0.9,0.2), woodDark, 0, 1.95, -4.5);
   for (let k=0;k<4;k++) { const sp = new T.Mesh(box(0.1,1.1,0.1), woodDark); sp.rotation.z = k*Math.PI/4; wheel.add(sp); }
   // лебёдка (шпиль)
   const capstan = new T.Group(); capstan.position.set(0, 0.5, 3.4); g.add(capstan);
@@ -1433,7 +1437,12 @@ function buildShipModel(g, o) {
     mk(box(0.08,0.45,0.08), woodDark, 1.6, 0.7, -3.1); mk(box(0.08,0.45,0.08), woodDark, 1.88, 0.7, -3.1);
     mk(box(0.08,0.45,0.08), woodDark, 1.6, 0.7, -3.9); mk(box(0.08,0.45,0.08), woodDark, 1.88, 0.7, -3.9);
     for (let i=0;i<3;i++) mk(box(0.3,0.05,0.8), lam(TX.wood, '#d9b27a'), 1.74, 1.02 + i*0.055, -3.5);
-    for (let i=0;i<3;i++) mk(new T.CylinderGeometry(0.21,0.21,0.5,8), lam(TX.wood, i === 2 ? '#7aa0b8' : '#8a5a34'), -1.25, 1.25, -4.3 - i*0.45);   // на юте, подальше от сходен
+    // ящик с инструментами на юте у левого борта: в нём лежит удочка, когда её купят
+    { const tb = mk(box(0.42,0.32,0.64), lam(TX.wood, '#7a4e2b'), 1.78, 1.16, -4.05); tb.receiveShadow = true;
+      mk(box(0.44,0.06,0.66), lam(TX.wood, '#5a3a22'), 1.78, 1.34, -4.05);
+      for (const z of [-4.3, -3.8]) mk(box(0.45,0.34,0.05), iron, 1.78, 1.17, z);
+      mk(box(0.06,0.08,0.12), lam(null,'#c9a24a'), 1.56, 1.22, -4.05); }
+    for (let i=0;i<3;i++) mk(new T.CylinderGeometry(0.21,0.21,0.5,8), lam(TX.wood, i === 2 ? '#7aa0b8' : '#8a5a34'), -1.6, 1.75, -4.55 - i*0.45);   // на мостике у правого борта, подальше от сходен
   }
   for (let i=0; o.player && i<12; i++) {
     const layer = Math.floor(i/4), k = i%4;
@@ -1441,8 +1450,8 @@ function buildShipModel(g, o) {
     m.castShadow = true; m.visible = false; g.add(m); crates.push(m);
   }
   // кормовой фонарь: ночью горит (пираты ходят без огней)
-  mk(box(0.1, 0.8, 0.1), woodDark, 0, 1.55, -5.85);
-  const lantern = makeLantern(g, 0, 2.05, -5.85, 0.3);
+  mk(box(0.1, 0.8, 0.1), woodDark, 0, 2.05, -5.85);
+  const lantern = makeLantern(g, 0, 2.55, -5.85, 0.3);
   return { hull, wheel, capstan, rudder, yard, sails, sailMat, flag, flagGeo, flagBase, crates, nest, guns, pumpH, lantern };
 }
 Object.assign(shipParts, buildShipModel(shipG, { player:true, pal:PAL_ME, guns:[[1,GUN_Z],[-1,GUN_Z],[1,-0.15],[-1,-0.15]] }));
@@ -1454,7 +1463,7 @@ const portLamp = new T.PointLight('#ffb347', 0, 16, 1.6); portLamp.position.set(
 // ================= Матрос (воксельный человечек) =================
 function buildSailor(parent = shipG, look = {}) {
   const L = Object.assign({ shirt:'#efe6d2', pants:'#2b3a55', band:'#c0392b', skin:'#e0ac7a', belt:'#3b2a1a' }, look);
-  const g = new T.Group(); parent.add(g);
+  const g = new T.Group(); parent.add(g); g.userData.base = 1; PEOPLE.push(g);
   const part = (w,h,d,col,x,y,z,parent=g) => { const m = new T.Mesh(box(w,h,d), lam(null,col)); m.position.set(x,y,z); m.castShadow = true; parent.add(m); return m; };
   const limb = (w,h,d,col,x,y,z) => { const p = new T.Group(); p.position.set(x,y,z); g.add(p); const m = part(w,h,d,col,0,-h/2,0,p); return p; };
   const legL = limb(0.14,0.4,0.15,L.pants, 0.09,0.4,0), legR = limb(0.14,0.4,0.15,L.pants, -0.09,0.4,0);
@@ -1498,7 +1507,7 @@ const cap = () => 8 + 2*(((ship.up && ship.up.hold) || 1) - 1);     // трюм:
 
 function shipFwd() { return { x:Math.sin(ship.psi), z:Math.cos(ship.psi) }; }
 function shipRight() { return { x:-Math.cos(ship.psi), z:Math.sin(ship.psi) }; }   // правый борт (в three.js локальная ось −x)
-function shipLocal(p) { const f = shipFwd(), r = shipRight(); return { x: ship.x + r.x*p.r + f.x*p.f, z: ship.z + r.z*p.r + f.z*p.f }; }
+function shipLocal(p) { const f = shipFwd(), r = shipRight(), pr = p.r*SHIP_K, pf = p.f*SHIP_K; return { x: ship.x + r.x*pr + f.x*pf, z: ship.z + r.z*pr + f.z*pf }; }
 function attachWorld(i) { const w = shipLocal(ATTACH[i]); return { x:w.x, z:w.z, y: shipG.localToWorld(_av.set(-ATTACH[i].r, ATTACH[i].y, ATTACH[i].f)).y }; }
 const _av = new T.Vector3();
 
@@ -1507,7 +1516,7 @@ function resetGame() {
   const side = 1, c = p.local(11.2, side*(PIER.W/2 + 2.62));
   Object.assign(ship, { x:c.x, z:c.z, psi:p.ang, u:0, v:0, r:0, rudder:0, yard:0, area:0, areaT:0, hull:100, sail:100,
     heel:0, roll:0, pitch:0, y:0, cargo:[], sinking:0, thrust:0, F:{Ff:0,Fr:0,pn:0}, winch:false, water:0, ammo:10, sinkMsg:'', morale:60,
-    food:20, fresh:20, limes:4, planks:4, lines:2, ropeWear:[0,0], reef:0, canvas:2, tallow:2, powderDamp:0, fish:0, hot:0, bandages:3, pierTouch:-9, scrapeT:-9, surgeWarn:-99, scurvy:0, starve:0, seaT:0, supWarn:{},
+    food:20, fresh:20, limes:4, planks:4, lines:2, ropeWear:[0,0], reef:0, canvas:2, tallow:2, powderDamp:0, fish:0, hot:0, bandages:3, rods:0, pierTouch:-9, scrapeT:-9, surgeWarn:-99, scurvy:0, starve:0, seaT:0, supWarn:{},
     rep:{ eng:10, spa:0, fra:0, brd:0 }, flag:'trade', letters:{ eng:false, spa:false }, up:{ guns:1, hull:1, sail:1, hold:1, crane:1 }, sold:0,
     jobs:[], maps:[], stats:{ jobs:0, chests:0 }, anchor:false, shore:null });
   applyFlag(); applyUpgrades();
@@ -1674,7 +1683,7 @@ function physicsStep(dt) {
 function pointVel(p) {
   const f = shipFwd(), r = shipRight();
   // скорость точки корпуса: поступательная + от поворота
-  const vf = ship.u - ship.r*p[0], vr = ship.v + ship.r*p[1];
+  const vf = ship.u - ship.r*p[0]*SHIP_K, vr = ship.v + ship.r*p[1]*SHIP_K;
   return { x: f.x*vf + r.x*vr, z: f.z*vf + r.z*vr };
 }
 function collide(prev, dt) {
@@ -2122,7 +2131,7 @@ function updateCranes(dt) {
     const tk = cr.task;
     const base = p.craneBase, jy = PIER.deckY + 6.5;
     const hold = shipLocal(SH.hold);
-    const holdY = shipG.position.y + 1.75 + Math.floor(Math.min(ship.cargo.length, cap()-1)/4)*0.9;
+    const holdY = shipG.position.y + (1.45 + Math.floor(Math.min(ship.cargo.length, cap()-1)/4)*0.6)*SHIP_K;
     const pile = { x:p.pile.x, y:PIER.deckY + 2.8, z:p.pile.z };
     const shipT = { x:hold.x, y:holdY, z:hold.z };
     let target = null, drop = 1.5;
@@ -2314,7 +2323,7 @@ function updateHud() {
     if (wr >= 10) html += '<div class="sup">' + ROPE_NAMES[i] + ': ИЗНОС ' + wr + '%</div>';
   }
   if (ropes.some(rp => rp && !rp.bl.foe)) { const g = pierGap(); if (g !== null) html += '<div class="sup">ДО ПРИЧАЛА ' + g.toFixed(1) + ' М</div>'; }
-  html += '<div class="sup">ЛИМОНЫ ' + Math.ceil(ship.limes) + ' · ДОСКИ ' + ship.planks + ' · КАНАТЫ ' + (ship.lines | 0) + ' · ПАРУСИНА ' + (ship.canvas | 0) + ' · САЛО ' + (ship.tallow | 0) + ' · БИНТЫ ' + (ship.bandages | 0) + ((ship.fish || 0) >= 1 ? ' · РЫБА ' + ship.fish : '') + '</div>' + (ship.hot > 0 ? '<div class="sup">ГОРЯЧАЯ ЕДА ' + Math.floor(ship.hot/60) + ':' + String(Math.floor(ship.hot % 60)).padStart(2, '0') + '</div>' : '') + ((ship.powderDamp || 0) > 0.15 ? '<div class="sup">ПОРОХ СЫРОЙ ' + Math.round(ship.powderDamp*100) + '%</div>' : '') + ((ship.reef | 0) ? '<div class="sup">' + REEF_NAME[ship.reef | 0] + ': ПАРУС ДО ' + Math.round(reefCap()*100) + '%</div>' : '') + '<div class="sup">ФЛАГ: ' + FLAG_NAME[ship.flag] + '</div>';
+  html += '<div class="sup">ЛИМОНЫ ' + Math.ceil(ship.limes) + ' · ДОСКИ ' + ship.planks + ' · КАНАТЫ ' + (ship.lines | 0) + ' · ПАРУСИНА ' + (ship.canvas | 0) + ' · САЛО ' + (ship.tallow | 0) + ' · БИНТЫ ' + (ship.bandages | 0) + ((ship.rods | 0) > 0 ? ' · УДОЧКА' : '') + ((ship.fish || 0) >= 1 ? ' · РЫБА ' + ship.fish : '') + '</div>' + (ship.hot > 0 ? '<div class="sup">ГОРЯЧАЯ ЕДА ' + Math.floor(ship.hot/60) + ':' + String(Math.floor(ship.hot % 60)).padStart(2, '0') + '</div>' : '') + ((ship.powderDamp || 0) > 0.15 ? '<div class="sup">ПОРОХ СЫРОЙ ' + Math.round(ship.powderDamp*100) + '%</div>' : '') + ((ship.reef | 0) ? '<div class="sup">' + REEF_NAME[ship.reef | 0] + ': ПАРУС ДО ' + Math.round(reefCap()*100) + '%</div>' : '') + '<div class="sup">ФЛАГ: ' + FLAG_NAME[ship.flag] + '</div>';
   if (foe.on) html += '<div class="sup">ПИСТОЛЬ: ' + (crew.pistol === 'loaded' ? (crew.pdamp ? 'ЗАРЯЖЕН, ПОРОХ СЫРОЙ' : 'ЗАРЯЖЕН') + ' (' + pistolName() + ')' : crew.prel > 0 ? 'ЗАРЯЖАЮ ' + Math.round(crew.prel*100) + '%' : 'ПУСТ, ' + pistolName() + ' — ЗАРЯДИТЬ') + '</div>';
   { const w = []; if (crew.stump) w.push(crew.tq > 0 ? 'ЖГУТ ' + Math.ceil(crew.tq) + ' С' : 'КУЛЬТЯ КРОВИТ'); else if (crew.bleed) w.push('КРОВОТЕЧЕНИЕ'); if (crew.leg) w.push(crew.leg === 'peg' ? 'ДЕРЕВЯННАЯ НОГА' : 'БЕЗ НОГИ'); if (crew.arm) w.push(crew.arm === 'hook' ? 'КРЮК' : 'БЕЗ РУКИ'); if (w.length) html += '<div class="sup" style="color:' + (crew.bleed ? '#ff8a8a' : '#e8d6b0') + '">' + w.join(' · ') + '</div>'; }
   if (ship.scurvy > 2) html += '<div class="bar"><span class="lab">ЦИНГА</span><span class="trk"><span class="fill" style="width:' + ship.scurvy.toFixed(0) + '%;background:#c77dff"></span></span><span class="val">' + Math.round(ship.scurvy) + '%</span></div>';
@@ -2668,7 +2677,7 @@ $('helpText').innerHTML = [
   '<div><i>СВОЙ ФЛОТ.</i> На <b>ВЕРФИ</b> продаётся второй корабль: бриг за 400 золота. Им командует бот-капитан: идёт за тобой строем, в порту ждёт на рейде, отбивается четырьмя пушками от тех, кто напал, и везёт ещё 6 ящиков. <b>O</b> (кнопка <b>ФЛОТ</b>) — приказы <b>СЛЕДОВАТЬ</b>, <b>СТОЯТЬ</b>, <b>АТАКОВАТЬ</b>, торговля бригом через лихтеры, когда флагман у причала, а бриг на рейде. <b>НА МОСТИК БРИГА</b> — управлять им самому: <b>←/→</b> руль, <b>↑/↓</b> паруса, <b>E</b> — залп бортом к врагу. В команде на мостик может встать друг. Ремонт в порту чинит и бриг, если он на рейде. Потопят бриг — груз пропадёт, новый можно купить снова.</div>',
   '<div><i>ФЛАГ И РЕПУТАЦИЯ.</i> У каждого порта своя держава: Англия, Испания, Франция или Братство (Тортуга). Флаг меняется клавишей <b>J</b> (кнопка ФЛАГ, на геймпаде <b>L3</b>). <b>ТОРГОВЫЙ</b> — пираты нападают, патрули не трогают. <b>ВЕСЁЛЫЙ РОДЖЕР</b> — пираты свои, торговцы бегут, патрули стреляют, в порты держав не пускают, только в Тортугу. <b>КАПЕРСКАЯ ГРАМОТА</b> Англии или Испании покупается в их порту: корабли врага становятся законной добычей. Напасть на мирный корабль без грамоты — разбой: держава закроет порты. Торговля поднимает репутацию, при хорошей — скидки, при плохой — наценки. Таблица репутации — в панели ФЛАГ.</div>',
   '<div><i>ПРИПАСЫ.</i> В море команда ест и пьёт: <b>ЕДА/ВОДА</b> вверху. Сырость в трюме и шторм портят сухари, крысы воруют, дождь наполняет бочки. Без <b>лимонов</b> в долгом рейсе начнётся <b>цинга</b>: работа медленнее, здоровье не восстанавливается. Голод и жажда роняют дух и здоровье, а если не накормить команду, корабль погибнет. Всё покупается в порту кнопкой <b>ПРИПАСЫ</b> (<b>V</b>), у причала команда ест на берегу и лечится от цинги.</div>',
-  '<div><i>КАМБУЗ И РЫБАЛКА.</i> У левого борта на корме <b>УДОЧКА</b>: <b>↑</b> — закинуть, жди поклёвку, на «Клюёт!» жми <b>↑</b> — подсечь и держи <b>↑</b>, пока не вытянешь. На ходу быстрее 3.5 м/с не клюёт, у берега хуже, ночью лучше. Свежая рыба тухнет за несколько минут. У левого борта на носу <b>КАМБУЗ</b>: держи <b>↑</b>, из двух рыб выйдет уха (и +6 еды), без рыбы — каша из четырёх порций сухарей. Горячая еда 4 минуты: работа на постах быстрее, матрос шустрее, раны заживают вдвое быстрее, дух выше. В шторм огонь не развести. Бот <b>КОК</b> сам ловит рыбу и варит.</div>' +
+  '<div><i>КАМБУЗ И РЫБАЛКА.</i> У левого борта на мостике <b>УДОЧКА</b> (её покупают в порту в <b>ПРИПАСАХ</b>, хранится у ящика с инструментами): <b>↑</b> — закинуть, жди поклёвку, на «Клюёт!» жми <b>↑</b> — подсечь и держи <b>↑</b>, пока не вытянешь. На ходу быстрее 3.5 м/с не клюёт, у берега хуже, ночью лучше. Свежая рыба тухнет за несколько минут. У левого борта на носу <b>КАМБУЗ</b>: держи <b>↑</b>, из двух рыб выйдет уха (и +6 еды), без рыбы — каша из четырёх порций сухарей. Горячая еда 4 минуты: работа на постах быстрее, матрос шустрее, раны заживают вдвое быстрее, дух выше. В шторм огонь не развести. Бот <b>КОК</b> сам ловит рыбу и варит.</div>' +
   '<div><i>РАНЕНИЯ.</i> Щепки от ядра, сабля пирата, хлёст лопнувшего каната могут открыть <b>кровотечение</b>: здоровье тает и само не восстанавливается. У левого борта <b>ЛЕКАРСКИЙ СУНДУК</b>: держи <b>↑</b> — перевязать (бинт, +2 здоровья). Разрыв пушки или ядро могут оторвать руку или ногу: сразу <b>жгут</b> у сундука (держит 2,5 минуты), потом <b>прижечь</b> рану у огня <b>КАМБУЗА</b>. Без ноги ходишь медленно и с трудом лезешь на марс, без руки работаешь на постах медленнее. В порту <b>ЛЕКАРЬ</b> ставит деревянную ногу и крюк (40 золота за протез) и лечит раны (6). Бинты покупаются в припасах. У каждого игрока в команде свои раны.</div>' +
   '<div><i>ЖИВАЯ ЭКОНОМИКА И СКЛАД.</i> Цены живые. Каждый купленный ящик дороже предыдущего, каждый проданный дешевле: если всё время возить ром в один порт, ром там подешевеет вдвое. Со временем цены возвращаются. Иногда приходят <b>вести с моря</b>: в каком-то порту нехватка (товар спроса берут в полтора раза дороже) или затоваривание (его товар почти даром), на карте такие цены с «!». В порту кнопка <b>СКЛАД</b>: аренда 60 золота навсегда, до 10 ящиков любого товара. Грузчики переносят ящики между трюмом и складом за 1 золотой, со склада можно и продать. Так можно купить дёшево, переждать или освободить трюм под другой груз.</div>' +
   '<div><i>ДОСКИ.</i> Пробоину заделывают досками; без досок её латают парусиной, и парус рвётся. На <i>ВЕРСТАКЕ ПЛОТНИКА</i> у левого борта держи <b>↑</b>: доска добавляет корпусу 8%, в море можно починить до 85%. Бот-плотник делает это сам.</div>',
@@ -3243,7 +3252,7 @@ function stationExtra(s) {
   if (s.id === 'medic') return 'БИНТОВ ' + (ship.bandages | 0) + ' · ЗДОРОВЬЕ ' + crew.hp + '/10' + (s.prog > 0 ? '<br>' + pbar(s.prog) : '');
   if (s.id === 'galley' && crew.stump) return s.cprog > 0 ? pbar(s.cprog) : 'ОГОНЬ ГОРИТ';
   if (s.id === 'galley') return 'РЫБЫ ' + (ship.fish | 0) + ' · ЕДЫ ' + Math.floor(ship.food) + (ship.hot > 0 ? ' · СЫТЫ ЕЩЁ ' + Math.ceil(ship.hot/60) + ' МИН' : '') + (s.prog > 0 ? '<br>' + pbar(s.prog) : '');
-  if (s.id === 'fish') return 'РЫБЫ ' + (ship.fish | 0) + (s.fst === 'reel' ? '<br>' + pbar(s.prog) : '');
+  if (s.id === 'fish') return (ship.rods | 0) > 0 ? 'РЫБЫ ' + (ship.fish | 0) + (s.fst === 'reel' ? '<br>' + pbar(s.prog) : '') : 'УДОЧКИ НЕТ: КУПИ В ПОРТУ (ПРИПАСЫ)';
   if (s.id === 'magazine') return 'ЗАРЯДЫ ' + ship.ammo + ' · СЫРОСТЬ ' + Math.round((ship.powderDamp || 0)*100) + '%' + (s.prog > 0 ? '<br>' + pbar(s.prog) : '');
   if (s.id === 'sailmend') return 'ПАРУС ' + Math.round(ship.sail) + '% · ПАРУСИНЫ ' + (ship.canvas | 0) + (s.prog > 0 ? '<br>' + pbar(s.prog) : '');
   if (s.id === 'boat') return boat.prog > 0 && boat.prog < 1 ? pbar(boat.prog) : boat.out ? (boat.rowing ? 'ГРЕБЦЫ ТЯНУТ КОРАБЛЬ' : 'ШЛЮПКА НА ВОДЕ') : '';
@@ -3327,9 +3336,9 @@ function launchBall(p, hx, hz, th, owner, sp, bv) {
   for (let i=0;i<12;i++) spawn(p.x + ex*0.3, p.y, p.z + ez*0.3, ex*R(1,4) + R(-0.6,0.6), R(0.2,1.0), ez*R(1,4) + R(-0.6,0.6), R(0.9,1.7), i < 3 ? '#ffb347' : '#d8d8d8', 2, R(1.2,2.1));
   sfx('boom');
 }
-function hullTest(b, sx, sz, psi, gy, area) {
+function hullTest(b, sx, sz, psi, gy, area, k = 1) {
   const dx = b.x - sx, dz = b.z - sz, c = Math.cos(psi), sn = Math.sin(psi);
-  const lx = dx*c - dz*sn, f = dx*sn + dz*c, ly = b.y - gy;
+  const lx = (dx*c - dz*sn)/k, f = (dx*sn + dz*c)/k, ly = (b.y - gy)/k;
   if (Math.abs(f) < 6.1 && Math.abs(lx) < deckHalf(f) + 0.15 && ly > -1.3 && ly < 1.5) return { lx, f, ly };
   if (area > 0.2 && ly > 3.4 && ly < 9.2 && Math.abs(f - 0.5) < 0.9 && Math.abs(lx) < 3.3) return 'sail';
   return null;
@@ -3343,7 +3352,7 @@ function updateBalls(dt) {
     if (net.client) res = null;
     else if ((b.owner === 'me' || b.owner === 'ally') && foe.on && foe.state !== 'sinking') res = hullTest(b, foe.x, foe.z, foe.psi, foeG.position.y, foe.area);
     else if (b.owner === 'foe') {
-      if (state === 'play') res = hullTest(b, ship.x, ship.z, ship.psi, shipG.position.y, ship.area);
+      if (state === 'play') res = hullTest(b, ship.x, ship.z, ship.psi, shipG.position.y, ship.area, SHIP_K);
       if (!res && allyLive()) { res = hullTest(b, ally.x, ally.z, ally.psi, allyG.position.y, ally.area); toAlly = !!res; }
     }
     if (res === 'sail') { if (!b.sailHit) { b.sailHit = true; if (b.owner !== 'foe') foeSailHit(); else if (toAlly) allySailHit(); else playerSailHit(); } }
@@ -3383,6 +3392,7 @@ const HOT_TIME = 240, FISH_ROT = 90;          // каждые 90 с одна р�
 function fishWork(s, U, dt, who) {
   const sp = Math.hypot(ship.u, ship.v);
   s.fst = s.fst || 'idle'; s.ft = s.ft || 0;
+  if ((ship.rods | 0) <= 0) { if (U) stMsg(s, who, 'Удочки нет. Купи её в порту: кнопка ПРИПАСЫ, она ляжет в ящик с инструментами'); s.fst = 'idle'; return; }
   if (net.client) { if (U) who.work = true; return; }
   switch (s.fst) {
     case 'idle':
@@ -3496,9 +3506,9 @@ function drawFishLine() {
   const F = fishFx, on = state === 'play' || state === 'pause' || state === 'sinking';
   // удилище: стоит в держателе у борта или в руках у того, кто рыбачит, кончиком над водой
   const used = s.fst && s.fst !== 'idle';
-  F.rod.visible = on;
-  F.rod.position.set(s.x - 0.05, deckY(s.z) + (used ? 1.0 : 0.75), s.z);
-  F.rod.rotation.set(used ? -0.55 : -1.15, Math.PI/2 + (used ? 0.12 : 0), 0, 'YXZ');
+  F.rod.visible = on && (ship.rods | 0) > 0;
+  if (used) { F.rod.position.set(s.x - 0.05, deckY(s.z) + 1.0, s.z); F.rod.rotation.set(-0.55, Math.PI/2 + 0.12, 0, 'YXZ'); }
+  else { F.rod.position.set(1.98, 1.02, -4.32); F.rod.rotation.set(-1.38, Math.PI/2, 0, 'YXZ'); }     // стоит в держателе у ящика с инструментами
   const show = on && used;
   F.line.visible = F.bob.visible = show;
   if (!show) { F.wasBite = false; return; }
@@ -3678,9 +3688,9 @@ const moraleK = () => (ship.hot > 0 ? 1.15 : 1) * (0.85 + 0.3*clamp((ship.morale
 // Без лимонов долгий рейс приносит цингу: работа идёт медленнее, здоровье не восстанавливается.
 // Голод и жажда роняют дух и здоровье; если долго не кормить команду — корабль погибнет.
 // Доски нужны, чтобы заделывать пробоины и чинить корпус на верстаке прямо в море.
-const SUP = { food:40, fresh:40, limes:10, planks:12, lines:4, canvas:6, tallow:6, bandages:6 };
-const SUP_PRICE = { fresh:0.25, food:0.5, limes:1, planks:2.5, lines:3, canvas:2, tallow:1.5, bandages:2 };
-const SUP_NAME = { food:'ЕДА', fresh:'ВОДА', limes:'ЛИМОНЫ', planks:'ДОСКИ', lines:'КАНАТЫ', canvas:'ПАРУСИНА', tallow:'САЛО', bandages:'БИНТЫ' };
+const SUP = { food:40, fresh:40, limes:10, planks:12, lines:4, canvas:6, tallow:6, bandages:6, rods:1 };
+const SUP_PRICE = { fresh:0.25, food:0.5, limes:1, planks:2.5, lines:3, canvas:2, tallow:1.5, bandages:2, rods:15 };
+const SUP_NAME = { food:'ЕДА', fresh:'ВОДА', limes:'ЛИМОНЫ', planks:'ДОСКИ', lines:'КАНАТЫ', canvas:'ПАРУСИНА', tallow:'САЛО', bandages:'БИНТЫ', rods:'УДОЧКА' };
 const SUP_KEYS = Object.keys(SUP);
 const SEA_HULL = 85;                       // выше этого корпус чинят только в порту
 const EAT = 0.02, DRINK = 0.025;           // на человека в секунду
@@ -5576,7 +5586,7 @@ function sendSnap() {
     en:[r3(env.tod), WX.indexOf(env.wx), r2(env.rain), r2(env.fog), Math.round(env.wxT), env.night ? 1 : 0],
     sh:[r3(ship.x), r3(ship.z), r3(ship.psi), r3(ship.u), r3(ship.v), r3(ship.r), r3(ship.rudder), r3(ship.yard), r3(ship.area), r3(ship.areaT),
       Math.round(ship.hull*10)/10, Math.round(ship.sail*10)/10, r3(ship.heel), r2(ship.water), ship.ammo, r2(ship.sinking), r3(ship.F.pn || 0), r2(ship.thrust), Math.round(ship.morale || 0),
-      r2(ship.food), r2(ship.fresh), r2(ship.limes), ship.planks, r2(ship.scurvy), r2(ship.starve), ship.lines | 0, r1(ship.ropeWear[0] || 0), r1(ship.ropeWear[1] || 0), ship.reef | 0, ship.canvas | 0, ship.tallow | 0, r2(ship.powderDamp || 0), ship.fish | 0, Math.round(ship.hot || 0), FISH_ST.indexOf(STN.fish.fst || 'idle'), r2(STN.fish.ft || 0), r2(STN.fish.prog || 0), r2(STN.galley.prog || 0), ship.bandages | 0],
+      r2(ship.food), r2(ship.fresh), r2(ship.limes), ship.planks, r2(ship.scurvy), r2(ship.starve), ship.lines | 0, r1(ship.ropeWear[0] || 0), r1(ship.ropeWear[1] || 0), ship.reef | 0, ship.canvas | 0, ship.tallow | 0, r2(ship.powderDamp || 0), ship.fish | 0, Math.round(ship.hot || 0), FISH_ST.indexOf(STN.fish.fst || 'idle'), r2(STN.fish.ft || 0), r2(STN.fish.prog || 0), r2(STN.galley.prog || 0), ship.bandages | 0, ship.rods | 0],
     cg:ship.cargo.map(c => GKEY.indexOf(c.good)).join(''),
     ro:ropes.map(rp => rp ? [...anc(rp.bl), r2(rp.L), r2(rp.T)] : 0),
     fl:f ? [f.i, ...anc(f.bl), f.ok ? 1 : 0, r2(f.t), r2(f.dur), r2(f.to.x), r2(f.to.y), r2(f.to.z)] : 0,
@@ -5740,6 +5750,7 @@ function applySnap(S0) {
   if (a[30] !== undefined) { ship.tallow = numIn(a[30], 0, 99) | 0; ship.powderDamp = numIn(a[31], 0, 1); }
   if (a[32] !== undefined) { ship.fish = numIn(a[32], 0, 20) | 0; ship.hot = numIn(a[33], 0, HOT_TIME); STN.fish.fst = FISH_ST[a[34]] || 'idle'; STN.fish.ft = numIn(a[35], 0, 99); STN.fish.prog = numIn(a[36], 0, 1); STN.galley.prog = numIn(a[37], 0, 1); }
   if (a[38] !== undefined) ship.bandages = numIn(a[38], 0, 99) | 0;
+  if (a[39] !== undefined) ship.rods = numIn(a[39], 0, 9) | 0;
   if (a[15] > 0 && ship.sinking === 0) ship.sinking = a[15]; else if (a[15] === 0) ship.sinking = 0;
   ship.sinkMsg = S0.sm || ship.sinkMsg;
   if (S0.gd > gold && net.goldSeen) floatText('+' + (S0.gd - gold) + ' ЗОЛОТА', '#ffd84a');
@@ -6086,7 +6097,7 @@ function botWant(b) {
   if (r === 'cook') {   // варить, когда есть из чего и команда голодна; иначе рыбачить на малом ходу
     const canCook = wind.storm <= 0.5 && ship.hot <= 20 && ((ship.fish || 0) >= 2 || (ship.food > 12 && ship.hot <= 0));
     if (canCook) return STN.galley;
-    if (!mooredState().p && Math.hypot(ship.u, ship.v) < 3.5 && (ship.fish || 0) < 6) return STN.fish;
+    if ((ship.rods | 0) > 0 && !mooredState().p && Math.hypot(ship.u, ship.v) < 3.5 && (ship.fish || 0) < 6) return STN.fish;
     return STN.galley;
   }
   if (r === 'brace') { const L = STN.braceL; return L.by && L.by !== b && !L.by.bot ? STN.braceR : L; }
@@ -6342,7 +6353,7 @@ const boatG = new T.Group(); scene.add(boatG); boatG.visible = false;
   const bow = new T.Mesh(box(0.8, 0.3, 0.5), wood); bow.position.set(0, 0.07, 1.55); boatG.add(bow);
   for (const z of [-0.5, 0.5]) { const th = new T.Mesh(box(1.2, 0.08, 0.25), dark); th.position.set(0, 0.25, z); boatG.add(th); }
   boatG.userData.rowers = [-0.5, 0.5].map(z => {
-    const s = buildSailor(boatG, { shirt:'#c9b89a', band:'#2b3a55' }); s.g.position.set(0, -0.1, z); s.g.rotation.y = Math.PI; s.g.scale.setScalar(0.9);
+    const s = buildSailor(boatG, { shirt:'#c9b89a', band:'#2b3a55' }); s.g.position.set(0, -0.1, z); s.g.rotation.y = Math.PI; s.g.scale.setScalar(0.9); s.g.userData.base = 0.9;
     s.sword.visible = s.hilt.visible = false;
     const oars = [-1, 1].map(sd => { const o = new T.Group(); o.position.set(sd*0.55, 0.32, z); boatG.add(o); const blade = new T.Mesh(box(1.6, 0.05, 0.12), dark); blade.position.x = sd*0.75; o.add(blade); o.userData.sd = sd; return o; });
     return { s, oars };
@@ -6385,17 +6396,17 @@ const boatStow = new T.Group(); shipG.add(boatStow);
   const bw = new T.Mesh(box(0.6, 0.28, 0.45), wood); bw.position.set(0, 0.01, 1.3); boatStow.add(bw);
   for (const z of [-0.45, 0.45]) { const th = new T.Mesh(box(0.9, 0.06, 0.2), dark); th.position.set(0, 0.17, z); boatStow.add(th); }
   const oars = new T.Mesh(box(0.08, 0.05, 2.0), dark); oars.position.set(0.2, 0.22, 0); boatStow.add(oars);
-  boatStow.position.set(0, 1.9, -6.75); boatStow.rotation.y = Math.PI/2;      // поперёк кормы
+  boatStow.position.set(0, 2.4, -6.75); boatStow.rotation.y = Math.PI/2;      // поперёк кормы
   for (const x of [-0.75, 0.75]) {                  // кормовые шлюпбалки
-    const post = new T.Mesh(box(0.1, 1.2, 0.1), dark); post.position.set(x, 1.95, -5.95); shipG.add(post);
-    const arm = new T.Mesh(box(0.08, 0.08, 0.85), dark); arm.position.set(x, 2.55, -6.35); shipG.add(arm);
-    const rope = new T.Mesh(box(0.03, 0.3, 0.03), lam(null, '#3b2a1a')); rope.position.set(x, 2.35, -6.75); shipG.add(rope);
+    const post = new T.Mesh(box(0.1, 1.2, 0.1), dark); post.position.set(x, 2.45, -5.95); shipG.add(post);
+    const arm = new T.Mesh(box(0.08, 0.08, 0.85), dark); arm.position.set(x, 3.05, -6.35); shipG.add(arm);
+    const rope = new T.Mesh(box(0.03, 0.3, 0.03), lam(null, '#3b2a1a')); rope.position.set(x, 2.85, -6.75); shipG.add(rope);
   }
 }
 function updateBoatStow() {
   const k = boat.out ? 0 : clamp(boat.prog, 0, 1);
   boatStow.visible = !boat.out;
-  boatStow.position.y = 1.9 - k*1.6;                 // спускают на воду — шлюпка опускается за кормой
+  boatStow.position.y = 2.4 - k*2.1;                 // спускают на воду — шлюпка опускается за кормой
 }
 function updateBoatVisual(dt) {
   updateGangway(); updateBoatStow();
@@ -7038,7 +7049,7 @@ function saveGame(why) {
     v:1, at:Date.now(), why:why || '', gold, tut, won, goalPort,
     ship:{ x:r3(ship.x), z:r3(ship.z), psi:r3(ship.psi), yard:r3(ship.yard), area:r3(ship.area), areaT:r3(ship.areaT), rudder:r3(ship.rudder),
       hull:r1(ship.hull), sail:r1(ship.sail), water:r1(ship.water), ammo:ship.ammo, morale:r1(ship.morale || 0),
-      food:r1(ship.food), fresh:r1(ship.fresh), limes:r1(ship.limes), planks:ship.planks, lines:ship.lines | 0, reef:ship.reef | 0, canvas:ship.canvas | 0, fish:ship.fish | 0, hot:Math.round(ship.hot || 0), bandages:ship.bandages | 0, tallow:ship.tallow | 0, powderDamp:r2(ship.powderDamp || 0), grease:GUNS.map(gn => r2(gn.grease ?? 0.7)), ropeWear:(ship.ropeWear || [0,0]).map(r1), scurvy:r1(ship.scurvy), starve:r1(ship.starve), seaT:Math.round(ship.seaT || 0),
+      food:r1(ship.food), fresh:r1(ship.fresh), limes:r1(ship.limes), planks:ship.planks, lines:ship.lines | 0, reef:ship.reef | 0, canvas:ship.canvas | 0, fish:ship.fish | 0, hot:Math.round(ship.hot || 0), bandages:ship.bandages | 0, rods:ship.rods | 0, tallow:ship.tallow | 0, powderDamp:r2(ship.powderDamp || 0), grease:GUNS.map(gn => r2(gn.grease ?? 0.7)), ropeWear:(ship.ropeWear || [0,0]).map(r1), scurvy:r1(ship.scurvy), starve:r1(ship.starve), seaT:Math.round(ship.seaT || 0),
       cargo:ship.cargo.map(c => c.good), rep:Object.assign({}, ship.rep), flag:ship.flag, letters:Object.assign({}, ship.letters), up:Object.assign({}, ship.up), sold:ship.sold || 0,
       jobs:(ship.jobs || []).map(j => Object.assign({}, j)), maps:(ship.maps || []).map(m => Object.assign({}, m)), stats:Object.assign({}, ship.stats || {}) },
     ropes:ropes.map(rp => rp && !rp.bl.foe && BOLLARDS.indexOf(rp.bl) >= 0 ? [BOLLARDS.indexOf(rp.bl), r2(rp.L)] : 0),
@@ -7065,7 +7076,7 @@ function loadGame() {
     Object.assign(ship, { x:num(sh.x, ship.x, 10, WS - 10), z:num(sh.z, ship.z, 10, WS - 10), psi:num(sh.psi, ship.psi, -1e3, 1e3), u:0, v:0, r:0,
       yard:num(sh.yard, 0, -YARD_MAX, YARD_MAX), area:num(sh.area, 0, 0, 1), areaT:num(sh.areaT, 0, 0, 1), rudder:num(sh.rudder, 0, -1, 1),
       hull:num(sh.hull, 100, 1, 100), sail:num(sh.sail, 100, 0, 100), water:num(sh.water, 0, 0, 100), ammo:Math.round(num(sh.ammo, 10, 0, 30)), morale:num(sh.morale, 60, 0, 100),
-      food:num(sh.food, 20, 0, SUP.food), fresh:num(sh.fresh, 20, 0, SUP.fresh), limes:num(sh.limes, 4, 0, SUP.limes), planks:Math.round(num(sh.planks, 4, 0, SUP.planks)), lines:Math.round(num(sh.lines, 2, 0, SUP.lines)), reef:Math.round(num(sh.reef, 0, 0, 2)), canvas:Math.round(num(sh.canvas, 2, 0, SUP.canvas)), tallow:Math.round(num(sh.tallow, 2, 0, SUP.tallow)), bandages:Math.round(num(sh.bandages, 3, 0, SUP.bandages)), powderDamp:num(sh.powderDamp, 0, 0, 1), fish:Math.round(num(sh.fish, 0, 0, 20)), hot:num(sh.hot, 0, 0, HOT_TIME),
+      food:num(sh.food, 20, 0, SUP.food), fresh:num(sh.fresh, 20, 0, SUP.fresh), limes:num(sh.limes, 4, 0, SUP.limes), planks:Math.round(num(sh.planks, 4, 0, SUP.planks)), lines:Math.round(num(sh.lines, 2, 0, SUP.lines)), reef:Math.round(num(sh.reef, 0, 0, 2)), canvas:Math.round(num(sh.canvas, 2, 0, SUP.canvas)), tallow:Math.round(num(sh.tallow, 2, 0, SUP.tallow)), bandages:Math.round(num(sh.bandages, 3, 0, SUP.bandages)), rods:Math.round(num(sh.rods, 0, 0, SUP.rods)), powderDamp:num(sh.powderDamp, 0, 0, 1), fish:Math.round(num(sh.fish, 0, 0, 20)), hot:num(sh.hot, 0, 0, HOT_TIME),
       ropeWear:[0, 1].map(i => num(Array.isArray(sh.ropeWear) ? sh.ropeWear[i] : 0, 0, 0, 100)),
       scurvy:num(sh.scurvy, 0, 0, 100), starve:num(sh.starve, 0, 0, 99), seaT:num(sh.seaT, 0, 0, 1e6), sold:Math.round(num(sh.sold, 0, 0, 1e6)) });
     ship.cargo = (Array.isArray(sh.cargo) ? sh.cargo : []).filter(g => GOODS[g]).slice(0, 12).map(good => ({ good }));
@@ -7238,6 +7249,7 @@ function frame(now) {
   updatePirates(running ? dt : 0);
   updateBalls(running ? dt : 0);
   updateParts(running ? dt : 0);
+  for (const pg of PEOPLE) { const sc = pg.parent === shipG ? pg.userData.base/SHIP_K : pg.userData.base; if (pg.scale.x !== sc) pg.scale.setScalar(sc); }
   drawRopes(); drawFishLine(); updateGalleyFx(); drawParryMarks();
   // камера: следит за матросом; у пушки встаёт позади него и смотрит туда, куда смотрит ствол
   const inGame = state === 'play' || state === 'pause' || state === 'sinking';
@@ -7261,14 +7273,14 @@ function frame(now) {
   helmFpWas = helmFp;
   fpOn = (!!gunSt || helmFp) && (state === 'play' || state === 'pause');
   if (helmFp) {
-    shipG.localToWorld(_fe.set(STN.helm.x, deckY(STN.helm.z) + 1.75, STN.helm.z - 0.2));
+    shipG.localToWorld(_fe.set(STN.helm.x, deckY(STN.helm.z) + 1.75/SHIP_K, STN.helm.z - 0.2));
     const f = shipFwd(), a = Math.atan2(f.x, f.z) + fpLook;
     fpCam.position.copy(_fe);
     fpCam.lookAt(_fe.x + Math.sin(a)*30, _fe.y - 0.6, _fe.z + Math.cos(a)*30);
     ftx = _fe.x + Math.sin(a)*20; ftz = _fe.z + Math.cos(a)*20;
   } else if (fpOn) {
     const m = gunSt.model, br = barrel(m);
-    m.grp.localToWorld(_fe.set(-m.side*0.62, 1.12, 0));
+    m.grp.localToWorld(_fe.set(-m.side*0.62, 1.12/SHIP_K, 0));
     const pitch = br.th*0.55 - 0.03;
     fpCam.position.copy(_fe);
     const fc = Math.cos(fpLook), fs = Math.sin(fpLook), lhx = br.hx*fc - br.hz*fs, lhz = br.hx*fs + br.hz*fc;   // правый стик — посмотреть в сторону
