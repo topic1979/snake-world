@@ -336,6 +336,7 @@
     <button type="button" id="tFlag" aria-label="Флаг">ФЛАГ</button>
     <button type="button" id="tJobs" aria-label="Журнал">ЖУРН</button>
     <button type="button" id="tFleet" class="hidden" aria-label="Флот">ФЛОТ</button>
+    <button type="button" id="tPistol" class="hidden" aria-label="Пистоль">ПИСТ</button>
   </div>
 </div>
 <div class="overlay" id="overlay">
@@ -1428,7 +1429,7 @@ function buildSailor(parent = shipG, look = {}) {
 }
 const sailor = buildSailor();
 const crew = { x:0, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, walk:0, capA:Math.PI, moving:false, prevUp:false, prevDn:false,
-  hp:10, onFoe:false, atkCd:0, swing:0, hurtT:0, regen:0, onLand:false, carry:null, bleed:false, bleedT:0, stump:false, tq:0, leg:'', arm:'' };
+  hp:10, onFoe:false, atkCd:0, swing:0, hurtT:0, regen:0, onLand:false, carry:null, bleed:false, bleedT:0, stump:false, tq:0, leg:'', arm:'', pistol:'loaded', prel:0, pdamp:false };
 
 // ================= Состояние игры =================
 const ship = {};
@@ -1470,7 +1471,7 @@ function resetGame() {
   resetBots();
   net.ep++;
   removeAlly();
-  Object.assign(crew, { x:0.9, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, capA:Math.PI, moving:false, ally:false, hp:10, bleed:false, bleedT:0, stump:false, tq:0, leg:'', arm:'' });
+  Object.assign(crew, { x:0.9, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, capA:Math.PI, moving:false, ally:false, hp:10, bleed:false, bleedT:0, stump:false, tq:0, leg:'', arm:'', pistol:'loaded', prel:0, pdamp:false });
   drunkT = 0;
   viewMul = 1; applyCam();
   resetFog(); reveal(ship.x, ship.z, 40);
@@ -2261,6 +2262,7 @@ function updateHud() {
   }
   if (ropes.some(rp => rp && !rp.bl.foe)) { const g = pierGap(); if (g !== null) html += '<div class="sup">ДО ПРИЧАЛА ' + g.toFixed(1) + ' М</div>'; }
   html += '<div class="sup">ЛИМОНЫ ' + Math.ceil(ship.limes) + ' · ДОСКИ ' + ship.planks + ' · КАНАТЫ ' + (ship.lines | 0) + ' · ПАРУСИНА ' + (ship.canvas | 0) + ' · САЛО ' + (ship.tallow | 0) + ' · БИНТЫ ' + (ship.bandages | 0) + ((ship.fish || 0) >= 1 ? ' · РЫБА ' + ship.fish : '') + '</div>' + (ship.hot > 0 ? '<div class="sup">ГОРЯЧАЯ ЕДА ' + Math.floor(ship.hot/60) + ':' + String(Math.floor(ship.hot % 60)).padStart(2, '0') + '</div>' : '') + ((ship.powderDamp || 0) > 0.15 ? '<div class="sup">ПОРОХ СЫРОЙ ' + Math.round(ship.powderDamp*100) + '%</div>' : '') + ((ship.reef | 0) ? '<div class="sup">' + REEF_NAME[ship.reef | 0] + ': ПАРУС ДО ' + Math.round(reefCap()*100) + '%</div>' : '') + '<div class="sup">ФЛАГ: ' + FLAG_NAME[ship.flag] + '</div>';
+  if (foe.on) html += '<div class="sup">ПИСТОЛЬ: ' + (crew.pistol === 'loaded' ? (crew.pdamp ? 'ЗАРЯЖЕН, ПОРОХ СЫРОЙ' : 'ЗАРЯЖЕН') + ' (' + pistolName() + ')' : crew.prel > 0 ? 'ЗАРЯЖАЮ ' + Math.round(crew.prel*100) + '%' : 'ПУСТ, ' + pistolName() + ' — ЗАРЯДИТЬ') + '</div>';
   { const w = []; if (crew.stump) w.push(crew.tq > 0 ? 'ЖГУТ ' + Math.ceil(crew.tq) + ' С' : 'КУЛЬТЯ КРОВИТ'); else if (crew.bleed) w.push('КРОВОТЕЧЕНИЕ'); if (crew.leg) w.push(crew.leg === 'peg' ? 'ДЕРЕВЯННАЯ НОГА' : 'БЕЗ НОГИ'); if (crew.arm) w.push(crew.arm === 'hook' ? 'КРЮК' : 'БЕЗ РУКИ'); if (w.length) html += '<div class="sup" style="color:' + (crew.bleed ? '#ff8a8a' : '#e8d6b0') + '">' + w.join(' · ') + '</div>'; }
   if (ship.scurvy > 2) html += '<div class="bar"><span class="lab">ЦИНГА</span><span class="trk"><span class="fill" style="width:' + ship.scurvy.toFixed(0) + '%;background:#c77dff"></span></span><span class="val">' + Math.round(ship.scurvy) + '%</span></div>';
   if (ship.starve > 0.5) html += '<div class="bar"><span class="lab">ГОЛОД</span><span class="trk"><span class="fill" style="width:' + ship.starve.toFixed(0) + '%;background:#ff6b6b"></span></span><span class="val">' + Math.round(ship.starve) + '%</span></div>';
@@ -2591,7 +2593,7 @@ $('helpText').innerHTML = [
   '<div><i>РЖАВЧИНА И ПОРОХ.</i> Пушки ржавеют от моря, в шторм быстрее. Ржавую пушку может заклинить, а то и разорвать: чисти банником дольше. Заряд в дождь отсыревает и даёт осечку. Заряды покупают в порту. Лафет и ствол смазывают <b>салом</b>: встань к незаряженной пушке и держи <b>↓</b>. Без смазки пушку дольше заряжать и наводить, а сухой лафет может заесть при выстреле. Сало тратится с каждым выстрелом, покупается в припасах. Порох в бочках на юте сыреет от дождя, шторма и воды в трюме, сырой порох даёт осечки. На посту <b>ПОРОХОВЫЕ БОЧКИ</b> держи <b>↑</b> в сухую погоду: порох проветривают и сушат, там же видно, сколько зарядов. Бот-канонир смазывает свою пушку и сушит порох сам.</div>',
   '<div><i>ПРОБОИНЫ.</i> Ядро пирата может пробить корпус: на палубе появится красная метка, в трюм пойдёт вода. Встань на метку, держи <b>↑</b> — забить доски. Воду откачивай на <b>ПОМПЕ</b> у кормы: <b>↑</b> и <b>↓</b> по очереди. Полный трюм воды — корабль тонет.</div>',
   '<div><i>ПИРАТЫ</i> появляются в открытом море и не подходят к портам. Потопишь — выловишь немного золота. Возьмёшь на абордаж — заберёшь всё.</div>',
-  '<div><i>АБОРДАЖ.</i> Подойди к пирату, брось канат с носа или кормы прямо на его борт (как на кнехт) и подтяни шпилем вплотную. Встань у борта, <b>E</b> — прыжок на чужую палубу, <b>E</b> — удар саблей. Победишь команду — трофеи твои. Обратно — к борту и <b>E</b>.</div>',
+  '<div><i>АБОРДАЖ.</i> Подойди к пирату, брось канат с носа или кормы прямо на его борт (как на кнехт) и подтяни шпилем вплотную. Встань у борта, <b>E</b> — прыжок на чужую палубу, <b>E</b> — удар саблей. Если над пиратом красная метка, он замахнулся: жми <b>E</b>, чтобы <b>парировать</b>, и он потеряет темп. <b>ПИСТОЛЬ</b> (<b>Q</b>, на телефоне кнопка ПИСТ, на геймпаде R3) бьёт до 7 м и валит пирата одной пулей, но потом его долго заряжать стоя на месте (снова <b>Q</b>), а в дождь и после купания порох сыреет и бывает осечка. Пока медлишь у своего борта, пираты рубят кошки: прыгай к ним скорее. Победишь команду — трофеи твои. Обратно — к борту и <b>E</b>.</div>',
   '<div><i>КОМАНДОЙ.</i> В меню <b>ИГРАТЬ КОМАНДОЙ</b>: один создаёт команду и становится капитаном, все собираются в <b>ЛОББИ</b>, кнопка <b>ПОЗВАТЬ ДРУЗЕЙ</b> даёт ссылку. Друзья открывают её и жмут <b>ВОЙТИ</b> (или вводят код из 4 знаков). Капитан жмёт <b>СТАРТ</b>. Опоздавшие заходят по тому же коду прямо в идущую игру. У каждого свой цветной матрос: один на штурвале, другой на фале, третий у пушки. Синяя метка — пост уже занят. Деньги, груз и корабль общие. Пауза в команде не останавливает море. До 8 человек.</div>',
   '<div><i>ШЛЮПКА.</i> Ветер не пускает из гавани? Пост <b>ШЛЮПКА</b> у носа справа: держи <b>↑</b> — шлюпку спустят на воду, потом <b>↑</b> — гребцы тянут корабль за нос, <b>←/→</b> — куда править, держи <b>↓</b> — поднять шлюпку обратно. Сначала отдай швартовы.</div>',
   '<div><i>ТАВЕРНА.</i> Когда пришвартован, у борта со стороны пирса светится оранжевая метка <b>СХОДНИ В ТАВЕРНУ</b> (или кнопка <b>ТАВЕРНА</b> на панели порта). Пока сидишь там, время в порту идёт в 12 раз быстрее, и видно, когда сменится ветер. Кости на 5, 10 или 25 золота — против трактирщика, ботов команды и друзей за столом. Кружка рома за 1 золотой поднимает <b>ДУХ</b> команды (с ним быстрее заряжают, качают и гребут), но после третьей кружки матроса шатает.</div>',
@@ -2673,6 +2675,7 @@ addEventListener('keydown', e => {
   }
   if (KEYMAP[c]) { e.preventDefault(); kb[KEYMAP[c]] = true; return; }
   if ((c === 'KeyE' || c === 'KeyF' || c === 'Space') && !e.repeat) { e.preventDefault(); interact(); }
+  if (c === 'KeyQ' && !e.repeat) { pistolKey(); return; }
   if (c === 'KeyG' && !e.repeat) portKey();
   if (c === 'KeyH' && !e.repeat) portRepair();
   if (c === 'KeyB' && !e.repeat) portAmmo();
@@ -4667,6 +4670,7 @@ $('fleetRows').addEventListener('click', e => {
 $('fleetBack').addEventListener('click', () => startPlay());
 $('mFleet').addEventListener('click', () => { renderFleet(); showPanel('panelFleet'); });
 pressHold($('tFleet'), () => openFleet());
+pressHold($('tPistol'), () => pistolKey());
 $('pFleet').addEventListener('click', () => openFleet());
 // ---------- Для гостя: снимок ----------
 const allyWire = () => ally.on ? [r2(ally.x), r2(ally.z), r3(ally.psi), r2(ally.vx), r2(ally.vz), Math.round(ally.hull), Math.round(ally.sail), r2(ally.area), ALLY_ORD.indexOf(ally.order), ALLY_ST.indexOf(ally.st), r2(ally.sink),
@@ -4739,6 +4743,7 @@ function doBoard(bp) {
   else toastL('Ты на своём корабле' + (foe.state === 'captured' ? '. Отдай канаты на носу и корме' : ''), '', 2000);
 }
 function swimBack(hurtIt) {
+  crew.pdamp = true;
   crew.onFoe = false; shipG.add(sailor.g);
   crew.x = 0.9; crew.z = -0.4; crew.y = 0.5;
   if (hurtIt) { crew.hp = Math.max(1, crew.hp - 1); toastL('Корабли разошлись. Ты вплавь вернулся на свой борт', 'warn', 2600); splash(ship.x, ship.z, 10); }
@@ -4777,6 +4782,16 @@ function attack() {
 }
 function strike(who) {
   const at = posOf(who);
+  // отбить замах: пират, который сейчас замахивается на тебя, получает отпор и теряет темп
+  const pw = pirates.find(p => p.alive && p.wind > 0 && p.windTgt === who && Math.hypot(p.x - at.x, p.z - at.z) < 1.3);
+  if (pw) {
+    pw.wind = 0; pw.windTgt = null; pw.cd = R(1.2, 1.8); sfx('clang');
+    const dx = pw.x - at.x, dz = pw.z - at.z, d = Math.hypot(dx, dz) || 1; pw.x += dx/d*0.3; pw.z += dz/d*0.3;
+    const w = foeG.localToWorld(_g1.set(pw.x, 1.3, pw.z));
+    for (let i=0;i<8;i++) spawn(w.x, w.y, w.z, R(-2,2), R(1,3), R(-2,2), R(0.2,0.4), '#ffffff', false, 0.4);
+    if (who === crew) { crew.atkCd = 0.15; toastL('Парировал! Теперь руби', 'good', 1200); } else netPub({ t:'toast', to:who.id, x:'Парировал! Теперь руби', k:'good', ms:1200 });
+    return;
+  }
   let best = null, bd = 1.05 + (who === crew ? 0 : 0.35);      // гостю чуть больше: его позиция приходит с опозданием
   for (const p of pirates) if (p.alive) { const d = Math.hypot(p.x - at.x, p.z - at.z); if (d < bd) { bd = d; best = p; } }
   if (!best) return;
@@ -4786,11 +4801,73 @@ function strike(who) {
   for (let i=0;i<6;i++) spawn(w.x, w.y, w.z, R(-2,2), R(1,3), R(-2,2), R(0.2,0.4), '#fff3a0', false, 0.5);
   const dx = best.x - at.x, dz = best.z - at.z, d = Math.hypot(dx, dz) || 1;
   best.x += dx/d*0.35; best.z += dz/d*0.35; best.cd = Math.max(best.cd, 0.5);
-  if (best.hp <= 0) {
-    best.alive = false; best.die = 0;
-    const left = pirates.filter(p => p.alive).length;
-    if (left) toast('Пират повержен. Осталось ' + left, 'good', 1500); else captureFoe();
+  if (best.hp <= 0) pirateDown(best);
+}
+// пираты рубят абордажные кошки, пока наши медлят на своём борту
+function grappleCut(dt) {
+  if (!pirates.some(p => p.alive) || !ropes.some(rp => rp && rp.bl.foe)) { foe.cutT = 0; return; }
+  foe.cutT = (foe.cutT || 0) + dt;
+  if (foe.cutT < 22) return;
+  foe.cutT = 0;
+  const i = ropes.findIndex(rp => rp && rp.bl.foe); if (i < 0) return;
+  ropes[i] = null; sfx('snap');
+  toast('Пираты обрубили абордажную кошку! Бросай снова или скорее прыгай на их палубу', 'bad', 3200);
+}
+function pirateDown(p) {
+  p.alive = false; p.die = 0; p.wind = 0;
+  const left = pirates.filter(q => q.alive).length;
+  if (left) toast('Пират повержен. Осталось ' + left, 'good', 1500); else captureFoe();
+}
+// ---------- Пистоль: один выстрел, долгая перезарядка, сырой порох даёт осечку ----------
+const PARRY_WIN = 0.5, PISTOL_RELOAD = 3.5, PISTOL_RANGE = 7;
+function pistolTarget(who) {
+  const me = who === crew ? sailor.g.getWorldPosition(_g2) : who.model ? who.model.g.getWorldPosition(_g2) : null;
+  if (!me || !foe.on || foe.state === 'sinking') return null;
+  let best = null, bd = PISTOL_RANGE;
+  for (const p of pirates) if (p.alive) { const w = foeG.localToWorld(_g1.set(p.x, 1, p.z)), d = Math.hypot(w.x - me.x, w.z - me.z); if (d < bd) { bd = d; best = p; } }
+  return best ? { p:best, d:bd } : null;
+}
+function pistolKey() {
+  if (state !== 'play' || isMenuState()) return;
+  if (crew.pistol !== 'loaded') {
+    if (crew.prel > 0) return;
+    crew.prel = 0.001; toastL('Заряжаешь пистоль: порох, пуля, шомпол. Стой на месте', '', 2200); return;
   }
+  const t = pistolTarget(crew);
+  if (!t && !foe.on) { toastL('Пистоль заряжен. Стреляют в бою, когда пират ближе ' + PISTOL_RANGE + ' м', '', 2000); return; }
+  crew.pistol = 'empty'; crew.swing = 1; sfx('click');
+  const wp = sailor.g.getWorldPosition(_g2);
+  const mf = crew.pdamp ? 0.7 : env.rain > 0.4 ? 0.35 : 0.03;
+  if (Math.random() < mf) { toastL('Осечка: порох в пистоле отсырел. Перезаряди (' + pistolName() + ')', 'warn', 2400); return; }
+  sfx('boom'); for (let i=0;i<8;i++) spawn(wp.x, 1.6 + ship.y, wp.z, R(-1,1), R(0.3,1), R(-1,1), R(0.5,1), i < 2 ? '#ffb347' : '#d8d8d8', 2, R(0.6,1.2));
+  if (!t) { toastL('Выстрел ушёл в воздух: пиратов рядом нет', 'warn', 1800); return; }
+  crew.faceT = Math.atan2(t.p.x - crew.x, t.p.z - crew.z);
+  if (net.client) { netEv({ k:'pistol', i:pirates.indexOf(t.p) }); return; }
+  pistolHit(crew, t.p);
+}
+function pistolHit(who, p) {
+  if (!p || !p.alive) return;
+  const t = pistolTarget(who); if (!t || t.p !== p) { if (!t) return; }
+  const d = t ? t.d : PISTOL_RANGE, chance = d < 3 ? 0.85 : Math.max(0.4, 0.85 - (d - 3)*0.11);
+  const say = (x, k) => who === crew ? toastL(x, k, 1500) : netPub({ t:'toast', to:who.id, x, k, ms:1500 });
+  if (Math.random() >= chance) { say('Пуля мимо!', 'warn'); return; }
+  p.hp -= 3; p.wind = 0; sfx('clang');
+  const w = foeG.localToWorld(_g1.set(p.x, 1, p.z));
+  for (let i=0;i<8;i++) spawn(w.x, w.y, w.z, R(-2,2), R(1,3), R(-2,2), R(0.2,0.4), '#ff6060', false, 0.5);
+  if (p.hp <= 0) { say('Метко! Пират сражён пулей', 'good'); pirateDown(p); } else say('Попал!', 'good');
+}
+const pistolName = () => TOUCH ? 'ПИСТ' : 'Q';
+function updatePistol(dt) {
+  if (crew.prel > 0 && crew.pistol !== 'loaded') {
+    if (!crew.moving) crew.prel += dt/PISTOL_RELOAD;
+    if (crew.prel >= 1) { crew.prel = 0; crew.pistol = 'loaded'; crew.pdamp = false; toastL('Пистоль заряжен', 'good', 1400); sfx('clunk'); }
+  }
+  const tp = $('tPistol'); if (tp) { const on = foe.on && state === 'play'; tp.classList.toggle('hidden', !on); if (on) tp.textContent = crew.pistol === 'loaded' ? 'ПИСТ' : crew.prel > 0 ? Math.round(crew.prel*100) + '%' : 'ЗАРЯД'; }
+}
+// красная метка над пиратом, который замахнулся
+function drawParryMarks() {
+  if (!foe.on || state !== 'play') return;
+  for (const p of pirates) if (p.alive && p.wind > 0) { const w = foeG.localToWorld(_g1.set(p.x, deckY(p.z) + 1.45, p.z)); mark(w.x, w.y, w.z, '#ff3030', 0.45); }
 }
 function captureFoe() {
   foe.state = 'captured'; foeParts.flag.visible = false;
@@ -4828,7 +4905,7 @@ function updatePirates(dt) {
       for (const b of bs) { const q = posOf(b), d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; tgt = b; tx = q.x; tz = q.z; } }
       stop = 0.62;
     }
-    else if (foe.state === 'grappled') { tx = side*1.25; tz = clamp(p.home.z*0.7, -3.4, 3.4) + idx*0.2; }
+    else if (foe.state === 'grappled') { tx = side*1.25; tz = clamp(p.home.z*0.7, -3.4, 3.4) + idx*0.2; if (idx === 0) grappleCut(dt); }
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
     p.moving = false;
     if (dt > 0 && d > stop) { const st = Math.min((anyOn ? 1.6 : 1.2)*dt, d - stop); p.x += dx/d*st; p.z += dz/d*st; p.moving = true; p.walk += dt*10; p.face = Math.atan2(dx, dz); }
@@ -4836,14 +4913,17 @@ function updatePirates(dt) {
     for (const q of pirates) if (q !== p && q.alive) { const ex = p.x - q.x, ez = p.z - q.z, e = Math.hypot(ex, ez); if (e < 0.5 && e > 1e-4) { p.x += ex/e*(0.5 - e)*0.5; p.z += ez/e*(0.5 - e)*0.5; } }
     deckCollide(p, false);
     if (tgt && dt > 0 && d < 0.9 && (state === 'play' || net.active)) {
-      p.cd -= dt;
-      if (p.cd <= 0) { p.cd = R(0.9, 1.5); p.atk = 1; sfx('clang'); if (Math.random() < 0.6) { if (tgt === crew) hurt(1, 'blade'); else netPub({ t:'hurt', to:tgt.id, n:1, c:'blade' }); } }
-    }
+      // замах виден заранее (красная метка над пиратом): в это время E отбивает удар
+      if (p.wind > 0) {
+        p.wind -= dt;
+        if (p.wind <= 0) { p.wind = 0; const wt = p.windTgt || tgt; p.windTgt = null; p.atk = 1; sfx('clang'); if (Math.random() < 0.6) { if (wt === crew) hurt(1, 'blade'); else if (wt.id) netPub({ t:'hurt', to:wt.id, n:1, c:'blade' }); } }
+      } else { p.cd -= dt; if (p.cd <= 0) { p.cd = R(0.9, 1.5); p.wind = PARRY_WIN; p.windTgt = tgt; sfx('swish'); } }
+    } else { p.wind = 0; p.windTgt = null; }
     p.atk = Math.max(0, p.atk - dt*4);
     m.g.position.set(p.x, deckY(p.z), p.z); m.g.rotation.set(0, p.face, 0);
     const sw = Math.sin(p.walk), kk = Math.min(1, dt*14);
-    const ra = p.atk > 0 ? -2.7 + (1 - p.atk)*2.6 : anyOn || foe.state === 'grappled' ? -0.9 : -0.2;
-    m.armR.rotation.x = p.atk > 0 ? ra : lerp(m.armR.rotation.x, ra, kk);
+    const ra = p.wind > 0 ? -3.0 : p.atk > 0 ? -2.7 + (1 - p.atk)*2.6 : anyOn || foe.state === 'grappled' ? -0.9 : -0.2;
+    m.armR.rotation.x = p.atk > 0 || p.wind > 0 ? ra : lerp(m.armR.rotation.x, ra, kk);
     m.armL.rotation.x = lerp(m.armL.rotation.x, p.moving ? sw*0.8 : 0, kk);
     m.legL.rotation.x = lerp(m.legL.rotation.x, p.moving ? -sw*0.7 : 0, kk); m.legR.rotation.x = lerp(m.legR.rotation.x, p.moving ? sw*0.7 : 0, kk);
   });
@@ -4879,6 +4959,7 @@ const PAD_ACTIONS = [
   { k:'zin',    name:'ПРИБЛИЗИТЬ (+)' },
   { k:'zout',   name:'ОТДАЛИТЬ (−)' },
   { k:'pause',  name:'ПАУЗА / МЕНЮ' },
+  { k:'pistol', name:'ПИСТОЛЬ (Q)' },
 ];
 // Стики тоже переназначаются: строка ловит ось, которую ты отклонил (и в какую сторону).
 const PAD_STICKS = [
@@ -4887,7 +4968,7 @@ const PAD_STICKS = [
   { k:'lx', name:'ОБЗОР: СТИК ВПРАВО' },
   { k:'ly', name:'ПРИЦЕЛ: СТИК ВВЕРХ' },
 ];
-const PAD_DEFAULT = { up:'b12', dn:'b13', lf:'b14', rt:'b15', act:'b0', port:'b2', ammo:'b1', repair:'b7', supply:'b6', map:'b8', flag:'b10', cam:'b3', zin:'b5', zout:'b4', pause:'b9',
+const PAD_DEFAULT = { up:'b12', dn:'b13', lf:'b14', rt:'b15', act:'b0', port:'b2', ammo:'b1', repair:'b7', supply:'b6', map:'b8', flag:'b10', cam:'b3', zin:'b5', zout:'b4', pause:'b9', pistol:'b11',
   mx:'a0+', my:'a1-', lx:'a2+', ly:'a3-' };
 let padMap = Object.assign({}, PAD_DEFAULT);
 try { Object.assign(padMap, JSON.parse(localStorage.getItem('voxSailPad') || '{}')); } catch (e) {}
@@ -4926,7 +5007,7 @@ function captureBind(gp, axesOnly) {
 const padHit = {
   act: () => interact(), port: () => portKey(), ammo: () => portAmmo(), repair: () => portRepair(), supply: () => portSupply(), map: () => toggleBigMap(), flag: () => cycleFlag(),
   cam: () => { S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); },
-  zin: () => zoomBy(0.85), zout: () => zoomBy(1.18), pause: () => togglePause(),
+  zin: () => zoomBy(0.85), zout: () => zoomBy(1.18), pause: () => togglePause(), pistol: () => pistolKey(),
 };
 padHit.cam = (f => () => { lookYaw = 0; f(); })(padHit.cam);
 // экранные джойстики (телефон): tsk.mx/my — ходьба, tsk.lx/ly — обзор и прицел
@@ -5271,6 +5352,7 @@ function mateEvent(m, msg) {
         break;
       }
       case 'atk': if (m.onFoe) strike(m); break;
+      case 'pistol': pistolHit(m, pirates[msg.i | 0]); break;
       case 'ko': m.onFoe = false; koWorld(); break;
       case 'tav': {
         const r = tavernAct(String(msg.a), msg.bet | 0, m, m.nick);
@@ -5350,7 +5432,7 @@ function sendSnap() {
     rp:[...NKEY.map(n => Math.round(ship.rep[n]*10)/10), ship.flag, ship.letters.eng ? 1 : 0, ship.letters.spa ? 1 : 0],
     up:UPG.map(u => ship.up[u.k]), sd:ship.sold || 0, md:modeWire(),
     fg:foe.on ? foeGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
-    pi:foe.on ? pirates.map(p => [r2(p.x), r2(p.z), r2(p.face), p.hp, p.alive ? 1 : 0, r2(p.atk), p.moving ? 1 : 0]) : 0,
+    pi:foe.on ? pirates.map(p => [r2(p.x), r2(p.z), r2(p.face), p.hp, p.alive ? 1 : 0, r2(p.atk), p.moving ? 1 : 0, r2(p.wind || 0)]) : 0,
     ba:balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner === 'me' ? 1 : b.owner === 'ally' ? 2 : 0]),
     al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     bo:[boat.out ? 1 : 0, r3(boat.ang), r2(boat.prog), boat.rowing ? 1 : 0],
@@ -5546,6 +5628,7 @@ function applySnap(S0) {
       p.tx = q[0]; p.tz = q[1]; p.tf = q[2]; p.hp = q[3];
       const alive = !!q[4]; if (p.alive && !alive) p.die = 0; p.alive = alive;
       if (q[5] > p.atk + 0.2) { p.atk = q[5]; sfx('clang'); }
+      p.wind = numIn(q[7], 0, 1);
       p.mv = !!q[6];
     });
   } else if (foe.on) {
@@ -5659,8 +5742,8 @@ function updatePiratesClient(dt) {
     if (p.mv) p.walk += dt*10;
     p.atk = Math.max(0, p.atk - dt*4);
     m.g.position.set(p.x, deckY(p.z), p.z); m.g.rotation.set(0, p.face, 0);
-    const sw = Math.sin(p.walk), ra = p.atk > 0 ? -2.7 + (1 - p.atk)*2.6 : fight ? -0.9 : -0.2;
-    m.armR.rotation.x = p.atk > 0 ? ra : lerp(m.armR.rotation.x, ra, kk);
+    const sw = Math.sin(p.walk), ra = p.wind > 0 ? -3.0 : p.atk > 0 ? -2.7 + (1 - p.atk)*2.6 : fight ? -0.9 : -0.2;
+    m.armR.rotation.x = p.atk > 0 || p.wind > 0 ? ra : lerp(m.armR.rotation.x, ra, kk);
     m.armL.rotation.x = lerp(m.armL.rotation.x, p.mv ? sw*0.8 : 0, kk);
     m.legL.rotation.x = lerp(m.legL.rotation.x, p.mv ? -sw*0.7 : 0, kk); m.legR.rotation.x = lerp(m.legR.rotation.x, p.mv ? sw*0.7 : 0, kk);
   });
@@ -6933,7 +7016,7 @@ function frame(now) {
     if (live) {
       pollPad(); updateCrew(dt, state !== 'play');
       if (!net.client) { mateWork(dt); botWork(dt); const n = 4; for (let i=0;i<n;i++) physicsStep(dt/n); updateThrow(dt); updateGuns(dt); updateHoles(dt); updateFoe(dt); updateAlly(dt); }
-      updateMelee(dt); updateCrewHealth(dt); updateMorale(dt); updateHunger(dt); updateFishing(dt); updateWounds(dt); updateMarket(dt); updateLand(dt);
+      updateMelee(dt); updateCrewHealth(dt); updateMorale(dt); updateHunger(dt); updateFishing(dt); updateWounds(dt); updateMarket(dt); updatePistol(dt); updateLand(dt);
       updateDig(dt);
       if (!net.client) { updateJobs(dt); updateShore(); updateAutosave(dt); }
     }
@@ -6974,7 +7057,7 @@ function frame(now) {
   updatePirates(running ? dt : 0);
   updateBalls(running ? dt : 0);
   updateParts(running ? dt : 0);
-  drawRopes(); drawFishLine(); updateGalleyFx();
+  drawRopes(); drawFishLine(); updateGalleyFx(); drawParryMarks();
   // камера: следит за матросом; у пушки встаёт позади него и смотрит туда, куда смотрит ствол
   const inGame = state === 'play' || state === 'pause' || state === 'sinking';
   const gunSt = inGame && crew.st && crew.st.gun !== undefined && !GUNS[crew.st.gun].broken ? GUNS[crew.st.gun] : null;
