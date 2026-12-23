@@ -107,7 +107,7 @@
   #lobbyPlayers .lp span { flex:1; text-align:left; }
   #lobbyPlayers .lp b { color:#ffd84a; font-weight:normal; font-size:.8em; }
   #panelBots { width:min(520px,94vw); }
-  #panelFlag, #panelYard, #panelFleet { width:min(540px,94vw); }
+  #panelFlag, #panelYard, #panelFleet, #panelStore { width:min(540px,94vw); }
   #fleetNote { font-size:clamp(8px,1vw,11px); line-height:1.8; color:#fff3d6; text-align:center; margin:6px 0; }
   #fleetNote b { color:#8be04e; font-weight:normal; }
   #fleetRows { display:flex; flex-direction:column; gap:5px; width:100%; }
@@ -118,6 +118,11 @@
   #yardRows { display:flex; flex-direction:column; gap:5px; width:100%; }
   #yardRows button { display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; padding:8px 10px; font-size:clamp(7px,0.9vw,10px); width:100%; }
   #yardRows button span { font-size:clamp(6px,0.8vw,8px); line-height:1.5; opacity:.85; }
+  #storeNote { font-size:clamp(8px,1vw,11px); line-height:1.8; color:#ffd84a; text-align:center; margin:6px 0; }
+  #storeRows { display:flex; flex-direction:column; gap:5px; width:100%; }
+  #storeRows button { display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; padding:8px 10px; font-size:clamp(7px,0.9vw,10px); width:100%; }
+  #storeRows button span { font-size:clamp(6px,0.8vw,8px); line-height:1.5; opacity:.85; }
+  #storeRows .sup { font-size:clamp(6px,0.8vw,8px); color:#fff3d6; opacity:.8; }
   #flagNow { font-size:clamp(8px,1vw,11px); color:#fff3d6; margin:6px 0; }
   #panelJobs { width:min(560px,94vw); }
   #jobsNote, #confirmText, #saveNote { font-size:clamp(8px,1vw,11px); line-height:1.8; color:#fff3d6; text-align:center; }
@@ -306,6 +311,7 @@
     <button type="button" id="pYard" class="alt2">ВЕРФЬ</button>
     <button type="button" id="pGov" class="alt2">ГУБЕРНАТОР</button>
     <button type="button" id="pDoctor" class="alt">ЛЕКАРЬ</button>
+    <button type="button" id="pStore" class="alt2">СКЛАД</button>
     <button type="button" id="pFleet" class="alt hidden">ФЛОТ</button>
   </div>
 </div>
@@ -391,6 +397,12 @@
     <div id="fleetNote"></div>
     <div id="fleetRows"></div>
     <div class="rowbtns"><button id="fleetBack" type="button">В ИГРУ</button></div>
+  </div>
+  <div class="panel hidden" id="panelStore">
+    <div class="panelTitle">СКЛАД В ПОРТУ</div>
+    <div id="storeNote"></div>
+    <div id="storeRows"></div>
+    <div class="rowbtns"><button id="storeBack" type="button">В ИГРУ</button></div>
   </div>
   <div class="panel hidden" id="panelYard">
     <div class="panelTitle">ВЕРФЬ</div>
@@ -1466,7 +1478,8 @@ function resetGame() {
   const bowB = p.bollards.find(b => b.b > 0 && b.a > 10), sternB = p.bollards.find(b => b.b > 0 && b.a < 10);
   [bowB, sternB].forEach((bl, i) => { const w = shipLocal(ATTACH[i]); ropes[i] = { bl, L: Math.hypot(bl.x-w.x, bl.z-w.z) + 0.15, T:0, prevD:0 }; });
   gold = 60; tut = 0; goalPort = 1; won = false;
-  PORTS.forEach(pt => { pt.price = pt.base; pt.crane.task = null; pt.crane.queue = []; pt.crane.carried.visible = false; });
+  MARKET.t = 120;
+  PORTS.forEach(pt => { pt.price = pt.base; pt.bought = 0; pt.ev = ''; pt.evT = 0; pt.rent = false; pt.store = []; pt.crane.task = null; pt.crane.queue = []; pt.crane.carried.visible = false; });
   // ветер дует так, чтобы выйти из гавани бакштагом
   wind.th = wind.thT = PORTS[0].ang + 0.9; wind.waveDir = wind.th; wind.base = 0.7; wind.squall = 0; wind.squallT = 200; wind.storm = 0; wind.warn = false; wind.nextShift = 45;
   Object.assign(env, { T:0, tod:9, wx:'clear', wxT:150, rain:0, fog:0, night:false, flash:0, flashT:6 });
@@ -2054,7 +2067,7 @@ function updateCranes(dt) {
       const type = cr.queue.shift();
       const ms = mooredState();
       if (ms.p === p && ms.ok) {
-        if (type === 'load') { const bp = priceBuy(p); if (gold >= bp && ship.cargo.length < cap()) { gold -= bp; floatText('−' + bp + ' ЗОЛОТА', '#ff8a8a'); cr.task = { type, phase:0, t:0, good:p.sells }; } }
+        if (type === 'load') { const bp = priceBuy(p); if (gold >= bp && ship.cargo.length < cap()) { gold -= bp; boughtFrom(p); floatText('−' + bp + ' ЗОЛОТА', '#ff8a8a'); cr.task = { type, phase:0, t:0, good:p.sells }; } }
         else if (ship.cargo.some(c => c.good === p.wants)) {
           const idx = ship.cargo.map(c => c.good).lastIndexOf(p.wants); cr.task = { type, phase:-1, t:0, good:ship.cargo[idx].good, idx };
         }
@@ -2096,7 +2109,7 @@ function updateCranes(dt) {
           } else {
             const price = priceSell(p); gold += price; floatText('+' + price + ' ЗОЛОТА', '#ffd84a'); sfx('coin'); ship.sold = (ship.sold || 0) + 1;
             if (ship.rep[p.nat] < 60) repAdd(p.nat, 1);                  // честная торговля — уважение порта
-            p.price = Math.max(Math.round(p.base*0.6), p.price - 1);
+            sellDrop(p);
             if (tut === 7 && !ship.cargo.some(c => c.good === p.wants)) setTut(8);
           }
         }
@@ -2290,11 +2303,11 @@ function updatePortPanel() {
     info = 'Канаты закреплены. Ещё: ' + need.join(', ');
   } else {
     const busy = p.crane.task || p.crane.queue.length ? ' | КРАН РАБОТАЕТ' + (p.crane.queue.length ? ' (+' + p.crane.queue.length + ')' : '') : '';
-    info = 'ПРОДАЁТ ' + GOODS[p.sells].name + ' ' + priceBuy(p) + ' · БЕРЁТ ' + GOODS[p.wants].name + ' ' + priceSell(p) + busy + (ship.up.crane > 1 ? '' : ' · ГРУЗ РУКАМИ: СХОДНИ И СКЛАД');
+    info = 'ПРОДАЁТ ' + GOODS[p.sells].name + ' ' + priceBuy(p) + ' · БЕРЁТ ' + GOODS[p.wants].name + ' ' + priceSell(p) + evTag(p) + busy + (ship.up.crane > 1 ? '' : ' · ГРУЗ РУКАМИ: СХОДНИ И СКЛАД');
   }
   const why = portWelcome(p), rv = ship.rep[p.nat];
   info = 'ВЫХОД ИЗ ГАВАНИ: ' + exitWind(p)[0] + ' ВЕТЕР · ' + NAT[p.nat].name + ': ' + repWord(rv) + ' (' + Math.round(rv) + ')' + (rv >= 30 ? ', СКИДКИ' : rv < 0 ? ', НАЦЕНКИ' : '') + ' · ' + (why ? 'ПОРТ ЗАКРЫТ: ' + why : info);
-  const key = p.name + info + ship.up.crane + ship.sold + ship.flag + ship.letters.eng + ship.letters.spa + exitWind(p)[0] + gold + ship.cargo.length + ship.hull + ship.sail + ship.ammo + holes.length + ship.water.toFixed(0) + supplyCost() + '|' + doctorCost();
+  const key = p.name + info + ship.up.crane + ship.sold + ship.flag + ship.letters.eng + ship.letters.spa + exitWind(p)[0] + gold + ship.cargo.length + ship.hull + ship.sail + ship.ammo + holes.length + ship.water.toFixed(0) + supplyCost() + '|' + doctorCost() + '|' + priceBuy(p) + '|' + priceSell(p) + p.ev + (p.rent ? (p.store || []).length : -1);
   const key2 = key + '|' + allyPortKey(); if (key2 === portCache) return; portCache = key2;
   $('portTitle').textContent = p.name + (ms.ok ? ' ⚓' : '');
   $('portInfo').textContent = info;
@@ -2314,8 +2327,9 @@ function updatePortPanel() {
   $('pBuy').classList.toggle('hidden', noCrane); $('pSell').classList.toggle('hidden', noCrane);
   $('pBuy').disabled = !ms.ok; $('pSell').disabled = !ms.ok || !ship.cargo.some(c => c.good === p.wants); $('pRepair').disabled = !ms.ok || !rc;
   $('pYard').disabled = !ms.ok; $('pGov').disabled = !ms.ok;
+  $('pStore').textContent = p.rent ? 'СКЛАД ' + (p.store || []).length + '/' + STORE_CAP : 'СКЛАД ' + STORE_COST; $('pStore').disabled = !ms.ok;
   { const dc = doctorCost(); $('pDoctor').textContent = dc ? (doctorNeed() === 'limb' ? 'ЛЕКАРЬ: ПРОТЕЗ ' : 'ЛЕКАРЬ ') + dc : 'ЛЕКАРЬ'; $('pDoctor').disabled = !ms.ok || !dc; }
-  if (why) ['pBuy','pSell','pRepair','pAmmo','pSupply','pYard','pGov','pDoctor'].forEach(id => $(id).disabled = true);
+  if (why) ['pBuy','pSell','pRepair','pAmmo','pSupply','pYard','pGov','pDoctor','pStore'].forEach(id => $(id).disabled = true);
 }
 $('pBuy').addEventListener('click', () => portBuy());
 $('pSell').addEventListener('click', () => portSell());
@@ -2445,7 +2459,7 @@ function drawBigMap() {
     g.fillStyle = p === gp ? '#ffd84a' : '#fff3d6'; g.fillRect(Math.round(x)-3, Math.round(z)-3, 7, 7);
     g.fillStyle = '#1d140c'; g.fillRect(Math.round(x)-1, Math.round(z)-1, 3, 3);
     const up = z > 40 ? -1 : 1, ty = z + up*12;
-    const t1 = p.name + ' · ' + NAT[p.nat].name + (portWelcome(p) ? ' ✖' : '') + (p === gp ? ' ★' : ''), t2 = '↑' + GOODS[p.sells].name + ' ' + priceBuy(p) + '  ↓' + GOODS[p.wants].name + ' ' + priceSell(p);
+    const t1 = p.name + ' · ' + NAT[p.nat].name + (portWelcome(p) ? ' ✖' : '') + (p === gp ? ' ★' : ''), t2 = '↑' + GOODS[p.sells].name + ' ' + priceBuy(p) + (p.ev === 'glut' ? '!' : '') + '  ↓' + GOODS[p.wants].name + ' ' + priceSell(p) + (p.ev === 'short' ? '!' : priceSell(p) < p.base*0.8 ? '▼' : '') + (p.rent ? '  ▣' + (p.store || []).length : '');
     const w = Math.max(g.measureText(t1).width, g.measureText(t2).width) + 8;
     const bx = clamp(x, w/2 + 2, BIG - w/2 - 2);
     g.fillStyle = 'rgba(12,12,22,.82)'; g.fillRect(bx - w/2, ty - 9 - (up < 0 ? 10 : 0), w, 22);
@@ -2537,7 +2551,7 @@ function updateAudio() {
 
 // ================= Меню =================
 function showOverlay(on) { $('overlay').classList.toggle('hidden', !on); }
-function showPanel(id) { ['menu','panelSettings','panelHelp','panelPad','panelOnline','panelLobby','panelBots','panelTavern','panelFlag','panelYard','panelConfirm','panelJobs','panelFleet'].forEach(p => $(p).classList.toggle('hidden', p !== id)); }
+function showPanel(id) { ['menu','panelSettings','panelHelp','panelPad','panelOnline','panelLobby','panelBots','panelTavern','panelFlag','panelYard','panelConfirm','panelJobs','panelFleet','panelStore'].forEach(p => $(p).classList.toggle('hidden', p !== id)); }
 let selOpt = 0;
 function renderOpts() {
   $('opts').innerHTML = OPTS.map((o,i) => {
@@ -2591,6 +2605,7 @@ $('helpText').innerHTML = [
   '<div><i>ПРИПАСЫ.</i> В море команда ест и пьёт: <b>ЕДА/ВОДА</b> вверху. Сырость в трюме и шторм портят сухари, крысы воруют, дождь наполняет бочки. Без <b>лимонов</b> в долгом рейсе начнётся <b>цинга</b>: работа медленнее, здоровье не восстанавливается. Голод и жажда роняют дух и здоровье, а если не накормить команду, корабль погибнет. Всё покупается в порту кнопкой <b>ПРИПАСЫ</b> (<b>V</b>), у причала команда ест на берегу и лечится от цинги.</div>',
   '<div><i>КАМБУЗ И РЫБАЛКА.</i> На корме справа <b>УДОЧКА</b>: <b>↑</b> — закинуть, жди поклёвку, на «Клюёт!» жми <b>↑</b> — подсечь и держи <b>↑</b>, пока не вытянешь. На ходу быстрее 3.5 м/с не клюёт, у берега хуже, ночью лучше. Свежая рыба тухнет за несколько минут. У левого борта на носу <b>КАМБУЗ</b>: держи <b>↑</b>, из двух рыб выйдет уха (и +6 еды), без рыбы — каша из четырёх порций сухарей. Горячая еда 4 минуты: работа на постах быстрее, матрос шустрее, раны заживают вдвое быстрее, дух выше. В шторм огонь не развести. Бот <b>КОК</b> сам ловит рыбу и варит.</div>' +
   '<div><i>РАНЕНИЯ.</i> Щепки от ядра, сабля пирата, хлёст лопнувшего каната могут открыть <b>кровотечение</b>: здоровье тает и само не восстанавливается. У левого борта <b>ЛЕКАРСКИЙ СУНДУК</b>: держи <b>↑</b> — перевязать (бинт, +2 здоровья). Разрыв пушки или ядро могут оторвать руку или ногу: сразу <b>жгут</b> у сундука (держит 2,5 минуты), потом <b>прижечь</b> рану у огня <b>КАМБУЗА</b>. Без ноги ходишь медленно и с трудом лезешь на марс, без руки работаешь на постах медленнее. В порту <b>ЛЕКАРЬ</b> ставит деревянную ногу и крюк (40 золота за протез) и лечит раны (6). Бинты покупаются в припасах. У каждого игрока в команде свои раны.</div>' +
+  '<div><i>ЖИВАЯ ЭКОНОМИКА И СКЛАД.</i> Цены живые. Каждый купленный ящик дороже предыдущего, каждый проданный дешевле: если всё время возить ром в один порт, ром там подешевеет вдвое. Со временем цены возвращаются. Иногда приходят <b>вести с моря</b>: в каком-то порту нехватка (товар спроса берут в полтора раза дороже) или затоваривание (его товар почти даром), на карте такие цены с «!». В порту кнопка <b>СКЛАД</b>: аренда 60 золота навсегда, до 10 ящиков любого товара. Грузчики переносят ящики между трюмом и складом за 1 золотой, со склада можно и продать. Так можно купить дёшево, переждать или освободить трюм под другой груз.</div>' +
   '<div><i>ДОСКИ.</i> Пробоину заделывают досками; без досок её латают парусиной, и парус рвётся. На <i>ВЕРСТАКЕ ПЛОТНИКА</i> у левого борта держи <b>↑</b>: доска добавляет корпусу 8%, в море можно починить до 85%. Бот-плотник делает это сам.</div>',
   '<div><i>ДЕНЬ, НОЧЬ И ПОГОДА.</i> Сутки идут около 10 минут, ночь около четырёх. Время и погода — вверху (<b>ДЕНЬ/НОЧЬ</b>). Ночью темнее и видно не так далеко, на кораблях и причалах горят фонари, на мысу Порт-Рояла крутится луч маяка. Пираты ходят без огней. <b>ДОЖДЬ</b> наполняет бочки пресной водой и чуть усиливает ветер. <b>ТУМАН</b> чаще под утро: ветер стихает, видно только рядом с кораблём, карта открывается медленнее. <b>ШТОРМ</b> приходит со шквалом, с громом и молниями. В таверне ночью можно <b>ЖДАТЬ УТРА</b>.</div>',
   '<div><i>ГЕЙМПАД</i> работает сразу: левый стик или крестовина — ходьба и снасти, <b>A</b> — действие. <b>Правый стик</b>: у пушки вверх-вниз наводит ствол, вбок — посмотреть по сторонам; в остальное время вбок крутит камеру, вверх-вниз приближает. Кнопки и стики можно переназначить в <b>НАСТРОЙКИ → ГЕЙМПАД</b>.</div>',
@@ -2927,13 +2942,13 @@ function carryDo(a, g, p) {
   { const why = portWelcome(p); if (why) return { msg:why }; }
   if (a === 'buy') {
     const bp = priceBuy(p); if (gold < bp) return { msg:'Не хватает золота: ящик стоит ' + bp };
-    gold -= bp; floatText('−' + bp + ' ЗОЛОТА', '#ff8a8a'); sfx('clunk'); return { ok:true, g:p.sells, msg:'Взял ящик: ' + GOODS[p.sells].name + '. Неси в трюм' };
+    gold -= bp; boughtFrom(p); floatText('−' + bp + ' ЗОЛОТА', '#ff8a8a'); sfx('clunk'); return { ok:true, g:p.sells, msg:'Взял ящик: ' + GOODS[p.sells].name + '. Неси в трюм' };
   }
   if (a === 'sell') {
     if (!GOODS[g]) return { msg:'' };
     if (p.wants !== g) return { msg:p.name + ' не берёт ' + GOODS[g].name };
     const price = priceSell(p); gold += price; floatText('+' + price + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
-    p.price = Math.max(Math.round(p.base*0.6), p.price - 1); if (ship.rep[p.nat] < 60) repAdd(p.nat, 1);
+    sellDrop(p); if (ship.rep[p.nat] < 60) repAdd(p.nat, 1);
     ship.sold = (ship.sold || 0) + 1;
     if (tut === 7 && !ship.cargo.some(c => c.good === p.wants)) setTut(8);
     const open = ship.sold === CRANE_SOLD && !(ship.up.crane > 1) ? '. Теперь на верфи можно купить портовый кран' : '';
@@ -3741,8 +3756,102 @@ function portWelcome(p) {
   return '';
 }
 const buyK = p => { const r = ship.rep[p.nat] || 0; return r >= 30 ? 0.9 : r < 0 ? 1.15 : 1; };
-const priceBuy = p => Math.max(1, Math.round(p.buyPrice*buyK(p)));
-const priceSell = p => { const r = ship.rep[p.nat] || 0; return Math.max(1, Math.round(p.price*(r >= 30 ? 1.1 : r < 0 ? 0.85 : 1))); };
+// Живая цена: чем больше ящиков скупили в порту, тем дороже следующий; со временем цена возвращается.
+// Нехватка в порту поднимает цену спроса в полтора раза, затоваривание роняет цену своего товара.
+const priceBuy = p => Math.max(1, Math.round(p.buyPrice*buyK(p)*(1 + 0.05*Math.min(p.bought || 0, 14))*(p.ev === 'glut' ? 0.6 : 1)));
+const priceSell = p => { const r = ship.rep[p.nat] || 0; return Math.max(1, Math.round(p.price*(r >= 30 ? 1.1 : r < 0 ? 0.85 : 1)*(p.ev === 'short' ? 1.5 : 1))); };
+function boughtFrom(p, n = 1) { p.bought = Math.min(30, (p.bought || 0) + n); }
+const sellDrop = p => { p.price = Math.max(Math.round(p.base*0.5), p.price - 1); };
+// ---------- Рынок: события и склад в порту ----------
+const MARKET = { t:120 };
+const STORE_COST = 60, STORE_CAP = 10, STORE_FEE = 1;
+function updateMarket(dt) {
+  if (net.client || state !== 'play') return;
+  for (const p of PORTS) {
+    if (p.bought > 0) p.bought = Math.max(0, p.bought - dt/20);
+    if (p.ev) { p.evT -= dt; if (p.evT <= 0) { if (p.seen) toast(p.name + ': ' + (p.ev === 'short' ? GOODS[p.wants].name + ' снова в обычной цене' : 'склады разобрали, ' + GOODS[p.sells].name + ' по обычной цене'), '', 2600); p.ev = ''; p.evT = 0; } }
+  }
+  MARKET.t -= dt;
+  if (MARKET.t <= 0) {
+    MARKET.t = R(150, 260);
+    const cand = PORTS.filter(p => !p.ev && p.seen); if (!cand.length) return;
+    const p = cand[Math.floor(Math.random()*cand.length)];
+    p.ev = Math.random() < 0.55 ? 'short' : 'glut'; p.evT = R(180, 300);
+    toast(p.ev === 'short' ? 'Вести с моря: в порту ' + p.name + ' нехватка, ' + GOODS[p.wants].name + ' берут в полтора раза дороже' : 'Вести с моря: ' + p.name + ' затоварен, ' + GOODS[p.sells].name + ' там почти даром', 'good', 4200);
+    bigMapCache = '';
+  }
+}
+const evTag = p => p.ev === 'short' ? ' · НЕХВАТКА: ' + GOODS[p.wants].name + ' ДОРОЖЕ' : p.ev === 'glut' ? ' · ЗАТОВАРЕНО: ' + GOODS[p.sells].name + ' ДЕШЕВЛЕ' : '';
+// склад: аренда раз и навсегда, до 10 ящиков любого товара; переносят портовые грузчики (1 золотой за ящик)
+function storeOp(op, good) {
+  if (net.client) { netEv({ k:'port', a:'store', op, g:good }); return; }
+  const ms = mooredState(); if (!ms.ok) { toast('Склад — когда корабль пришвартован', 'warn', 1800); return; }
+  const p = ms.p; { const why = portWelcome(p); if (why) { toast(why, 'bad', 2400); return; } }
+  p.store = p.store || [];
+  if (op === 'rent') {
+    if (p.rent) return; if (gold < STORE_COST) { toast('Аренда склада стоит ' + STORE_COST + ' золота, не хватает', 'bad', 2000); return; }
+    gold -= STORE_COST; p.rent = true; floatText('−' + STORE_COST + ' ЗОЛОТА', '#ff8a8a'); sfx('clunk');
+    toast('Склад в порту ' + p.name + ' твой: до ' + STORE_CAP + ' ящиков любого товара', 'good', 2600); return;
+  }
+  if (!p.rent) { toast('Сначала арендуй склад', 'warn', 1800); return; }
+  if (op === 'put') {
+    const n = Math.min(ship.cargo.length, STORE_CAP - p.store.length);
+    if (!ship.cargo.length) { toast('Трюм пуст', 'warn', 1500); return; }
+    if (n <= 0) { toast('Склад полон: ' + STORE_CAP + ' ящиков', 'warn', 1800); return; }
+    if (gold < n*STORE_FEE) { toast('Грузчикам нечем заплатить', 'bad', 1800); return; }
+    gold -= n*STORE_FEE; for (let i = 0; i < n; i++) p.store.push(ship.cargo.pop().good);
+    updateCrates(); sfx('clunk'); toast('Грузчики снесли на склад ' + n + ' ящ. (−' + n*STORE_FEE + ' золота)', 'good', 2200); return;
+  }
+  if (!GOODS[good] || !p.store.includes(good)) return;
+  if (op === 'take') {
+    if (ship.cargo.some(c => c.good !== good)) { toast('В трюме другой товар: сначала продай его или снеси на склад', 'warn', 2400); return; }
+    const n = Math.min(p.store.filter(g => g === good).length, cap() - ship.cargo.length);
+    if (n <= 0) { toast('Трюм полон: ' + cap() + ' ящиков', 'warn', 1800); return; }
+    if (gold < n*STORE_FEE) { toast('Грузчикам нечем заплатить', 'bad', 1800); return; }
+    gold -= n*STORE_FEE;
+    for (let i = 0; i < n; i++) { p.store.splice(p.store.indexOf(good), 1); ship.cargo.push({ good }); }
+    updateCrates(); sfx('clunk'); toast('Грузчики подняли в трюм ' + n + ' ящ. ' + GOODS[good].name, 'good', 2200); return;
+  }
+  if (op === 'sell') {
+    if (p.wants !== good) { toast(p.name + ' не берёт ' + GOODS[good].name, 'warn', 2000); return; }
+    const n = p.store.filter(g => g === good).length; let sum = 0;
+    for (let i = 0; i < n; i++) { sum += priceSell(p); sellDrop(p); if (ship.rep[p.nat] < 60) repAdd(p.nat, 1); }
+    p.store = p.store.filter(g => g !== good); gold += sum; ship.sold = (ship.sold || 0) + n;
+    floatText('+' + sum + ' ЗОЛОТА', '#ffd84a'); sfx('coin'); toast('Продал со склада ' + n + ' ящ. ' + GOODS[good].name + ': +' + sum + ' золота', 'good', 2600);
+  }
+}
+function openStore() {
+  const ms = mooredState(); if (!ms.ok) { toastL('Склад — когда корабль пришвартован', 'warn', 1800); return; }
+  { const why = portWelcome(ms.p); if (why) { toastL(why, 'bad', 2400); return; } }
+  if (state === 'play') togglePause();
+  if (state !== 'pause') return;
+  renderStore(); showPanel('panelStore');
+}
+function renderStore() {
+  const ms = mooredState(), p = ms.p; if (!p) return;
+  const st = p.store || [], cnt = {}; st.forEach(g => cnt[g] = (cnt[g] || 0) + 1);
+  $('storeNote').textContent = 'ЗОЛОТО ' + gold + ' · СКЛАД ' + p.name + (p.rent ? ': ' + st.length + '/' + STORE_CAP + ' ЯЩИКОВ' : '') + ' · ТРЮМ ' + ship.cargo.length + '/' + cap() + evTag(p);
+  const row = (op, g, title, sub, dis, cls) => '<button type="button" data-op="' + op + '" data-g="' + (g || '') + '" class="' + (cls || '') + '"' + (dis ? ' disabled' : '') + '><b>' + title + '</b><span>' + sub + '</span></button>';
+  const L = [];
+  if (!p.rent) L.push(row('rent', '', 'АРЕНДОВАТЬ СКЛАД · ' + STORE_COST, 'свой склад в этом порту навсегда: до ' + STORE_CAP + ' ящиков любого товара. Держи груз, пока цена не станет выгодной', gold < STORE_COST, 'alt2'));
+  else {
+    const hg = ship.cargo.length ? ship.cargo[0].good : null;
+    L.push(row('put', '', 'СНЕСТИ ИЗ ТРЮМА' + (hg ? ': ' + GOODS[hg].name + ' × ' + ship.cargo.length : ''), hg ? 'грузчики берут ' + STORE_FEE + ' золотой за ящик' : 'трюм пуст', !hg || st.length >= STORE_CAP));
+    for (const g of GKEY) if (cnt[g]) {
+      L.push(row('take', g, 'В ТРЮМ: ' + GOODS[g].name + ' × ' + cnt[g], 'поднять на корабль, ' + STORE_FEE + ' золотой за ящик', false, 'alt'));
+      if (p.wants === g) L.push(row('sell', g, 'ПРОДАТЬ СО СКЛАДА: ' + GOODS[g].name + ' × ' + cnt[g], p.name + ' берёт по ' + priceSell(p) + ' за ящик', false, 'alt2'));
+    }
+    const other = PORTS.filter(q => q !== p && q.rent && (q.store || []).length).map(q => q.name + ' ' + q.store.length);
+    if (other.length) L.push('<div class="sup">ДРУГИЕ СКЛАДЫ: ' + other.join(' · ') + '</div>');
+  }
+  $('storeRows').innerHTML = L.join('');
+}
+$('storeRows').addEventListener('click', e => {
+  const btn = e.target.closest ? e.target.closest('button') : e.target; if (!btn || !btn.dataset || !btn.dataset.op) return;
+  storeOp(btn.dataset.op, btn.dataset.g || null); setTimeout(renderStore, 300); renderStore();
+});
+$('storeBack').addEventListener('click', () => startPlay());
+$('pStore').addEventListener('click', () => openStore());
 function buyLetter() {
   if (net.client) { netEv({ k:'port', a:'letter' }); return; }
   const ms = mooredState(); if (!ms.ok) return;
@@ -4271,7 +4380,7 @@ function allyTrade(a) {
     const n = ally.cargo.filter(g => g === p.wants).length;
     if (!n) { toast(p.name + ' не берёт то, что в трюме ' + allyName(), 'warn', 2200); return; }
     let sum = 0;
-    for (let i=0;i<n;i++) { sum += priceSell(p); p.price = Math.max(Math.round(p.base*0.6), p.price - 1); if (ship.rep[p.nat] < 60) repAdd(p.nat, 1); }
+    for (let i=0;i<n;i++) { sum += priceSell(p); sellDrop(p); if (ship.rep[p.nat] < 60) repAdd(p.nat, 1); }
     ally.cargo = ally.cargo.filter(g => g !== p.wants);
     gold += sum; floatText('+' + sum + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
     toast('Лихтеры свезли с ' + allyName() + ' ' + n + ' ящ. ' + GOODS[p.wants].name + ': +' + sum + ' золота', 'good', 2800);
@@ -4281,7 +4390,7 @@ function allyTrade(a) {
     if (free <= 0) { toast('Трюм ' + allyName() + ' полон: ' + ALLY_CAP + ' ящиков', 'warn', 2000); return; }
     const bp = priceBuy(p), n = Math.min(free, Math.floor(gold / bp));
     if (n <= 0) { toast('Не хватает золота: ящик стоит ' + bp, 'bad', 2000); return; }
-    gold -= n*bp; for (let i=0;i<n;i++) ally.cargo.push(p.sells);
+    gold -= n*bp; boughtFrom(p, n); for (let i=0;i<n;i++) ally.cargo.push(p.sells);
     floatText('−' + n*bp + ' ЗОЛОТА', '#ff8a8a'); sfx('clunk');
     toast('Лихтеры свезли на ' + allyName() + ' ' + n + ' ящ. ' + GOODS[p.sells].name + ' за ' + n*bp + ' золота', 'good', 2800);
   }
@@ -5166,7 +5275,7 @@ function mateEvent(m, msg) {
       }
       case 'job': if (msg.a === 'drop') { const j = (ship.jobs || []).find(x => x.id === (msg.j | 0)); if (j) { curActor = null; failJob(j, m.nick + ' отказался'); } } break;
       case 'dig': { const mp = (ship.maps || []).find(x => x.id === (msg.mp | 0) && !x.found); if (mp && m.onLand && Math.hypot(m.tx - mp.x, m.tz - mp.z) < 2.5) { curActor = null; treasureFound(mp, m); } break; }
-      case 'port': { if (msg.a === 'doctor') { const c = Math.max(0, Math.min(200, msg.c | 0)); if (gold >= c) { gold -= c; } break; } const f = { buy:portBuy, sell:portSell, repair:portRepair, ammo:portAmmo, key:portKey, supply:portSupply, letter:buyLetter }[msg.a]; if (f) f(); else if (msg.a === 'yard' && msg.u === 'ally') buyAlly(); else if (msg.a === 'yard' && UPG.some(u => u.k === msg.u)) buyUpgrade(msg.u); break; }
+      case 'port': { if (msg.a === 'store') { storeOp(String(msg.op || ''), GOODS[msg.g] ? String(msg.g) : null); break; } if (msg.a === 'doctor') { const c = Math.max(0, Math.min(200, msg.c | 0)); if (gold >= c) { gold -= c; } break; } const f = { buy:portBuy, sell:portSell, repair:portRepair, ammo:portAmmo, key:portKey, supply:portSupply, letter:buyLetter }[msg.a]; if (f) f(); else if (msg.a === 'yard' && msg.u === 'ally') buyAlly(); else if (msg.a === 'yard' && UPG.some(u => u.k === msg.u)) buyUpgrade(msg.u); break; }
       case 'afire': if (m.onAlly && ally.ctrlId === m.id) allyVolley(m); break;
       case 'fleet': if (typeof msg.o === 'string') setAllyOrder(msg.o); else if (msg.a === 'buy' || msg.a === 'sell') allyTrade(msg.a); break;
     }
@@ -5232,7 +5341,7 @@ function sendSnap() {
     ba:balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner === 'me' ? 1 : b.owner === 'ally' ? 2 : 0]),
     al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     bo:[boat.out ? 1 : 0, r3(boat.ang), r2(boat.prog), boat.rowing ? 1 : 0],
-    po:PORTS.map(p => { const c = p.crane; return [r2(c.yaw), r2(c.trol), r2(c.drop), c.carried.visible && c.task ? c.task.good : '', p.price, c.task ? 1 : 0, c.queue.length]; }),
+    po:PORTS.map(p => { const c = p.crane; return [r2(c.yaw), r2(c.trol), r2(c.drop), c.carried.visible && c.task ? c.task.good : '', p.price, c.task ? 1 : 0, c.queue.length, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).map(g => GKEY.indexOf(g)).join('')]; }),
     jb:jobWire(), tm:mapWire(), sb:ship.shore ? [r2(ship.shore.x), r2(ship.shore.z)] : 0, an:ship.anchor ? 1 : 0,
     cr, sm:ship.sinking > 0 || state === 'over' ? ship.sinkMsg : ''
   });
@@ -5463,6 +5572,7 @@ function applySnap(S0) {
     if (q[3]) { cr.carried.material = crateMat(q[3]); cr.carried.visible = true; } else cr.carried.visible = false;
     p.price = q[4]; cr.task = q[5] ? (cr.task || { good:q[3] || p.sells }) : null;
     cr.queue.length = 0; for (let k=0;k<q[6];k++) cr.queue.push('load');
+    if (q[7] !== undefined) { p.bought = numIn(q[7], 0, 30); p.ev = q[8] === 'short' || q[8] === 'glut' ? q[8] : ''; p.evT = numIn(q[9], 0, 999); p.rent = !!q[10]; p.store = [...String(q[11] || '')].map(ch => GKEY[+ch]).filter(Boolean).slice(0, STORE_CAP); }
   });
   // команда: кто где стоит
   const ids = new Set();
@@ -6656,7 +6766,7 @@ function saveGame(why) {
     ropes:ropes.map(rp => rp && !rp.bl.foe && BOLLARDS.indexOf(rp.bl) >= 0 ? [BOLLARDS.indexOf(rp.bl), r2(rp.L)] : 0),
     env:{ T:r1(env.T || 0), tod:r3(env.tod), wx:env.wx, wxT:Math.round(env.wxT), rain:r2(env.rain), fog:r2(env.fog) },
     wind:{ th:r3(wind.th), base:r2(wind.base) },
-    ports:PORTS.map(p => [p.seen ? 1 : 0, p.price]),
+    ports:PORTS.map(p => [p.seen ? 1 : 0, p.price, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).slice()]), market:Math.round(MARKET.t),
     fog:fogPack(), seq:[jobSeq, mapSeq],
     bots:bots.map(b => b.role.id), hints:Object.keys(hintFlags), ally:allySave(),
     me:{ hp:crew.hp, leg:crew.leg, arm:crew.arm, bleed:crew.bleed ? 1 : 0, stump:crew.stump ? 1 : 0, tq:Math.round(crew.tq) },
@@ -6699,7 +6809,8 @@ function loadGame() {
     if (s.env) { env.T = num(s.env.T, 0, 0, 1e9); env.tod = num(s.env.tod, 9, 0, 24) % 24; env.wx = WX.includes(s.env.wx) ? s.env.wx : 'clear'; env.wxT = num(s.env.wxT, 150, 1, 400); env.rain = num(s.env.rain, 0, 0, 1); env.fog = num(s.env.fog, 0, 0, 1); env.night = dayK() < 0.45; }
     if (s.wind) { wind.th = wind.thT = wind.waveDir = num(s.wind.th, wind.th, -1e3, 1e3); wind.base = num(s.wind.base, 0.7, 0.45, 0.95); }
     // порты и карта
-    if (Array.isArray(s.ports)) PORTS.forEach((p, i) => { const q = s.ports[i]; if (!Array.isArray(q)) return; p.seen = !!q[0] || i < 2; p.price = Math.round(num(q[1], p.base, 1, 999)); });
+    if (Array.isArray(s.ports)) PORTS.forEach((p, i) => { const q = s.ports[i]; if (!Array.isArray(q)) return; p.seen = !!q[0] || i < 2; p.price = Math.round(num(q[1], p.base, 1, 999)); p.bought = num(q[2], 0, 0, 30); p.ev = q[3] === 'short' || q[3] === 'glut' ? q[3] : ''; p.evT = p.ev ? num(q[4], 0, 0, 999) : 0; p.rent = !!q[5]; p.store = Array.isArray(q[6]) ? q[6].filter(g => GOODS[g]).slice(0, STORE_CAP) : []; });
+    if (s.market !== undefined) MARKET.t = num(s.market, 120, 1, 999);
     if (!fogUnpack(s.fog)) { PORTS.forEach(p => { if (p.seen) reveal(p.o.x, p.o.z, 40); }); }
     reveal(ship.x, ship.z, 30);
     bigMapCache = '';
@@ -6807,7 +6918,7 @@ function frame(now) {
     if (live) {
       pollPad(); updateCrew(dt, state !== 'play');
       if (!net.client) { mateWork(dt); botWork(dt); const n = 4; for (let i=0;i<n;i++) physicsStep(dt/n); updateThrow(dt); updateGuns(dt); updateHoles(dt); updateFoe(dt); updateAlly(dt); }
-      updateMelee(dt); updateCrewHealth(dt); updateMorale(dt); updateHunger(dt); updateFishing(dt); updateWounds(dt); updateLand(dt);
+      updateMelee(dt); updateCrewHealth(dt); updateMorale(dt); updateHunger(dt); updateFishing(dt); updateWounds(dt); updateMarket(dt); updateLand(dt);
       updateDig(dt);
       if (!net.client) { updateJobs(dt); updateShore(); updateAutosave(dt); }
     }
