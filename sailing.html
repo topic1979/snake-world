@@ -679,7 +679,7 @@ scene.background = SKY_CALM.clone();
 scene.fog = new T.Fog('#b9c4cc', 1e4, 2e4);          // туман и дымка: включает applySky
 const camera = new T.OrthographicCamera(-1,1,1,-1,-300,500);
 const fpCam = new T.PerspectiveCamera(60, 1, 0.1, 700);   // вид от первого лица у пушки
-let viewCam = camera, fpOn = false;
+let viewCam = camera, fpOn = false, helmFpWas = false;
 let viewSize = TOUCH ? 20 : 26, viewMul = 1;
 function applyCam() {
   const a = innerWidth / innerHeight, vs = viewSize*viewMul;
@@ -2586,7 +2586,7 @@ $('helpText').innerHTML = [
   '<div><i>ВЕТЕР</i> — голубая стрелка на компасе показывает, куда он дует. Он меняется. Прямо против ветра не пройти: иди галсами под углом. Перед шквалом прозвенит колокол: убавь паруса, иначе порвёшь.</div>',
   '<div><i>ШВАРТОВКА.</i> Спусти парус, подойди к причалу бортом и медленно. Встань на нос или корму, держи <b>↑</b>: метка броска бегает туда-сюда. Отпусти, когда она зелёная на кнехте. Нужны два каната. <i>ШПИЛЬ</i> — <b>↑</b> выбирает оба каната и подтягивает корабль, <b>↓</b> травит. Не перетяни: канат лопнет. Отдать конец — <b>↓</b> на носу или корме. Перетянутый канат перетирается (<b>ИЗНОС</b> на панели) и лопается раньше. Лопнул — новый берут из запаса <b>КАНАТЫ</b> (покупаются в припасах), без запаса связывают обрывки, и такой конец слабее. У причала корабль качает волна, а в шторм рвёт: потрави канаты на шпиле, но не слишком, а то борт бьётся о причал. Когда борт уже прижат к причалу, шпилем больше не выбирай: борт трётся о сваи. Панель показывает, сколько <b>ДО ПРИЧАЛА</b>.</div>',
   '<div><i>В ПОРТУ</i> грузы носят руками: по <b>СХОДНЯМ</b> на причал, на <b>СКЛАДЕ</b> у ящиков купить или продать, в <b>ТРЮМ</b> на палубе положить или взять. Когда продашь 10 ящиков, на верфи откроется <b>ПОРТОВЫЙ КРАН</b> за 120 золота: тогда <b>G</b> или кнопки <b>КУПИТЬ/ПРОДАТЬ</b> грузят сами. <b>H</b> — ремонт за золото, <b>B</b> — порох и ядра.</div>',
-  '<div><i>ПУШКИ</i> стоят у бортов, по одной на борт. Работа как в настоящем расчёте: держи <b>↑</b> — прочистить банником, засыпать порох, закатить ядро. Потом <b>↑/↓</b> — угол ствола (метка покажет, куда упадёт ядро), <b>E</b> — огонь. Отойти от заряженной пушки — стрелкой вбок. Борт к врагу разворачивают штурвалом.</div>',
+  '<div><i>ПУШКИ</i> стоят у бортов, по одной на борт. Работа как в настоящем расчёте: держи <b>↑</b> — прочистить банником, засыпать порох, закатить ядро. Потом <b>↑/↓</b> — угол ствола (метка покажет, куда упадёт ядро), <b>E</b> — огонь. ←/→ доворачивают заряженную пушку на 15° в каждую сторону, а дожатая в упор стрелка уводит от пушки. Борт к врагу разворачивают штурвалом.</div>',
   '<div><i>РИФЫ И ПАРУСИНА.</i> У мачты пост <b>РИФЫ</b>: держи <b>↑</b> — взять риф, <b>↓</b> — отдать. С одним рифом парус ставится до 70%, с двумя до 45%, зато рвётся заметно реже. Риф берут, когда парус уже убавлен на фале. Порванный парус штопают у правого борта на посту <b>ПАРУСИНА И ИГЛА</b>: держи <b>↑</b>, кусок парусины даёт парусу +12%, в море до 90%. Парусина покупается в припасах, ею же латают пробоины, когда нет досок. В шторм волны перехлёстывают через борт и наливают трюм: качай помпу. Бот-парусный сам берёт рифы перед шквалом, бот-плотник штопает парус.</div>' +
   '<div><i>РЖАВЧИНА И ПОРОХ.</i> Пушки ржавеют от моря, в шторм быстрее. Ржавую пушку может заклинить, а то и разорвать: чисти банником дольше. Заряд в дождь отсыревает и даёт осечку. Заряды покупают в порту. Лафет и ствол смазывают <b>салом</b>: встань к незаряженной пушке и держи <b>↓</b>. Без смазки пушку дольше заряжать и наводить, а сухой лафет может заесть при выстреле. Сало тратится с каждым выстрелом, покупается в припасах. Порох в бочках на юте сыреет от дождя, шторма и воды в трюме, сырой порох даёт осечки. На посту <b>ПОРОХОВЫЕ БОЧКИ</b> держи <b>↑</b> в сухую погоду: порох проветривают и сушат, там же видно, сколько зарядов. Бот-канонир смазывает свою пушку и сушит порох сам.</div>',
   '<div><i>ПРОБОИНЫ.</i> Ядро пирата может пробить корпус: на палубе появится красная метка, в трюм пойдёт вода. Встань на метку, держи <b>↑</b> — забить доски. Воду откачивай на <b>ПОМПЕ</b> у кормы: <b>↑</b> и <b>↓</b> по очереди. Полный трюм воды — корабль тонет.</div>',
@@ -2596,7 +2596,7 @@ $('helpText').innerHTML = [
   '<div><i>ШЛЮПКА.</i> Ветер не пускает из гавани? Пост <b>ШЛЮПКА</b> у носа справа: держи <b>↑</b> — шлюпку спустят на воду, потом <b>↑</b> — гребцы тянут корабль за нос, <b>←/→</b> — куда править, держи <b>↓</b> — поднять шлюпку обратно. Сначала отдай швартовы.</div>',
   '<div><i>ТАВЕРНА.</i> Когда пришвартован, у борта со стороны пирса светится оранжевая метка <b>СХОДНИ В ТАВЕРНУ</b> (или кнопка <b>ТАВЕРНА</b> на панели порта). Пока сидишь там, время в порту идёт в 12 раз быстрее, и видно, когда сменится ветер. Кости на 5, 10 или 25 золота — против трактирщика, ботов команды и друзей за столом. Кружка рома за 1 золотой поднимает <b>ДУХ</b> команды (с ним быстрее заряжают, качают и гребут), но после третьей кружки матроса шатает.</div>',
   '<div><i>БОТЫ.</i> <b>R</b> или кнопка <b>БОТ</b> (в меню — <b>БОТЫ В КОМАНДЕ</b>): найми ботов на роли — рулевой, парусный, брасовый, два канонира, плотник, марсовый. Бот сам идёт на свой пост и работает: рулевой держит курс и в бою ставит борт к пирату, канониры сами заряжают и стреляют. Встанешь на пост бота — он уступит. В команде ботов нанимает капитан.</div>',
-  '<div><i>КАМЕРА</i> следит за твоим матросом. У пушки вид от первого лица: смотришь с борта вдоль ствола, метка показывает, куда упадёт ядро.</div>',
+  '<div><i>КАМЕРА</i> следит за твоим матросом. У пушки вид от первого лица: смотришь с борта вдоль ствола, метка показывает, куда упадёт ядро. Заряженную пушку можно довернуть <b>←/→</b> на 15° в каждую сторону, дожми стрелку в упор — отойдёшь от пушки. У <b>ШТУРВАЛА</b> приблизь камеру до упора (колесо мыши, <b>+</b> или правый стик вверх): море видно глазами рулевого, правым стиком вбок можно посмотреть по сторонам. Отдали камеру — вернётся вид сверху.</div>',
   '<div><i>КАРТА МИРА.</i> Шесть портов, у каждого свой товар и свои цены. Сначала известны два, остальные откроются, когда подплывёшь к ним. Нажми <b>N</b> или на мини-карту (на геймпаде <b>SELECT</b>): там видно, кто что продаёт (↑) и что берёт (↓), а пунктир показывает выгодные пути. Цель вверху ведёт к ближайшему известному порту, который берёт твой груз.</div>',
   '<div><i>СХОД НА БЕРЕГ.</i> У причала со стороны пирса светится метка <b>СХОДНИ НА БЕРЕГ</b>: дойди до борта и шагай дальше по трапу на причал (или нажми <b>E</b>). Ходи по пирсу и острову, по ступеням вверх и вниз, мимо домов и деревьев. На <b>складе у крана</b> <b>E</b> покупает ящик, и ты несёшь его на руках, а свой ящик там же продаёшь. В трюм ящики кладут и берут у метки <b>ТРЮМ</b> перед грузом на палубе. В таверну можно зайти через дверь дома. Вернуться — поднимись по трапу или подойди к борту и нажми <b>E</b>.</div>',
   '<div><i>ВЕРФЬ</i> есть в каждом порту, где тебя принимают (кнопка <b>ВЕРФЬ</b>). Там ставят вторую пару пушек, дубовую или медную обшивку (меньше урона и пробоин), новые паруса (быстрее ход, меньше рвутся) и расширяют трюм до 10 и 12 ящиков. Улучшения остаются до конца плавания; друзьям верфь даёт скидку.</div>',
@@ -2995,7 +2995,10 @@ function updateCrew(dt, frozen = false) {
   crew.work = false;
   if (crew.ally) { crew.work = !!(U || Rr); crew.moving = false; crew.prevUp = U > 0; crew.prevDn = U < 0; return; }   // на мостике брига: стрелки — руль и паруса
   // нажал стрелку, которой этот пост не пользуется, — отпускаешь снасть и идёшь
-  if (crew.st) { const other = crew.st.id === 'helm' ? U : crew.st.id === 'boat' ? 0 : Rr; if (other && !(crew.st.id === 'mast' && crew.climb > 0.02)) leaveStation(); }
+  let trainGun = null;
+  if (crew.st && crew.st.gun !== undefined) { const gn = GUNS[crew.st.gun]; if (gn.st === 'loaded' && !gn.broken) trainGun = gn; }
+  if (trainGun) crew.pushT = Rr && gunAtStop(trainGun, Rr) ? (crew.pushT || 0) + dt : 0;
+  if (crew.st) { const other = crew.st.id === 'helm' ? U : crew.st.id === 'boat' ? 0 : trainGun ? (crew.pushT > 0.5 ? Rr : 0) : Rr; if (other && !(crew.st.id === 'mast' && crew.climb > 0.02)) leaveStation(); }
   const s = crew.st;
   if (s) {
     switch (s.id) {
@@ -3009,7 +3012,7 @@ function updateCrew(dt, frozen = false) {
         crew.work = !!U; crew.capA += U*1.2*dt; break;
       case 'mast':
         crew.climb = clamp(crew.climb + U*dt/2.6*(crew.leg === 'lost' ? 0.5 : crew.leg === 'peg' ? 0.8 : 1), 0, 1); crew.work = !!U && crew.climb > 0 && crew.climb < 1; break;
-      case 'gunL': case 'gunR': case 'gunL2': case 'gunR2': { const gn = GUNS[s.gun]; if (U < 0 && gn.st !== 'loaded') { greaseWork(gn, dt, crew); break; } const A = U || aim; crew.UA = U ? 0 : r2(aim); gunWork(gn, A, dt); break; }
+      case 'gunL': case 'gunR': case 'gunL2': case 'gunR2': { const gn = GUNS[s.gun]; if (U < 0 && gn.st !== 'loaded') { greaseWork(gn, dt, crew); break; } const A = U || aim; crew.UA = U ? 0 : r2(aim); gunWork(gn, A, dt); gunTrain(gn, Rr, dt); break; }
       case 'pump':
         if (upEdge || dnEdge) pumpStroke();
         crew.work = !!U; break;
@@ -3138,7 +3141,7 @@ function stationKeys(s) {
       if (gn.st === 'dirty') return 'ДЕРЖИ ↑ ЧИСТИТЬ БАННИКОМ' + gr;
       if (gn.st === 'clean') return (ship.ammo > 0 ? 'ДЕРЖИ ↑ ЗАСЫПАТЬ ПОРОХ' : 'НЕТ ЗАРЯДОВ') + gr;
       if (gn.st === 'powder') return 'ДЕРЖИ ↑ ЗАКАТИТЬ ЯДРО' + gr;
-      return '↑↓ ПРИЦЕЛ  ' + actName() + ' ОГОНЬ';
+      return '↑↓ ПРИЦЕЛ  ←→ ДОВОРОТ  ' + actName() + ' ОГОНЬ';
     }
     case 'pump': return '↑ И ↓ ПО ОЧЕРЕДИ: КАЧАТЬ';
     case 'hole': return ship.planks > 0 ? 'ДЕРЖИ ↑ ЗАБИВАТЬ ДОСКИ' : 'ДЕРЖИ ↑ ЗАЛАТАТЬ ПАРУСИНОЙ';
@@ -3269,7 +3272,7 @@ function updateBalls(dt) {
 
 // ---------- Наши пушки ----------
 function resetGuns() {
-  GUNS.forEach((gn, i) => Object.assign(gn, { st:'dirty', rust:0.35, elev:0.35, prog:0, damp:0, broken:false, recoil:0, model:shipParts.guns[i], noAmmoT:0, grease:0.7, gprog:0 }));
+  GUNS.forEach((gn, i) => Object.assign(gn, { st:'dirty', rust:0.35, elev:0.35, prog:0, damp:0, broken:false, recoil:0, model:shipParts.guns[i], noAmmoT:0, grease:0.7, gprog:0, yaw:0 }));
 }
 const RUST_C = new T.Color('#8a4a22'), IRON_C = new T.Color('#2a2a2e');
 function updateGuns(dt) {
@@ -3373,6 +3376,15 @@ function drawFishLine() {
   mark(bw.x, by + 0.06, bw.z, s.fst === 'bite' ? '#ff4040' : '#ffffff', 0.5);
 }
 
+// ---------- Доворот пушки влево-вправо: по 15° в каждую сторону ----------
+const GUN_YAW = 15*Math.PI/180;
+// Rr: +1 вправо, −1 влево (как видит канонир вдоль ствола); без смазки лафет ворочается туже
+function gunTrain(gn, Rr, dt) {
+  if (!Rr || gn.broken || gn.st !== 'loaded' || net.client) return;
+  gn.yaw = clamp((gn.yaw || 0) - Rr*0.32*dt*(0.45 + 0.55*(gn.grease ?? 0.7)), -GUN_YAW, GUN_YAW);
+}
+const gunAtStop = (gn, Rr) => Rr && Math.abs((gn.yaw || 0) - Rr*0.004) >= GUN_YAW - 0.002 && Math.sign(-(gn.yaw || 0)) === Math.sign(Rr);
+
 // ---------- Уход за пушками: сало для лафета, просушка пороха ----------
 const dryWeather = () => env.rain < 0.2 && wind.storm < 0.2;
 function greaseWork(gn, dt, who = crew) {
@@ -3398,6 +3410,7 @@ function gunVisual(models, list) {
   models.forEach((m, i) => {
     const gn = list[i];
     m.grp.position.x = m.side*(1.55 - gn.recoil*0.35);
+    m.grp.rotation.y += ((gn.yaw || 0) - m.grp.rotation.y) * 0.3;
     const th = gn.broken ? -0.25 : 0.12 + gn.elev*0.48;
     m.pivot.rotation.z += (m.side*th - m.pivot.rotation.z) * 0.2;
     m.mat.color.copy(IRON_C).lerp(RUST_C, gn.broken ? 0.2 : gn.rust);
@@ -5296,7 +5309,7 @@ function mateWork(dt) {
       case 'braceL': if (U) input.yard = U > 0 ? -1 : 0.5; break;
       case 'braceR': if (U) input.yard = U > 0 ? 1 : -0.5; break;
       case 'capstan': if (U > 0) input.winch = true; else if (U < 0) input.slack = true; break;
-      case 'gunL': case 'gunR': case 'gunL2': case 'gunR2': if (U < 0 && GUNS[s.gun].st !== 'loaded') greaseWork(GUNS[s.gun], dt, m); else gunWork(GUNS[s.gun], U || (fresh ? m.UA || 0 : 0), dt, m); break;
+      case 'gunL': case 'gunR': case 'gunL2': case 'gunR2': if (U < 0 && GUNS[s.gun].st !== 'loaded') greaseWork(GUNS[s.gun], dt, m); else { gunWork(GUNS[s.gun], U || (fresh ? m.UA || 0 : 0), dt, m); gunTrain(GUNS[s.gun], Rr, dt); } break;
       case 'hole': if (U > 0) { s.prog += dt*holeRate(); if (s.prog >= 1) patchHole(s, true); } break;
       case 'bench': benchWork(s, U, dt, m); break;
       case 'reef': reefWork(s, U, dt, m); break;
@@ -5330,7 +5343,7 @@ function sendSnap() {
     cg:ship.cargo.map(c => GKEY.indexOf(c.good)).join(''),
     ro:ropes.map(rp => rp ? [...anc(rp.bl), r2(rp.L), r2(rp.T)] : 0),
     fl:f ? [f.i, ...anc(f.bl), f.ok ? 1 : 0, r2(f.t), r2(f.dur), r2(f.to.x), r2(f.to.y), r2(f.to.z)] : 0,
-    gu:GUNS.map(g => [GUN_ST.indexOf(g.st), r2(g.prog), r2(g.rust), r2(g.elev), r2(g.damp), g.broken ? 1 : 0, r2(g.recoil), r2(g.grease ?? 0.7), r2(g.gprog || 0)]),
+    gu:GUNS.map(g => [GUN_ST.indexOf(g.st), r2(g.prog), r2(g.rust), r2(g.elev), r2(g.damp), g.broken ? 1 : 0, r2(g.recoil), r2(g.grease ?? 0.7), r2(g.gprog || 0), r3(g.yaw || 0)]),
     ho:holes.map(h => [h.hid, r2(h.x), r2(h.z), r2(h.prog)]),
     fo:foe.on ? [r2(foe.x), r2(foe.z), r3(foe.psi), r2(foe.vx), r2(foe.vz), Math.round(foe.hull), Math.round(foe.sail), FOE_ST.indexOf(foe.state), r2(foe.sink), foeParts.flag.visible ? 1 : 0,
       FOE_KIND.indexOf(foe.kind), NKEY.indexOf(foe.nat), foe.hostile ? 1 : 0] : 0,
@@ -5510,7 +5523,7 @@ function applySnap(S0) {
   // пушки
   S0.gu.forEach((g, i) => {
     const gn = GUNS[i], was = gn.st;
-    gn.st = GUN_ST[g[0]] || 'dirty'; gn.prog = g[1]; gn.rust = g[2]; gn.elev = g[3]; gn.damp = g[4]; gn.broken = !!g[5]; if (g[7] !== undefined) { gn.grease = numIn(g[7], 0, 1); gn.gprog = numIn(g[8], 0, 1); }
+    gn.st = GUN_ST[g[0]] || 'dirty'; gn.prog = g[1]; gn.rust = g[2]; gn.elev = g[3]; gn.damp = g[4]; gn.broken = !!g[5]; if (g[7] !== undefined) { gn.grease = numIn(g[7], 0, 1); gn.gprog = numIn(g[8], 0, 1); } if (g[9] !== undefined) gn.yaw = numIn(g[9], -GUN_YAW, GUN_YAW);
     if (g[6] > gn.recoil + 0.2) gn.recoil = g[6];
     if (crew.st && crew.st.gun === i && was !== 'loaded' && gn.st === 'loaded') toastL('Заряжено! ↑/↓ — прицел, ' + actName() + ' — огонь', 'good', 2200);
   });
@@ -5768,6 +5781,7 @@ const BOT_ROLES = [
   { id:'cook',  st:'galley',  name:'КОК',          tag:'КАМБУЗ',  desc:'ловит рыбу с кормы и варит горячую еду' },
 ];
 const BOT_COL = '#9aa3ad';
+let BOT_TRAIN = 1;    // знак доворота бота к цели
 const bots = [];
 function hireBot(rid, quiet) {
   if (net.client || bots.some(b => b.role.id === rid)) return;
@@ -5921,6 +5935,7 @@ function botAct(b, s, dt) {
       const a = aimLanding(gn), br = a.br;
       const fx = foe.x - br.p.x, fz = foe.z - br.p.z, fd = Math.hypot(fx, fz) || 1;
       if (fd > 30 || (fx*br.hx + fz*br.hz)/fd < 0.6) break;            // пират не с этого борта или далеко
+      { const cr = br.hx*fz - br.hz*fx; if (Math.abs(cr)/fd > 0.04) gunTrain(gn, cr > 0 ? BOT_TRAIN : -BOT_TRAIN, dt); }   // доворот на пирата
       if (a.hitFoe) { if (b.fireCd <= 0) { fireGun(gn, b); b.fireCd = 1.2; } break; }
       const ld = (a.lx - br.p.x)*br.hx + (a.lz - br.p.z)*br.hz;            // недолёт — поднять ствол, перелёт — опустить
       gunWork(gn, ld < fd ? 1 : -1, dt, b);
@@ -6965,18 +6980,29 @@ function frame(now) {
   const gunSt = inGame && crew.st && crew.st.gun !== undefined && !GUNS[crew.st.gun].broken ? GUNS[crew.st.gun] : null;
   // правый стик: у пушки — взгляд влево-вправо (и прицел вверх-вниз, это в updateCrew), иначе — поворот камеры и зум
   const lookOn = state === 'play' && !isMenuState();
+  const helmZoom = !gunSt && !crew.ally && crew.st && crew.st.id === 'helm' && viewSize <= 10.05;
   if (lookOn && !(gunSt)) {
-    if (input.lookX) lookYaw = angDiff(0, lookYaw - input.lookX*2.4*dt);
+    if (input.lookX && !helmZoom) lookYaw = angDiff(0, lookYaw - input.lookX*2.4*dt);
     if (Math.abs(input.aim) > 0.3) { viewSize = clamp(viewSize*(1 - input.aim*dt*0.6), 10, QUAL[S.quality].maxView); applyCam(); }
   }
-  fpLook += ((gunSt && lookOn ? input.lookX*1.05 : 0) - fpLook) * Math.min(1, dt*8);
+  fpLook += (((gunSt || helmZoom) && lookOn ? input.lookX*(gunSt ? 1.05 : 1.4) : 0) - fpLook) * Math.min(1, dt*8);
   let ftx = ship.x, ftz = ship.z, wantYaw = (S.cam === 'iso' ? Math.PI/4 : (crew.ally && ally.on ? ally.psi : ship.psi) + Math.PI) + lookYaw, yawK = S.cam === 'iso' ? 3 : 1.6;
-  if (input.lookX && !gunSt) yawK = 12;
+  if (input.lookX && !gunSt && !helmZoom) yawK = 12;
   if (inGame && crew.ally && ally.on) { ftx = ally.x; ftz = ally.z; }
   else if (inGame) { sailor.g.getWorldPosition(_q); ftx = _q.x; ftz = _q.z; }
   // у пушки — вид от первого лица: глаза матроса за лафетом, смотрим вдоль ствола
-  fpOn = !!gunSt && (state === 'play' || state === 'pause');
-  if (fpOn) {
+  // у штурвала: приблизь камеру до упора — вид глазами рулевого на море впереди
+  const helmFp = (state === 'play' || state === 'pause') && !!helmZoom;
+  if (helmFp && !helmFpWas) toastL('Вид от рулевого. Отдали камеру колесом или −, чтобы вернуться', '', 2400);
+  helmFpWas = helmFp;
+  fpOn = (!!gunSt || helmFp) && (state === 'play' || state === 'pause');
+  if (helmFp) {
+    shipG.localToWorld(_fe.set(STN.helm.x, deckY(STN.helm.z) + 1.75, STN.helm.z - 0.2));
+    const f = shipFwd(), a = Math.atan2(f.x, f.z) + fpLook;
+    fpCam.position.copy(_fe);
+    fpCam.lookAt(_fe.x + Math.sin(a)*30, _fe.y - 0.6, _fe.z + Math.cos(a)*30);
+    ftx = _fe.x + Math.sin(a)*20; ftz = _fe.z + Math.cos(a)*20;
+  } else if (fpOn) {
     const m = gunSt.model, br = barrel(m);
     m.grp.localToWorld(_fe.set(-m.side*0.62, 1.12, 0));
     const pitch = br.th*0.55 - 0.03;
