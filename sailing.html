@@ -38,6 +38,8 @@
     box-shadow:0 0 0 3px #1b1030, 6px 6px 0 3px rgba(0,0,0,.25); padding:8px; z-index:2; pointer-events:none;
     font-size:8px; line-height:1.6; color:#fff3d6; }
   #compass { display:block; width:162px; height:162px; image-rendering:pixelated; margin:0 auto 6px; }
+  #modeTag { text-align:center; color:#8be04e; margin:-3px 0 2px; letter-spacing:1px; }
+  #modeTag.cap { color:#ffd84a; }
   .bar { display:flex; align-items:center; gap:6px; margin-top:4px; }
   .bar .lab { width:58px; color:#ffd84a; white-space:nowrap; }
   .bar .trk { flex:1; height:10px; background:#101018; border:2px solid rgba(255,243,214,.4); position:relative; overflow:hidden; }
@@ -256,6 +258,7 @@
 </div>
 <div id="helm">
   <canvas id="compass" width="81" height="81"></canvas>
+  <div id="modeTag">АРКАДА</div>
   <div class="bar"><span class="lab">РУЛЬ</span><span class="trk"><span class="fill" id="bRudder"></span><span class="mid"></span></span><span class="val" id="vRudder">0</span></div>
   <div class="bar"><span class="lab">РЕЯ</span><span class="trk"><span class="fill" id="bYard"></span><span class="mid"></span></span><span class="val" id="vYard">0</span></div>
   <div class="bar"><span class="lab">ПАРУС</span><span class="trk"><span class="fill" id="bArea"></span></span><span class="val" id="vArea">0</span></div>
@@ -402,16 +405,20 @@ const angDiff = (a,b) => { let d = b - a; while (d > Math.PI) d -= 2*Math.PI; wh
 const TOUCH = matchMedia('(pointer:coarse)').matches;
 
 // ================= Настройки =================
-const S = Object.assign({ cam:'iso', assist:1, quality: TOUCH ? 0 : 1, sound:1 },
+const S = Object.assign({ cam:'iso', mode:'arcade', assist:2, quality: TOUCH ? 0 : 1, sound:1 },
   (() => { try { return JSON.parse(localStorage.getItem('voxSailSettings')) || {}; } catch (e) { return {}; } })());
 const saveSettings = () => { try { localStorage.setItem('voxSailSettings', JSON.stringify(S)); } catch (e) {} };
 const OPTS = [
+  { k:'mode', label:'РЕЖИМ', vals:['arcade','captain'], names:['АРКАДА','КАПИТАН'],
+    desc:['Для новичков. Корабль быстрее и послушнее руля, удары о берег и причал почти не ломают корпус, парус не рвётся, канаты крепче, припасы тратятся медленнее. Рея по умолчанию поворачивается сама. В команде режим выбирает капитан.',
+          'Полная физика, как в жизни: ход и поворот без поблажек, удары ломают корпус, шквал рвёт парус, канаты лопаются. Рея по умолчанию только на брасах, без подсказок. В команде режим выбирает капитан.'] },
   { k:'cam', label:'КАМЕРА', vals:['iso','chase'], names:['ИЗОМЕТРИЯ','ЗА КОРМОЙ'],
     desc:['Мир под углом, как в змейке. Карта повёрнута так же, как экран.',
           'Камера всегда смотрит с кормы, нос корабля направлен вверх экрана.'] },
-  { k:'assist', label:'РЕЯ', vals:[0,1], names:['БЕЗ ПОДСКАЗКИ','ПОДСКАЗКА'],
+  { k:'assist', label:'РЕЯ', vals:[0,1,2], names:['БЕЗ ПОДСКАЗКИ','ПОДСКАЗКА','САМА'],
     desc:['Брасы тянешь сам, никаких подсказок. Для настоящих морских волков.',
-          'Брасы тянешь сам, а на компасе пунктиром показан лучший угол реи.'] },
+          'Брасы тянешь сам. На компасе пунктиром лучший угол реи, а по кругу цветом курсы: зелёный — ветер несёт хорошо, красный — против ветра не пройти.',
+          'Рея сама встаёт под ветер, когда у брасов никого нет. Компас показывает лучший угол реи и хорошие курсы. Возьмёшься за брас — тянешь сам.'] },
   { k:'quality', label:'ВОЛНЫ', vals:[0,1,2], names:['ПРОСТЫЕ','ОБЫЧНЫЕ','МНОГО'],
     desc:['Меньше воксельных волн вокруг корабля. Для слабых телефонов.',
           'Обычное море.', 'Большое воксельное море, можно сильнее отдалить камеру. Нужен мощный компьютер.'] },
@@ -421,7 +428,22 @@ const OPTS = [
           'Слева кнопки ▲◀▶▼ как раньше. Правый джойстик прицела и обзора остаётся.'] },
 ];
 if (S.touch !== 'btn') S.touch = 'stick';
-if (S.assist > 1) S.assist = 1;
+if (![0,1,2].includes(S.assist)) S.assist = 1;
+if (S.mode !== 'captain') S.mode = 'arcade';
+// Режим управления. Аркада прощает ошибки и идёт быстрее, капитан — полная физика.
+// spd — тяга паруса, turn — сила руля, dmg — урон от ударов, bump — с какой скорости удар ломает корпус,
+// tough — запас паруса при шквале, rope — прочность каната, sup — расход припасов и рост цинги, leak — течь из пробоин
+const MODE_P = {
+  arcade:  { spd:1.2, turn:1.35, dmg:0.35, bump:1.5, tough:1.6, rope:1.6, sup:0.6, leak:0.6 },
+  captain: { spd:1,   turn:1,    dmg:1,    bump:1,   tough:1,   rope:1,   sup:1,   leak:1 },
+};
+const MODE_NAME = { arcade:'АРКАДА', captain:'КАПИТАН' };
+const MODE_ASSIST = { arcade:2, captain:0 };       // какая рея ставится при смене режима
+// в команде режим и авторею решает капитан (он считает физику), гость берёт их из снимка
+const shipMode = () => net.client ? (net.hostMode || 'arcade') : S.mode;
+const MP = () => MODE_P[shipMode()] || MODE_P.arcade;
+const autoTrim = () => net.client ? !!net.hostTrim : S.assist === 2;
+const ropeBreak = () => ROPE_BREAK * MP().rope;
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -1400,6 +1422,14 @@ function bestYard(Af, Ar) {
   for (let b=-YARD_MAX; b<=YARD_MAX+1e-6; b+=0.035) { const f = sailForce(Af, Ar, b, 1).Ff; if (f > best) { best = f; bb = b; } }
   return { b:bb, f:best };
 }
+// насколько хорош курс, если ветер дует под углом rel к носу (0 — в корму, π — в нос). 0..1 по лучшей рее, без учёта своего хода
+const COURSE_K = (() => {
+  const n = 72, out = new Float32Array(n); let mx = 0;
+  for (let i=0;i<n;i++) { const t = i/n*Math.PI*2; out[i] = Math.max(0, bestYard(Math.cos(t), Math.sin(t)).f); mx = Math.max(mx, out[i]); }
+  for (let i=0;i<n;i++) out[i] /= mx || 1;
+  return out;
+})();
+function courseK(rel) { const n = COURSE_K.length; let i = Math.round(rel/(Math.PI*2)*n) % n; if (i < 0) i += n; return COURSE_K[i]; }
 function apparent() {
   const wv = windVec(), f = shipFwd(), r = shipRight();
   const vx = f.x*ship.u + r.x*ship.v, vz = f.z*ship.u + r.z*ship.v;
@@ -1420,27 +1450,28 @@ function physicsStep(dt) {
   const aIn = input.sail;
   ship.areaT = clamp(ship.areaT + aIn*0.45*dt, 0, 1);
   ship.area += clamp(ship.areaT - ship.area, -0.6*dt, 0.6*dt);
-  const ap = apparent();
-  // рея: брасы у бортов
-  ship.yard = clamp(ship.yard + input.yard*0.8*dt, -YARD_MAX, YARD_MAX);
+  const ap = apparent(), mp = MP();
+  const best = bestYard(ap.Af, ap.Ar);
+  // рея: брасы у бортов; с авторей она сама идёт к лучшему углу, пока у брасов никого
+  if (input.yard) ship.yard = clamp(ship.yard + input.yard*0.8*dt, -YARD_MAX, YARD_MAX);
+  else if (autoTrim() && ship.area > 0.02) ship.yard += clamp(best.b - ship.yard, -0.8*dt, 0.8*dt);
 
   const eff = 0.3 + 0.7*ship.sail/100;
   const F = sailForce(ap.Af, ap.Ar, ship.yard, ship.area*eff);
   ship.F = F;
-  const best = bestYard(ap.Af, ap.Ar);
   ship.thrust = ship.area <= 0.02 ? 0 : best.f > 0.01 ? clamp(F.Ff / (best.f * ship.area * eff), -1, 1) : (F.Ff < -0.01 ? -1 : 0);
   // нагрузка на парус: при шквале с полными парусами он рвётся
-  const load = Math.abs(F.F) / (KS * 64 * 1.4 * 1.25 * SAIL_TOUGH[ship.up.sail - 1]);
+  const load = Math.abs(F.F) / (KS * 64 * 1.4 * 1.25 * SAIL_TOUGH[ship.up.sail - 1] * mp.tough);
   if (load > 1 && ship.sail > 0) {
     ship.sail = Math.max(0, ship.sail - (load-1)*dt*22);
     if (!ship.tearWarn || simT - ship.tearWarn > 6) { ship.tearWarn = simT; toast('Парус трещит! Убавь паруса', 'bad', 2500); sfx('tear'); }
   }
   const m = 1 + ship.cargo.length*0.07 + ship.water*0.008;
-  const sk = SAIL_K[ship.up.sail - 1];
+  const sk = SAIL_K[ship.up.sail - 1] * mp.spd;
   let Ff = F.Ff*sk, Fr = F.Fr*sk, tau = 0;
   // руль поворачивает корабль только на ходу (и чуть-чуть без хода)
   const sgn = ship.u >= -0.05 ? 1 : -1;
-  tau += 0.42 * ship.rudder * (0.22 + Math.abs(ship.u)*0.55) * sgn * m * 1.0;
+  tau += 0.42 * ship.rudder * (0.22 + Math.abs(ship.u)*0.55) * sgn * m * mp.turn;
   // канаты
   for (let i=0;i<2;i++) {
     const rp = ropes[i]; if (!rp) continue;
@@ -1460,8 +1491,8 @@ function physicsStep(dt) {
       Ff += ff; Fr += fr; tau += (ATTACH[i].f*fr - ATTACH[i].r*ff) * 0.12;
       if (rp.bl.foe) { foe.F.x -= fx; foe.F.z -= fz; }
     }
-    if (rp.T > ROPE_BREAK) { ropes[i] = null; toast('Канат лопнул! ' + (i ? 'Кормовой' : 'Носовой') + ' конец в воде', 'bad', 3000); sfx('snap'); const bp = attachWorld(i); splash(bp.x, bp.z, 10); }
-    else if (rp.T > ROPE_BREAK*0.65 && Math.random() < dt*3) sfx('creak');
+    if (rp.T > ropeBreak()) { ropes[i] = null; toast('Канат лопнул! ' + (i ? 'Кормовой' : 'Носовой') + ' конец в воде', 'bad', 3000); sfx('snap'); const bp = attachWorld(i); splash(bp.x, bp.z, 10); }
+    else if (rp.T > ropeBreak()*0.65 && Math.random() < dt*3) sfx('creak');
   }
   { const acc = { Ff:0, Fr:0, tau:0 }; boatForce(dt, acc); Ff += acc.Ff; Fr += acc.Fr; tau += acc.tau; }
   // граница карты
@@ -1537,7 +1568,13 @@ function collide(prev, dt) {
 let lastHit = 0;
 function hit(sp, w, msg) {
   if (simT - lastHit < 0.6) return; lastHit = simT;
-  const dmg = Math.max(1, Math.round((sp - 0.8) * 14 * ARMOR[(ship.up ? ship.up.hull : 1) - 1]));
+  const mp = MP();
+  // в аркаде лёгкий удар только царапает борт
+  if (sp < 0.9*mp.bump) {
+    if (!ship.softHit || simT - ship.softHit > 4) { ship.softHit = simT; toast(msg.replace('!', '.') + ' Корпус цел, но подходи медленнее', 'warn', 2000); }
+    sfx('thud'); shake = 0.15; return;
+  }
+  const dmg = Math.max(1, Math.round((sp - 0.8*mp.bump) * 14 * ARMOR[(ship.up ? ship.up.hull : 1) - 1] * mp.dmg));
   ship.hull = Math.max(0, ship.hull - dmg);
   toast(msg + ' Корпус −' + dmg + '%', 'bad', 2200); sfx('thud'); shake = 0.35;
   for (let i=0;i<10;i++) spawn(w.x, 0.6, w.z, R(-2,2), R(1,3.5), R(-2,2), R(0.5,0.9), i%2 ? '#7a4e2b' : '#eaf6ff');
@@ -1640,7 +1677,7 @@ function drawRopes() {
     const rp = ropes[i]; if (!rp) continue;
     const w = attachWorld(i), d = Math.hypot(rp.bl.x - w.x, rp.bl.z - w.z);
     const slack = Math.max(0, rp.L - d), sag = 0.08 + slack*0.6;
-    const col = rp.T > ROPE_BREAK*0.65 ? '#e05040' : '#c8a46a';
+    const col = rp.T > ropeBreak()*0.65 ? '#e05040' : '#c8a46a';
     drawCurve({ x:w.x, y:w.y, z:w.z }, { x:rp.bl.x, y:rp.bl.y, z:rp.bl.z }, Math.min(sag, 2.5), col);
   }
   if (flying) {
@@ -1901,13 +1938,15 @@ const TUT = [
   'Отлично! Купи здесь табак и отвези в Порт-Роял. Цель: накопить <b>600 золота</b> на второй корабль.',
 ];
 const keyText = s => s.replace(/\{E\}/g, actName()).replace(/\{MOVE\}/g, TOUCH ? (S.touch === 'btn' ? 'кнопками <b>▲◀▶▼</b>' : '<b>левым джойстиком</b>') : pad.on ? '<b>левым стиком</b>' : '<b>WASD</b> или стрелками');
-function setTut(n) { tut = n; tutShownAt = simT; if (tut < TUT.length) showHint(keyText(TUT[tut])); }
+const TUT3_AUTO = 'Рея поворачивается сама (её можно и тянуть <b>БРАСАМИ</b> у бортов). Рули на корме у <b>ШТУРВАЛА</b>: <b>←/→</b>. Держи нос на <b>зелёную</b> дугу компаса: туда ветер несёт лучше всего. Голубая стрелка — ветер.';
+const tutText = n => n === 3 && autoTrim() ? TUT3_AUTO : TUT[n];
+function setTut(n) { tut = n; tutShownAt = simT; if (tut < TUT.length) showHint(keyText(tutText(tut))); }
 function tutTargets() {
   if (state !== 'play') return [];
   if (tut === 1 && !foe.on) return [ropes[0] ? 'bow' : null, ropes[1] ? 'stern' : null];
   if (tut === 0 || tut === 7) return crew.onLand ? [] : crew.carry ? (tut === 0 ? ['hold'] : ['tavern']) : (tut === 0 ? ['tavern'] : ['hold']);
   if (tut === 2 || tut === 5) return ['halyard'];
-  if (tut === 3) return ship.thrust < 0.6 ? ['braceL','braceR'] : ['helm'];
+  if (tut === 3) return ship.thrust < 0.6 && !autoTrim() ? ['braceL','braceR'] : ['helm'];
   if (tut === 4) return ['mast'];
   if (tut === 6) return !ropes[0] ? ['bow'] : !ropes[1] ? ['stern'] : ['capstan'];
   const t = [];
@@ -1964,7 +2003,16 @@ function setBar(id, frac, center=false, color=null) {
   else { el.style.left = '0'; el.style.width = clamp(frac,0,1)*100 + '%'; }
   if (color) el.style.background = color;
 }
+function updateModeTag() {
+  const el = $('modeTag'); if (!el) return;
+  const m = shipMode(), tr = autoTrim();
+  const t = MODE_NAME[m] + (tr ? ' · РЕЯ САМА' : '');
+  if (el.textContent !== t) el.textContent = t;
+  el.classList.toggle('cap', m === 'captain');
+  const ms = 'НАСТРОЙКИ · ' + MODE_NAME[m]; if ($('mSettings').textContent !== ms) $('mSettings').textContent = ms;
+}
 function updateHud() {
+  updateModeTag();
   setTxt('gold', String(gold));
   setTxt('cargo', ship.cargo.length + '/' + cap() + (ship.cargo.length ? ' ' + GOODS[ship.cargo[0].good].name : ''));
   setTxt('speed', knots(Math.hypot(ship.u, ship.v)));
@@ -1991,7 +2039,7 @@ function updateHud() {
   let html = '';
   for (let i=0;i<2;i++) {
     const rp = ropes[i]; if (!rp) continue;
-    const k = clamp(rp.T / ROPE_BREAK, 0, 1);
+    const k = clamp(rp.T / ropeBreak(), 0, 1);
     html += '<div class="bar"><span class="lab">' + ROPE_NAMES[i] + '</span><span class="trk"><span class="fill" style="width:' + (k*100) + '%;background:' + (k > 0.65 ? '#ff6b6b' : k > 0.35 ? '#ffd84a' : '#c8a46a') + '"></span></span><span class="val">' + rp.L.toFixed(0) + 'м</span></div>';
   }
   html += '<div class="sup">ЛИМОНЫ ' + Math.ceil(ship.limes) + ' · ДОСКИ ' + ship.planks + '</div><div class="sup">ФЛАГ: ' + FLAG_NAME[ship.flag] + '</div>';
@@ -2096,9 +2144,20 @@ function drawCompass() {
   line(g, sx, sy, tx, ty, '#8fd3ff', 2);
   line(g, tx, ty, tx - ux*5 - uy*4, ty - uy*5 + ux*4, '#8fd3ff', 2);
   line(g, tx, ty, tx - ux*5 + uy*4, ty - uy*5 - ux*4, '#8fd3ff', 2);
+  // хорошие курсы к ветру (подсказка): цветная дуга по кругу. Зелёный — ветер несёт, жёлтый — слабо, красный — против ветра не пройти
+  const hintOn = S.assist >= 1 || autoTrim();
+  if (hintOn) {
+    const wa = Math.atan2(wr, wf);                    // куда дует ветер относительно носа (по часовой)
+    for (let a=0;a<64;a++) {
+      const t = a/64*Math.PI*2, k = courseK(wa - t);
+      g.fillStyle = k > 0.75 ? '#8be04e' : k > 0.4 ? '#ffd84a' : k > 0.12 ? '#ff9a4a' : '#ff5a5a';
+      const x = C + Math.sin(t)*33, y = C - Math.cos(t)*33;
+      g.fillRect(Math.round(x), Math.round(y), a%2 ? 1 : 2, a%2 ? 1 : 2);
+    }
+  }
   // лучший угол реи (подсказка)
   const ap = apparent();
-  if (S.assist === 1 && ship.area > 0.02) {
+  if (hintOn && ship.area > 0.02) {
     const b = bestYard(ap.Af, ap.Ar).b, cx = Math.cos(b), sy2 = Math.sin(b);
     for (let k=-17;k<=17;k+=3) g.fillStyle = '#fff3d6', g.fillRect(Math.round(C + cx*k), Math.round(C - 4 + sy2*k), 1, 1);
   }
@@ -2280,12 +2339,16 @@ $('opts').addEventListener('click', e => {
   const i = +row.dataset.i, o = OPTS[i]; selOpt = i;
   const d = e.target.dataset.d ? +e.target.dataset.d : 1;
   const vi = (o.vals.indexOf(S[o.k]) + d + o.vals.length) % o.vals.length;
-  S[o.k] = o.vals[vi]; saveSettings();
+  S[o.k] = o.vals[vi];
+  if (o.k === 'mode') { S.assist = MODE_ASSIST[S.mode]; if (net.host && net.started) toast('Режим корабля: ' + MODE_NAME[S.mode], '', 2200); if (net.host && !net.started) sendLobby(); }
+  if (o.k === 'mode' || o.k === 'assist') updateModeTag();
+  saveSettings();
   if (o.k === 'quality') { buildWater(); zoomBy(1); }
   if (o.k === 'touch') { touchMode(); tsk.mx = tsk.my = 0; }
   renderOpts();
 });
 $('helpText').innerHTML = [
+  '<div><i>РЕЖИМ.</i> В <b>НАСТРОЙКАХ</b> выбирается <b>АРКАДА</b> или <b>КАПИТАН</b>, режим виден под компасом. <b>АРКАДА</b> для новичков: корабль быстрее и лучше слушается руля, лёгкие удары о берег и причал не ломают корпус, парус не рвётся в обычный шквал, канаты крепче, еда и вода тратятся медленнее, рея сама встаёт под ветер. <b>КАПИТАН</b> — полная физика без поблажек. Цветная дуга на компасе показывает курсы: <b>зелёный</b> — ветер несёт хорошо, <b>красный</b> — против ветра не пройти. В команде режим выбирает капитан.</div>',
   '<div><i>ЦЕЛЬ.</i> Вози грузы между портами и накопи <b>600 золота</b> на второй корабль. Ром дёшев в Порт-Рояле и дорог в Бухте Чаек, табак наоборот.</div>',
   '<div><i>ТЫ МАТРОС.</i> Ходи по палубе <b>WASD</b> или стрелками. У каждой снасти светится метка: подойди и нажми <b>E</b> (или <b>пробел</b>), чтобы взяться. Теми же стрелками работаешь на посту, <b>E</b> — отойти. Нажмёшь стрелку вбок — отпустишь снасть и пойдёшь.</div>',
   '<div><i>ШТУРВАЛ</i> на корме — <b>←/→</b>. Отошёл — штурвал остаётся как был. Без хода корабль почти не поворачивает.</div>',
@@ -2342,6 +2405,7 @@ function goMenu(title, msg, playLabel='ИГРАТЬ') {
   $('mLeave').classList.toggle('hidden', !net.active);
   $('mBots').classList.toggle('hidden', !started || state === 'over');
   $('mLeave').textContent = net.host ? 'ЗАКРЫТЬ КОМАНДУ' : 'ВЫЙТИ ИЗ КОМАНДЫ';
+  updateModeTag();
   showPanel('menu'); showOverlay(true); hideHint();
 }
 function togglePause() {
@@ -3036,7 +3100,7 @@ function pumpStroke() {
 }
 function updateHoles(dt) {
   if (net.client) return;
-  ship.water = Math.min(100, ship.water + holes.length*1.0*dt + (ship.hull < 25 ? 0.25*dt : 0));
+  ship.water = Math.min(100, ship.water + (holes.length*1.0*dt + (ship.hull < 25 ? 0.25*dt : 0)) * MP().leak);
   for (const h of holes) if (Math.random() < dt*8) { const w = shipG.localToWorld(_g1.set(h.x, deckY(h.z), h.z)); spawn(w.x, w.y, w.z, R(-0.4,0.4), R(1.5,2.6), R(-0.4,0.4), R(0.3,0.5), '#9fd4ff', false, 0.7); }
   if (shipParts.pumpH) { const pu = crew.st && crew.st.id === 'pump' ? (input.up ? 0.5 : input.dn ? -0.5 : 0) : 0; shipParts.pumpH.rotation.x += (pu - shipParts.pumpH.rotation.x)*Math.min(1, dt*12); }
   if (ship.water > 50 && (!ship.waterWarn || simT - ship.waterWarn > 10)) { ship.waterWarn = simT; toast('Трюм заливает! Заделай пробоины и качай помпу', 'bad', 2600); }
@@ -3065,15 +3129,15 @@ function supWarn(key, msg, kind = 'warn', every = 25) {
 }
 function updateSupplies(dt, moored) {
   if (net.client || state !== 'play') return;
-  const n = crewMouths();
+  const n = crewMouths(), sk = MP().sup;
   if (moored) {
     ship.seaT = 0;
     ship.scurvy = Math.max(0, ship.scurvy - dt*1.5);           // на берегу свежая еда
     ship.starve = Math.max(0, ship.starve - dt*3);
   } else {
     ship.seaT += dt;
-    ship.food = Math.max(0, ship.food - dt*n*EAT);
-    ship.fresh = Math.max(0, ship.fresh - dt*n*DRINK);
+    ship.food = Math.max(0, ship.food - dt*n*EAT*sk);
+    ship.fresh = Math.max(0, ship.fresh - dt*n*DRINK*sk);
     // порча: вода в трюме и шторм
     const spoil = ship.food*dt*(0.003*clamp(ship.water/100, 0, 1) + 0.0006*wind.storm);
     ship.food = Math.max(0, ship.food - spoil);
@@ -3083,19 +3147,19 @@ function updateSupplies(dt, moored) {
     if (rk > 0.35 && ship.fresh < SUP.fresh) { ship.fresh = Math.min(SUP.fresh, ship.fresh + dt*0.25*rk); supWarn('rain', 'Дождь: матросы набирают воду в бочки', 'good', 60); }
     // цинга
     if (ship.limes > 0) { ship.limes = Math.max(0, ship.limes - dt*n*0.004); ship.scurvy = Math.max(0, ship.scurvy - dt*0.3); }
-    else if (ship.seaT > 150) {
-      ship.scurvy = Math.min(100, ship.scurvy + dt*0.25);
+    else if (ship.seaT > 150/sk) {
+      ship.scurvy = Math.min(100, ship.scurvy + dt*0.25*sk);
       if (ship.scurvy > 5) supWarn('scurvy', 'У команды цинга: кровоточат дёсны, работа идёт медленнее. Нужны лимоны или берег', 'bad', 45);
     }
     // голод и жажда
     if (starving()) {
-      ship.starve = Math.min(100, ship.starve + dt*(ship.fresh <= 0 ? 1.3 : 0.83));
+      ship.starve = Math.min(100, ship.starve + dt*(ship.fresh <= 0 ? 1.3 : 0.83)*sk);
       supWarn('starve', ship.fresh <= 0 ? 'Кончилась пресная вода! Команда слабеет: ищи порт или жди дождя' : 'Кончилась еда! Команда слабеет: держи курс к порту', 'bad', 20);
     } else ship.starve = Math.max(0, ship.starve - dt*2);
     if (ship.scurvy >= 100) ship.starve = Math.min(100, ship.starve + dt*0.5);
     if (ship.food < 10 || ship.fresh < 10) battleHint('sup', '<b>Припасы на исходе.</b> Еда и пресная вода — вверху, <b>ЕДА/ВОДА</b>. Пополни их в любом порту кнопкой <b>ПРИПАСЫ</b>.');
-    if (ship.food > 0 && ship.food < n*EAT*45) supWarn('food', 'Еды осталось меньше чем на минуту. Пополни припасы в порту');
-    if (ship.fresh > 0 && ship.fresh < n*DRINK*45) supWarn('fresh', 'Пресной воды осталось меньше чем на минуту');
+    if (ship.food > 0 && ship.food < n*EAT*sk*45) supWarn('food', 'Еды осталось меньше чем на минуту. Пополни припасы в порту');
+    if (ship.fresh > 0 && ship.fresh < n*DRINK*sk*45) supWarn('fresh', 'Пресной воды осталось меньше чем на минуту');
     if (ship.starve >= 100) { ship.sinkMsg = 'Обессилевшая от голода команда не удержала корабль: его выбросило на рифы.'; sink(); }
   }
   // дух команды: голод, жажда и цинга
@@ -3952,7 +4016,15 @@ function lobbyList() {
   for (const m of net.mates.values()) L.push({ id:m.id, n:m.nick, ci:m.ci, cap:0 });
   return L;
 }
-function sendLobby() { if (!net.host) return; net.lobbyPl = lobbyList(); netPub({ t:'lobby', players:net.lobbyPl, started:net.started ? 1 : 0 }); if (!net.started) renderLobby(); }
+function sendLobby() { if (!net.host) return; net.lobbyPl = lobbyList(); netPub({ t:'lobby', players:net.lobbyPl, started:net.started ? 1 : 0, md:modeWire() }); if (!net.started) renderLobby(); }
+// режим корабля для гостей: [0 аркада / 1 капитан, авторея 0/1]
+const modeWire = () => [S.mode === 'captain' ? 1 : 0, S.assist === 2 ? 1 : 0];
+function applyModeWire(md) {
+  if (!Array.isArray(md)) return;
+  const m = md[0] === 1 ? 'captain' : 'arcade', tr = md[1] === 1;
+  if (net.hostMode && net.hostMode !== m) toast('Капитан выбрал режим ' + MODE_NAME[m], '', 2600);
+  net.hostMode = m; net.hostTrim = tr;
+}
 function hostStart() {
   if (!net.host || !net.active || net.started) return;
   net.started = true;
@@ -3974,6 +4046,7 @@ function renderLobby() {
   $('lobbyHint').textContent = net.host
     ? (L.length > 1 ? 'Все на борту? Жми СТАРТ. Опоздавшие смогут зайти по коду и во время плавания.' : 'Ждём матросов. Можно начать и одному: друзья зайдут по коду потом.')
     : net.lobbyStarted ? 'Игра уже идёт: поднимаемся на борт…' : 'Ждём, пока капитан нажмёт СТАРТ…';
+  $('lobbyHint').textContent += ' Режим: ' + MODE_NAME[shipMode()] + (net.host ? ' (меняется в НАСТРОЙКАХ).' : ', его выбирает капитан.');
 }
 function inLobbyPanel() { return !$('panelLobby').classList.contains('hidden') && !$('overlay').classList.contains('hidden'); }
 function hostCleanup() {
@@ -4118,7 +4191,7 @@ function sendSnap() {
     fo:foe.on ? [r2(foe.x), r2(foe.z), r3(foe.psi), r2(foe.vx), r2(foe.vz), Math.round(foe.hull), Math.round(foe.sail), FOE_ST.indexOf(foe.state), r2(foe.sink), foeParts.flag.visible ? 1 : 0,
       FOE_KIND.indexOf(foe.kind), NKEY.indexOf(foe.nat), foe.hostile ? 1 : 0] : 0,
     rp:[...NKEY.map(n => Math.round(ship.rep[n]*10)/10), ship.flag, ship.letters.eng ? 1 : 0, ship.letters.spa ? 1 : 0],
-    up:UPG.map(u => ship.up[u.k]), sd:ship.sold || 0,
+    up:UPG.map(u => ship.up[u.k]), sd:ship.sold || 0, md:modeWire(),
     fg:foe.on ? foeGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     pi:foe.on ? pirates.map(p => [r2(p.x), r2(p.z), r2(p.face), p.hp, p.alive ? 1 : 0, r2(p.atk), p.moving ? 1 : 0]) : 0,
     ba:balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner === 'me' ? 1 : 0]),
@@ -4146,7 +4219,7 @@ function clientLobby(msg) {
   if (!net.connecting && !net.inLobby) return;
   if (!msg.players.some(p => p.id === net.id)) { if (!net.started) netPub({ t:'join', n:nickName() }); return; }
   net.lobbyPl = msg.players.slice(0, 8).map(p => ({ id:String(p.id), n:cleanNick(p.n), ci:p.ci | 0, cap:p.cap ? 1 : 0 }));
-  net.lobbyStarted = !!msg.started; net.lastSnap = performance.now(); net.hostId = msg.id;
+  net.lobbyStarted = !!msg.started; net.lastSnap = performance.now(); net.hostId = msg.id; applyModeWire(msg.md);
   if (!net.inLobby) {
     net.inLobby = true; net.connecting = false; net.active = true;
     clearTimeout(net.joinT); clearInterval(net.joinIv); netMsg('');
@@ -4245,6 +4318,7 @@ function applySnap(S0) {
   net.myCi = me[2] | 0;
   if (S0.ep !== net.hostEp) { if (net.hostEp >= 0) clientReset(); net.hostEp = S0.ep; }
   net.hostGs = S0.gs;
+  applyModeWire(S0.md);
   // время и погода
   net.simTT = S0.T; if (Math.abs(simT - S0.T) > 2) simT = S0.T;
   const w = S0.w; wind.th = w[0]; wind.str = w[1]; wind.storm = w[2]; wind.waveDir = w[3]; wind.amp = w[4]; if (w[5] !== undefined) { wind.nextShift = w[5]; wind.squallT = w[6]; wind.squall = w[7] ? 1 : 0; }
@@ -5113,7 +5187,7 @@ function frame(now) {
       }
     }
     if (state === 'sinking' && ship.sinking > 3.2 && !net.client) { state = 'over'; goMenu('КОРАБЛЬ<br>ЗАТОНУЛ', ship.sinkMsg + ' Золото: ' + gold + '.', 'ЕЩЁ РАЗ'); }
-    if (bHintT && simT > bHintT) { bHintT = 0; if (tut < TUT.length) showHint(keyText(TUT[tut])); else hideHint(); }
+    if (bHintT && simT > bHintT) { bHintT = 0; if (tut < TUT.length) showHint(keyText(tutText(tut))); else hideHint(); }
   } else if (state === 'menu') simT += dt*0.6, updateWind(0);
   if (!running) pollPad();
   updateShipVisual(dt);
