@@ -3393,26 +3393,45 @@ function fishWork(s, U, dt, who) {
       if (s.ft <= 0) { s.fst = 'wait'; s.ft = fishWait(); }
       break;
     case 'wait':
+      if (U > 0 && s.armed && who === crew) {   // подсёк, когда поплавок ещё не нырнул: рыба пугается
+        s.armed = false; s.ft = fishWait() + 2; s.nib = 0; toastL('Рано подсёк, рыба ушла. Жди, пока поплавок нырнёт', 'warn', 1800); break;
+      }
       if (U <= 0) s.armed = true;
       if (sp > 3.5) { stMsg(s, who, 'На таком ходу рыба не клюёт. Убавь ход'); break; }
       s.ft -= dt;
+      s.nib = Math.max(0, (s.nib || 0) - dt);
+      if (s.ft < 2.5 && !s.nib && Math.random() < dt*0.9) s.nib = 0.3;      // рыба трогает наживку: поплавок вздрагивает
       if (s.ft <= 0) { s.fst = 'bite'; s.ft = 1.3; sfx('click'); if (who === crew) toastL('Клюёт! Подсекай ' + (TOUCH ? '▲' : '↑'), 'good', 1300); }
       break;
     case 'bite':
       s.ft -= dt;
-      if (U > 0 && s.armed) { s.fst = 'reel'; s.prog = 0; s.slack = 0; who.work = true; break; }
+      if (U > 0 && s.armed) { s.fst = 'reel'; s.prog = 0; s.slack = 0; s.tens = 0; s.surge = 0; s.surgeT = R(0.5, 1.2); who.work = true; break; }
       if (U <= 0) s.armed = true;
       if (s.ft <= 0) { s.fst = 'wait'; s.ft = fishWait(); if (who === crew) toastL('Сорвалась. Ждём ещё', 'warn', 1400); }
       break;
-    case 'reel':
-      if (U > 0) { who.work = true; s.prog += dt/1.6; s.slack = 0; }
-      else { s.slack += dt; if (s.slack > 0.7) { s.fst = 'wait'; s.ft = fishWait(); s.armed = true; if (who === crew) toastL('Рыба ушла с крючка', 'warn', 1400); break; } }
+    case 'reel': {
+      // рыба рвётся рывками: в рывок держать ↑ — леска натягивается и может лопнуть, лучше на миг отпустить
+      s.surgeT = (s.surgeT ?? 1) - dt;
+      if (s.surge > 0) { s.surge -= dt; if (s.surge <= 0) s.slack = Math.min(s.slack || 0, 0.3); }   // рывок кончился — успей снова потянуть
+      else if (s.surgeT <= 0 && s.prog > 0.15) { s.surge = 0.8; s.surgeT = R(1.2, 2.2); if (who === crew) toastL('Рыба рвётся! Отпусти ' + (TOUCH ? '▲' : '↑') + ' на миг', 'warn', 900); }
+      const surging = s.surge > 0;
+      if (U > 0) {
+        who.work = true; s.slack = 0;
+        if (surging) { s.tens = (s.tens || 0) + dt/0.9; s.prog = Math.max(0, s.prog - dt/4); }
+        else { s.prog += dt/1.6; s.tens = Math.max(0, (s.tens || 0) - dt/1.5); }
+      } else {
+        s.tens = Math.max(0, (s.tens || 0) - dt/0.6);
+        s.slack += dt; if (s.slack > (surging ? 1.1 : 0.7)) { s.fst = 'wait'; s.ft = fishWait(); s.armed = true; if (who === crew) toastL('Рыба ушла с крючка', 'warn', 1400); break; }
+      }
+      if (s.tens >= 1) { s.fst = 'wait'; s.ft = fishWait() + 1; s.armed = false; s.tens = 0; s.surge = 0; sfx('snap'); (who === crew ? toastL : toast)('Леска лопнула! Рыба ушла. Привязали новый крючок', 'warn', 1800); break; }
       if (s.prog >= 1) {
         const n = 1 + (Math.random() < 0.4 ? 1 : 0) + (Math.random() < 0.15 ? 1 : 0);
         ship.fish = Math.min(20, (ship.fish || 0) + n); if (ship.fish === n) ship.fishRot = 0; s.fst = 'wait'; s.ft = fishWait(); s.armed = false; sfx('splash');
         (who === crew ? toastL : toast)('Поймал' + (n > 1 ? 'и ' + n + ' рыбы' : ' рыбу') + '! Рыбы ' + ship.fish + '. Свари её на КАМБУЗЕ, пока не протухла', 'good', 2200);
+        { const fw = shipG.localToWorld(_g1.set(s.x + 1.6, 0, s.z - 1)); splash(fw.x, fw.z, 8); }
       }
       break;
+    }
   }
 }
 // у берега рыбы мало, в открытом море и на малом ходу клюёт чаще
@@ -3456,14 +3475,61 @@ function updateGalleyFx() {
   galleyFx.fire.visible = !!on;
   if (on) galleyFx.fire.scale.y = 0.7 + Math.sin(simT*17)*0.3;
 }
+// удочка: тонкая леска, красно-белый поплавок; при поклёвке он ныряет, при вываживании рыба водит его из стороны в сторону
+let fishFx = null;
+const FISH_N = 18;
 function drawFishLine() {
-  const s = STN.fish; if (!s || !s.fst || s.fst === 'idle' || state !== 'play') return;
-  const tip = shipG.localToWorld(_av.set(s.x + 1.1, deckY(s.z) + 1.9, s.z - 0.3));
-  const out = s.fst === 'cast' ? clamp(1 - s.ft/0.6, 0.1, 1) : 1;
-  const bw = shipG.localToWorld(_g1.set(s.x + 1.1 + 5.5*out, 0, s.z - 0.6 - 2.5*out));
-  const by = waveH(bw.x, bw.z) + 0.05 - (s.fst === 'bite' ? 0.25 + Math.sin(simT*30)*0.1 : s.fst === 'reel' ? 0.15 : 0);
-  drawCurve({ x:tip.x, y:tip.y, z:tip.z }, { x:bw.x, y:by, z:bw.z }, s.fst === 'reel' ? 0.1 : 0.6, '#e8e2d0', 12);
-  mark(bw.x, by + 0.06, bw.z, s.fst === 'bite' ? '#ff4040' : '#ffffff', 0.5);
+  const s = STN.fish; if (!s) return;
+  if (!fishFx) {
+    const rod = new T.Group(); shipG.add(rod);
+    const pole = new T.Mesh(box(0.035, 0.035, 1.9), lam(TX.wood, '#5a3a22')); pole.position.z = 0.95; rod.add(pole);
+    const grip = new T.Mesh(box(0.06, 0.06, 0.35), lam(null, '#2b1e14')); grip.position.z = 0.18; rod.add(grip);
+    const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.BufferAttribute(new Float32Array(FISH_N*3), 3));
+    const lm = new T.LineBasicMaterial({ color:'#f4f4f0', transparent:true, opacity:0.75 });
+    const line = new T.Line(lg, lm); line.frustumCulled = false; scene.add(line);
+    const bob = new T.Group(); scene.add(bob);
+    const red = new T.Mesh(new T.SphereGeometry(0.1, 8, 6), lam(null, '#e8241c', { emissive:'#5a0a06', emissiveIntensity:0.6 })); red.scale.y = 1.25; bob.add(red);
+    const cap = new T.Mesh(new T.CylinderGeometry(0.05, 0.07, 0.07, 8), lam(null, '#ffffff')); cap.position.y = 0.12; bob.add(cap);
+    const tipS = new T.Mesh(box(0.025, 0.16, 0.025), lam(null, '#e8241c')); tipS.position.y = 0.22; bob.add(tipS);
+    fishFx = { rod, line, lg, lm, bob, wasBite:false, lastSplash:0 };
+  }
+  const F = fishFx, on = state === 'play' || state === 'pause' || state === 'sinking';
+  // удилище: стоит в держателе у борта или в руках у того, кто рыбачит, кончиком над водой
+  const used = s.fst && s.fst !== 'idle';
+  F.rod.visible = on;
+  F.rod.position.set(s.x - 0.05, deckY(s.z) + (used ? 1.0 : 0.75), s.z);
+  F.rod.rotation.set(used ? -0.55 : -1.15, Math.PI/2 + (used ? 0.12 : 0), 0, 'YXZ');
+  const show = on && used;
+  F.line.visible = F.bob.visible = show;
+  if (!show) { F.wasBite = false; return; }
+  const tip = shipG.localToWorld(_av.set(s.x + 1.1, deckY(s.z) + 1.9, s.z - 0.3)).clone();
+  const out = s.fst === 'cast' ? clamp(1 - s.ft/0.6, 0.05, 1) : 1;
+  const reelK = s.fst === 'reel' ? clamp(s.prog || 0, 0, 1) : 0;
+  const far = 5.5*(1 - reelK*0.8);
+  // рыба на крючке водит поплавок из стороны в сторону
+  const fight = s.fst === 'reel' ? Math.sin(simT*(s.surge > 0 ? 9 : 3.2))*(s.surge > 0 ? 0.9 : 0.35) : 0;
+  const bw = shipG.localToWorld(_g1.set(s.x + 1.1 + far*out, 0, s.z - 0.6 - 2.5*out + fight)).clone();
+  let by = waveH(bw.x, bw.z) + 0.04;
+  if (s.fst === 'cast') by = lerp(tip.y, by, out) + Math.sin(out*Math.PI)*1.2;        // летит дугой
+  else if (s.fst === 'wait') by += Math.sin(simT*2.1)*0.02 - ((s.nib || 0) > 0 ? 0.07*Math.sin((s.nib || 0)*40) : 0);   // покачивается, рыба трогает
+  else if (s.fst === 'bite') by -= 0.32 + Math.abs(Math.sin(simT*26))*0.1;                 // нырнул под воду
+  else if (s.fst === 'reel') by -= (s.surge > 0 ? 0.28 : 0.12);
+  if (s.fst === 'bite' && !F.wasBite) { splash(bw.x, bw.z, 6); }
+  F.wasBite = s.fst === 'bite';
+  if ((s.fst === 'bite' || (s.fst === 'reel' && s.surge > 0)) && simT - F.lastSplash > 0.18) { F.lastSplash = simT; const wy = waveH(bw.x, bw.z); for (let k=0;k<3;k++) spawn(bw.x + R(-0.2,0.2), wy + 0.05, bw.z + R(-0.2,0.2), R(-0.8,0.8), R(0.6,1.6), R(-0.8,0.8), R(0.3,0.5), '#eaf6ff', false, R(0.5,0.8)); }
+  F.bob.position.set(bw.x, by, bw.z);
+  F.bob.rotation.z = s.fst === 'reel' ? fight*0.4 : 0;
+  // леска: провисает, пока ждём, и натянута, когда тянем
+  const sag = s.fst === 'cast' ? 0.2 : s.fst === 'reel' ? 0.02 : 0.45;
+  const pa = F.lg.attributes.position.array, ey = by + 0.24;
+  for (let k=0;k<FISH_N;k++) {
+    const t = k/(FISH_N - 1);
+    pa[k*3] = lerp(tip.x, bw.x, t); pa[k*3+2] = lerp(tip.z, bw.z, t);
+    pa[k*3+1] = lerp(tip.y, ey, t) - sag*Math.sin(Math.PI*t);
+  }
+  F.lg.attributes.position.needsUpdate = true;
+  const tense = s.fst === 'reel' ? clamp(s.tens || 0, 0, 1) : 0;
+  F.lm.color.setRGB(0.96, lerp(0.96, 0.3, tense), lerp(0.94, 0.25, tense)); F.lm.opacity = 0.7 + tense*0.3;
 }
 
 // ---------- Доворот пушки влево-вправо: по 15° в каждую сторону ----------
@@ -6136,7 +6202,7 @@ function botAct(b, s, dt) {
       let U = 0;
       if (!s.fst || s.fst === 'idle') U = 1;
       else if (s.fst === 'bite') { b.react = b.react ?? R(0.2, 1.6); if (1.3 - s.ft >= b.react) U = 1; }
-      else if (s.fst === 'reel') { U = 1; b.react = undefined; }
+      else if (s.fst === 'reel') { U = s.surge > 0 && Math.random() < 0.8 ? 0 : 1; b.react = undefined; }
       fishWork(s, U, dt, b); break;
     }
     case 'pump':
