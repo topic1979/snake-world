@@ -25,12 +25,14 @@
   #hud span { color:#fff; }
   #hud .warn span { color:#ff8a8a; }
   #hud .good span { color:#8be04e; }
-  #bigMap { position:fixed; inset:0; z-index:6; background:rgba(12,12,22,.78); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; cursor:pointer; }
+  #bigMap { position:fixed; inset:0; z-index:6; background:rgba(12,12,22,.28); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; cursor:pointer; }
   #bigMap.hidden { display:none; }
-  #bigMapC { width:min(92vw, calc(100dvh - 130px)); height:auto; aspect-ratio:1; image-rendering:pixelated; border:4px solid #ffd84a; box-shadow:0 6px 0 rgba(0,0,0,.5); }
+  #bigMapC { width:min(92vw, calc(100dvh - 130px)); height:auto; aspect-ratio:1; image-rendering:pixelated; opacity:.82; border:4px solid #ffd84a; box-shadow:0 6px 0 rgba(0,0,0,.5); }
   #bigMapNote, #bigMapHint { font-size:clamp(7px,1vw,10px); color:#fff3d6; text-align:center; max-width:92vw; line-height:1.6; }
   #bigMapHint { color:#ffd84a; }
+  #bigMap .panelTitle, #bigMapNote, #bigMapHint { text-shadow:0 0 3px #000, 1px 1px 0 #000; }
   #mapWrap { cursor:pointer; }
+  #minimap { pointer-events:auto; cursor:pointer; }   /* миникарта: клик или тап — большая полупрозрачная карта */
   #mapWrap { position:fixed; right:10px; top:56px; width:176px; height:176px; display:flex; align-items:center; justify-content:center;
     pointer-events:none; z-index:2; }
   #minimap { width:124px; height:124px; transform:rotate(45deg); border:3px solid #fff3d6; box-shadow:0 0 0 3px #1b1030, 6px 6px 0 3px rgba(0,0,0,.25);
@@ -2525,7 +2527,7 @@ function drawCompass() {
   g.fillStyle = '#fff3d6'; g.fillRect(Math.round(C - ship.rudder*4), C+14, 1, 3);
 }
 const mm = $('minimap'), mg = mm.getContext('2d');
-$('mapWrap').addEventListener('click', () => toggleBigMap());
+$('minimap').addEventListener('click', e => { e.stopPropagation(); toggleBigMap(); });
 $('bigMap').addEventListener('click', () => toggleBigMap(false));
 const mapBase = document.createElement('canvas'); mapBase.width = mapBase.height = 128;
 {
@@ -3831,7 +3833,7 @@ const SUP_PRICE = { fresh:0.25, food:0.5, limes:1, planks:2.5, lines:3, canvas:2
 const SUP_NAME = { food:'ЕДА', fresh:'ВОДА', limes:'ЛИМОНЫ', planks:'ДОСКИ', lines:'КАНАТЫ', canvas:'ПАРУСИНА', tallow:'САЛО', bandages:'БИНТЫ', rods:'УДОЧКА' };
 const SUP_KEYS = Object.keys(SUP);
 const SEA_HULL = 85;                       // выше этого корпус чинят только в порту
-const EAT = 0.02, DRINK = 0.025;           // на человека в секунду
+const EAT = 0.008, DRINK = 0.01;           // на человека в секунду (в 2,5 раза медленнее, чем было)
 const crewMouths = () => 1 + (net.host ? net.mates.size : 0) + bots.length*0.5;
 const holeRate = () => (ship.planks > 0 ? 1/2.2 : 1/5);
 const starving = () => ship.food <= 0 || ship.fresh <= 0;
@@ -3858,14 +3860,14 @@ function updateSupplies(dt, moored) {
     const rk = Math.max(wind.storm, env.rain);
     if (rk > 0.35 && ship.fresh < SUP.fresh) { ship.fresh = Math.min(SUP.fresh, ship.fresh + dt*0.25*rk); supWarn('rain', 'Дождь: матросы набирают воду в бочки', 'good', 60); }
     // цинга
-    if (ship.limes > 0) { ship.limes = Math.max(0, ship.limes - dt*n*0.004); ship.scurvy = Math.max(0, ship.scurvy - dt*0.3); }
-    else if (ship.seaT > 150/sk) {
-      ship.scurvy = Math.min(100, ship.scurvy + dt*0.25*sk);
+    if (ship.limes > 0) { ship.limes = Math.max(0, ship.limes - dt*n*0.002); ship.scurvy = Math.max(0, ship.scurvy - dt*0.3); }
+    else if (ship.seaT > 300/sk) {
+      ship.scurvy = Math.min(100, ship.scurvy + dt*0.12*sk);
       if (ship.scurvy > 5) supWarn('scurvy', 'У команды цинга: кровоточат дёсны, работа идёт медленнее. Нужны лимоны или берег', 'bad', 45);
     }
     // голод и жажда
     if (starving()) {
-      ship.starve = Math.min(100, ship.starve + dt*(ship.fresh <= 0 ? 1.3 : 0.83)*sk);
+      ship.starve = Math.min(100, ship.starve + dt*(ship.fresh <= 0 ? 0.52 : 0.33)*sk);
       supWarn('starve', ship.fresh <= 0 ? 'Кончилась пресная вода! Команда слабеет: ищи порт или жди дождя' : 'Кончилась еда! Команда слабеет: держи курс к порту', 'bad', 20);
     } else ship.starve = Math.max(0, ship.starve - dt*2);
     if (ship.scurvy >= 100) ship.starve = Math.min(100, ship.starve + dt*0.5);
@@ -3878,7 +3880,7 @@ function updateSupplies(dt, moored) {
   if (ship.fish > 0) { ship.fishRot = (ship.fishRot || 0) + dt; if (ship.fishRot >= FISH_ROT) { ship.fishRot = 0; ship.fish--; toast('Одна рыба протухла: её выбросили за борт' + (ship.fish ? '. Рыбы ' + ship.fish : ''), 'warn', 2200); } } else ship.fishRot = 0;
   if (ship.hot > 0) { ship.hot = Math.max(0, ship.hot - dt); if (ship.hot === 0) toast('Горячая еда кончилась: команда снова на сухарях', '', 2200); }
   // дух команды: голод, жажда и цинга
-  ship.morale = clamp(ship.morale - dt*((ship.food <= 0 ? 0.25 : 0) + (ship.fresh <= 0 ? 0.4 : 0) + (ship.scurvy > 50 ? 0.05 : 0)), 0, 100);
+  ship.morale = clamp(ship.morale - dt*((ship.food <= 0 ? 0.1 : 0) + (ship.fresh <= 0 ? 0.16 : 0) + (ship.scurvy > 50 ? 0.02 : 0)), 0, 100);
 }
 // здоровье своего матроса (у каждого игрока своё): голод и жажда отнимают, цинга не даёт восстановиться
 let hungerT = 0;
@@ -3886,7 +3888,7 @@ function updateHunger(dt) {
   if (state !== 'play') return;
   if (ship.starve > 0 && starving()) {
     hungerT += dt;
-    if (hungerT > 9) { hungerT = 0; if (crew.hp > 2) hurt(1, 'hunger'); }
+    if (hungerT > 24) { hungerT = 0; if (crew.hp > 2) hurt(1, 'hunger'); }
   } else hungerT = 0;
 }
 function portSupply() {
@@ -3916,7 +3918,7 @@ function benchWork(s, U, dt, who) {
   s.prog = (s.prog || 0) + dt/2.6*moraleK()*workK(who);
   if (s.prog >= 1) { s.prog = 0; ship.planks--; ship.hull = Math.min(SEA_HULL, ship.hull + 8); sfx('clunk'); (who === crew ? toastL : toast)('Корпус подлатан: +8%. Досок ' + ship.planks, 'good', 1600); }
 }
-function updateMorale(dt) { if (net.client) return; ship.morale = clamp((ship.morale || 0) - dt*(0.012 + wind.storm*0.03 + (foe.on ? 0.01 : 0)), 0, 100); }
+function updateMorale(dt) { if (net.client) return; ship.morale = clamp((ship.morale || 0) - dt*(0.005 + wind.storm*0.012 + (foe.on ? 0.004 : 0)), 0, 100); }
 function updateCrewHealth(dt) {
   drunkT = Math.max(0, drunkT - dt);
   if (!crew.onFoe && crew.hp < 10 && !crew.bleed && !(ship.scurvy > 40) && !(ship.starve > 0 && starving())) { crew.regen += dt*(ship.hot > 0 ? 1.7 : 1); if (crew.regen > 6) { crew.regen = 0; crew.hp++; } }
@@ -3957,7 +3959,7 @@ function updateWounds(dt) {
   if (state !== 'play') return;
   if (crew.tq > 0) { crew.tq = Math.max(0, crew.tq - dt); if (crew.tq === 0 && crew.stump) toastL('Жгут ослаб, культя снова кровит! Прижги рану у КАМБУЗА', 'bad', 3200); }
   if (crew.bleed) {
-    const rate = crew.stump ? (crew.tq > 0 ? 0 : 1/3) : 1/7;
+    const rate = crew.stump ? (crew.tq > 0 ? 0 : 1/6) : 1/15;    // кровь уходит вдвое медленнее, чем было
     crew.bleedT += dt*rate;
     if (crew.bleedT >= 1) {
       crew.bleedT = 0;
