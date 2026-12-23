@@ -111,6 +111,16 @@
   #yardRows button { display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; padding:8px 10px; font-size:clamp(7px,0.9vw,10px); width:100%; }
   #yardRows button span { font-size:clamp(6px,0.8vw,8px); line-height:1.5; opacity:.85; }
   #flagNow { font-size:clamp(8px,1vw,11px); color:#fff3d6; margin:6px 0; }
+  #panelJobs { width:min(560px,94vw); }
+  #jobsNote, #confirmText, #saveNote { font-size:clamp(8px,1vw,11px); line-height:1.8; color:#fff3d6; text-align:center; }
+  #confirmText b, #saveNote { color:#ffd84a; font-weight:normal; }
+  #jobsOffers, #jobsActive { display:flex; flex-direction:column; gap:5px; width:100%; }
+  #jobsOffers button, #jobsActive button { display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; padding:8px 10px; font-size:clamp(7px,0.9vw,10px); width:100%; }
+  #jobsOffers button span, #jobsActive button span { font-size:clamp(6px,0.8vw,8px); line-height:1.5; opacity:.85; }
+  #jobsActive .jhead { font-size:clamp(7px,0.9vw,10px); color:#ffd84a; margin-top:6px; }
+  #jobsActive .jmap { font-size:clamp(7px,0.85vw,9px); color:#ff8a8a; line-height:1.6; }
+  #jobRows { margin-top:5px; border-top:2px solid rgba(255,243,214,.25); padding-top:3px; font-size:7px; line-height:1.6; color:#fff3d6; }
+  #jobRows .late { color:#ff8a8a; } #jobRows .tm { color:#ff6b6b; }
   #flagRows { display:flex; flex-direction:column; gap:5px; width:100%; }
   #flagRows button { display:flex; flex-direction:column; align-items:flex-start; gap:4px; text-align:left; padding:7px 10px; font-size:clamp(7px,0.9vw,10px); width:100%; }
   #flagRows button span { font-size:clamp(6px,0.8vw,8px); line-height:1.5; opacity:.85; }
@@ -201,7 +211,7 @@
   body.tbtn #tStickL { display:none; }
   #tTop { position:absolute; right:calc(10px + env(safe-area-inset-right,0px)); top:calc(232px + env(safe-area-inset-top,0px)); display:flex; flex-direction:column; gap:6px; }
   #tTop button { width:44px; height:40px; font-size:16px; }
-  #tTop #tBots, #tTop #tFlag { font-size:9px; }
+  #tTop #tBots, #tTop #tFlag, #tTop #tJobs { font-size:9px; }
   @media (pointer:coarse), (max-width:820px) {
     #touch:not(.off) { display:block; }
     #hint { bottom:auto; top:calc(54px + env(safe-area-inset-top,0px)); left:8px; right:132px; transform:none; max-width:none; font-size:clamp(7px,2.2vw,10px); padding:7px 10px; line-height:1.7; }
@@ -264,6 +274,7 @@
   <div class="bar"><span class="lab">ПАРУС</span><span class="trk"><span class="fill" id="bArea"></span></span><span class="val" id="vArea">0</span></div>
   <div class="bar"><span class="lab">ТЯГА</span><span class="trk"><span class="fill" id="bThrust"></span></span><span class="val" id="vThrust">0</span></div>
   <div id="ropeRows"></div>
+  <div id="jobRows" class="hidden"></div>
 </div>
 <div id="mapWrap"><canvas id="minimap" width="128" height="128"></canvas></div>
 <div id="bigMap" class="hidden"><div class="panelTitle">КАРТА МИРА</div><canvas id="bigMapC" width="384" height="384"></canvas><div id="bigMapNote"></div><div id="bigMapHint">N, ESC или нажми на карту — закрыть</div></div>
@@ -283,6 +294,7 @@
     <button type="button" id="pSupply" class="alt">ПРИПАСЫ</button>
     <button type="button" id="pLetter" class="alt2 hidden">ГРАМОТА</button>
     <button type="button" id="pYard" class="alt2">ВЕРФЬ</button>
+    <button type="button" id="pGov" class="alt2">ГУБЕРНАТОР</button>
   </div>
 </div>
 <div id="touch" class="off">
@@ -304,18 +316,21 @@
     <button type="button" id="tCam" aria-label="Камера">&#x25CE;</button>
     <button type="button" id="tBots" aria-label="Боты">БОТ</button>
     <button type="button" id="tFlag" aria-label="Флаг">ФЛАГ</button>
+    <button type="button" id="tJobs" aria-label="Журнал">ЖУРН</button>
   </div>
 </div>
 <div class="overlay" id="overlay">
   <h1 id="title">ПАРУСНИК<br>ЭПОХА ПАРУСА</h1>
   <p id="msg"></p>
   <div class="panel" id="menu">
+    <div id="saveNote" class="hidden"></div>
     <button id="mPlay" class="big" type="button">ИГРАТЬ</button>
     <button id="mHelp" class="big alt" type="button">КАК ИГРАТЬ</button>
     <button id="mOnline" class="big alt2" type="button">ИГРАТЬ КОМАНДОЙ</button>
     <button id="mSettings" class="big alt" type="button">НАСТРОЙКИ</button>
     <button id="mBots" class="big alt2 hidden" type="button">БОТЫ В КОМАНДЕ</button>
-    <button id="mRestart" class="big alt hidden" type="button">НАЧАТЬ ЗАНОВО</button>
+    <button id="mJobs" class="big alt hidden" type="button">ЖУРНАЛ</button>
+    <button id="mRestart" class="big alt hidden" type="button">НОВАЯ ИГРА</button>
     <button id="mLeave" class="big alt2 hidden" type="button">ВЫЙТИ ИЗ КОМАНДЫ</button>
   </div>
   <div class="panel hidden" id="panelOnline">
@@ -345,6 +360,18 @@
     <div class="rowbtns"><button id="botAll" type="button" class="alt2">НАНЯТЬ ВСЕХ</button><button id="botNone" type="button" class="alt">УБРАТЬ ВСЕХ</button></div>
     <div class="rowbtns"><button id="botPlay" type="button">В ИГРУ</button><button id="botBack" type="button" class="alt">НАЗАД</button></div>
   </div>
+  <div class="panel hidden" id="panelConfirm">
+    <div class="panelTitle">НОВАЯ ИГРА</div>
+    <div id="confirmText"></div>
+    <div class="rowbtns"><button id="confirmNo" type="button">НЕТ, НАЗАД</button><button id="confirmYes" type="button" class="alt2">ДА, СТЕРЕТЬ</button></div>
+  </div>
+  <div class="panel hidden" id="panelJobs">
+    <div class="panelTitle" id="jobsTitle">ЖУРНАЛ</div>
+    <div id="jobsNote"></div>
+    <div id="jobsOffers"></div>
+    <div id="jobsActive"></div>
+    <div class="rowbtns"><button id="jobsBack" type="button">В ИГРУ</button></div>
+  </div>
   <div class="panel hidden" id="panelYard">
     <div class="panelTitle">ВЕРФЬ</div>
     <div id="yardGold"></div>
@@ -366,6 +393,7 @@
     <div id="tavMsg"></div>
     <div class="rowbtns"><button id="tavD5" type="button">КОСТИ: 5</button><button id="tavD10" type="button">КОСТИ: 10</button><button id="tavD25" type="button">КОСТИ: 25</button></div>
     <div class="rowbtns"><button id="tavRum" type="button" class="alt">КРУЖКА РОМА · 1</button><button id="tavWait" type="button" class="alt2">ЖДАТЬ ПЕРЕМЕНЫ ВЕТРА</button><button id="tavDawn" type="button" class="alt2 hidden">ЖДАТЬ УТРА</button></div>
+    <div class="rowbtns"><button id="tavJobs" type="button" class="alt2">ПОРУЧЕНИЯ</button><button id="tavMap" type="button" class="alt">КАРТА КЛАДА · 60</button></div>
     <button id="tavBack" class="big" type="button">НА КОРАБЛЬ</button>
   </div>
   <div class="panel hidden" id="panelSettings">
@@ -958,6 +986,7 @@ function clockText(t = env.tod) { const m = Math.floor(t*6)*10, h = Math.floor(m
 function updateEnv(dt) {             // считает капитан (или одиночная игра)
   if (!dt) return;
   env.tod = (env.tod + dt*24/DAY_LEN) % 24;
+  env.T = (env.T || 0) + dt;                          // время мира с начала плавания: сроки поручений
   env.wxT -= dt;
   if (env.wxT <= 0) pickWeather();
   if ((wind.warn || wind.squall > 0) && env.wx === 'fog') { env.wx = 'clear'; env.wxT = R(120, 200); }   // шквал разгоняет туман
@@ -1383,7 +1412,8 @@ function resetGame() {
   Object.assign(ship, { x:c.x, z:c.z, psi:p.ang, u:0, v:0, r:0, rudder:0, yard:0, area:0, areaT:0, hull:100, sail:100,
     heel:0, roll:0, pitch:0, y:0, cargo:[], sinking:0, thrust:0, F:{Ff:0,Fr:0,pn:0}, winch:false, water:0, ammo:10, sinkMsg:'', morale:60,
     food:20, fresh:20, limes:4, planks:4, scurvy:0, starve:0, seaT:0, supWarn:{},
-    rep:{ eng:10, spa:0, fra:0, brd:0 }, flag:'trade', letters:{ eng:false, spa:false }, up:{ guns:1, hull:1, sail:1, hold:1, crane:1 }, sold:0 });
+    rep:{ eng:10, spa:0, fra:0, brd:0 }, flag:'trade', letters:{ eng:false, spa:false }, up:{ guns:1, hull:1, sail:1, hold:1, crane:1 }, sold:0,
+    jobs:[], maps:[], stats:{ jobs:0, chests:0 }, anchor:false, shore:null });
   applyFlag(); applyUpgrades();
   STATIONS.forEach(s => s.by = null);
   net.mates.forEach(m => m.st = null);
@@ -1400,7 +1430,9 @@ function resetGame() {
   PORTS.forEach(pt => { pt.price = pt.base; pt.crane.task = null; pt.crane.queue = []; pt.crane.carried.visible = false; });
   // ветер дует так, чтобы выйти из гавани бакштагом
   wind.th = wind.thT = PORTS[0].ang + 0.9; wind.waveDir = wind.th; wind.base = 0.7; wind.squall = 0; wind.squallT = 200; wind.storm = 0; wind.warn = false; wind.nextShift = 45;
-  Object.assign(env, { tod:9, wx:'clear', wxT:150, rain:0, fog:0, night:false, flash:0, flashT:6 });
+  Object.assign(env, { T:0, tod:9, wx:'clear', wxT:150, rain:0, fog:0, night:false, flash:0, flashT:6 });
+  PORTS.forEach(pt => { pt.offers = null; pt.mapSold = -1; });
+  digT = 0; chestT = null; saveT = 0;
   camPos.x = ship.x; camPos.z = ship.z;
   throwSt = null; flying = null; parts.length = 0;
   resetCombat();
@@ -1506,6 +1538,11 @@ function physicsStep(dt) {
   ship.u += (Ff - (0.25*ship.u + 0.08*ship.u*Math.abs(ship.u)) - 0.15*Math.abs(ship.r)*ship.u) / m * dt;
   ship.v += (Fr - (4*ship.v + 3*ship.v*Math.abs(ship.v))) / m * dt;
   ship.r += (tau - 1.7*ship.r*m) / (1.0*m) * dt;
+  if (ship.anchor) {                                   // якорь: пока кто-то на диком берегу, корабль держится на месте
+    const k = Math.exp(-dt*8); ship.u *= k; ship.v *= k; ship.r *= k;
+    const a = ship.anchorAt || (ship.anchorAt = { x:ship.x, z:ship.z }), dx = a.x - ship.x, dz = a.z - ship.z, d = Math.hypot(dx, dz);
+    if (d > 1.5) { ship.x += dx/d*Math.min(d - 1.5, dt*1.5); ship.z += dz/d*Math.min(d - 1.5, dt*1.5); }
+  } else ship.anchorAt = null;
   // крен от бокового давления паруса
   const stab = 1 + ship.cargo.length*0.06;
   const heelT = clamp(F.Fr*0.07/stab, -0.42, 0.42);
@@ -2107,8 +2144,8 @@ function updatePortPanel() {
   const noCrane = !(ship.up.crane > 1);
   $('pBuy').classList.toggle('hidden', noCrane); $('pSell').classList.toggle('hidden', noCrane);
   $('pBuy').disabled = !ms.ok; $('pSell').disabled = !ms.ok || !ship.cargo.some(c => c.good === p.wants); $('pRepair').disabled = !ms.ok || !rc;
-  $('pYard').disabled = !ms.ok;
-  if (why) ['pBuy','pSell','pRepair','pAmmo','pSupply','pYard'].forEach(id => $(id).disabled = true);
+  $('pYard').disabled = !ms.ok; $('pGov').disabled = !ms.ok;
+  if (why) ['pBuy','pSell','pRepair','pAmmo','pSupply','pYard','pGov'].forEach(id => $(id).disabled = true);
 }
 $('pBuy').addEventListener('click', () => portBuy());
 $('pSell').addEventListener('click', () => portSell());
@@ -2244,13 +2281,14 @@ function drawBigMap() {
     g.fillStyle = p === gp ? '#ffd84a' : '#fff3d6'; g.fillText(t1, bx, ty - (up < 0 ? 10 : 0));
     g.fillStyle = '#8be04e'; g.fillText(t2, bx, ty + 10 - (up < 0 ? 10 : 0));
   }
+  drawMapMarks(g, s);
   // корабль
   const f = shipFwd(), x = ship.x*s, z = ship.z*s;
   g.fillStyle = '#ffffff'; for (let k=0;k<8;k++) g.fillRect(Math.round(x + f.x*(4-k)), Math.round(z + f.z*(4-k)), 2, 2);
   g.fillStyle = '#ff3b3b'; g.fillRect(Math.round(x + f.x*4)-2, Math.round(z + f.z*4)-2, 4, 4);
   if (foe.on && foe.state !== 'sinking' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < (crew.nest ? 105 : 45)) { g.fillStyle = '#ff3b3b'; g.fillRect(Math.round(foe.x*s)-2, Math.round(foe.z*s)-2, 5, 5); }
   const unk = PORTS.length - known.length;
-  $('bigMapNote').textContent = (unk ? 'Неизвестных портов: ' + unk + '. Плыви в туман, чтобы их найти. ' : 'Все порты открыты. ') + '↑ — продаёт, ↓ — берёт. Пунктир — выгодный путь.';
+  $('bigMapNote').textContent = (unk ? 'Неизвестных портов: ' + unk + '. Плыви в туман, чтобы их найти. ' : 'Все порты открыты. ') + '↑ — продаёт, ↓ — берёт. Пунктир — выгодный путь.' + ((ship.jobs || []).some(j => j.to >= 0) ? ' Синяя рамка — порт поручения.' : '') + ((ship.maps || []).some(m => !m.found) ? ' Красный крест — клад: подойди к острову, спусти парус и сойди на шлюпке.' : '');
 }
 function drawMini() {
   const g = mg, s = 128/WS;
@@ -2267,6 +2305,7 @@ function drawMini() {
     g.fillStyle = '#1b1030'; g.fillRect(Math.round(foe.x*s)-2, Math.round(foe.z*s)-2, 5, 5);
     g.fillStyle = blink ? '#ff3b3b' : '#ffffff'; g.fillRect(Math.round(foe.x*s)-1, Math.round(foe.z*s)-1, 3, 3);
   }
+  for (const m of ship.maps || []) if (!m.found) { g.fillStyle = blink ? '#ff3b3b' : '#7a1010'; const mx = Math.round(m.x*s), mz = Math.round(m.z*s); for (let k=-2;k<=2;k++) { g.fillRect(mx + k, mz + k, 1, 1); g.fillRect(mx + k, mz - k, 1, 1); } }
   const f = shipFwd(), x = ship.x*s, z = ship.z*s;
   g.fillStyle = '#ffffff';
   for (let k=0;k<6;k++) g.fillRect(Math.round(x + f.x*(3-k*0.8)), Math.round(z + f.z*(3-k*0.8)), 2, 2);
@@ -2325,7 +2364,7 @@ function updateAudio() {
 
 // ================= Меню =================
 function showOverlay(on) { $('overlay').classList.toggle('hidden', !on); }
-function showPanel(id) { ['menu','panelSettings','panelHelp','panelPad','panelOnline','panelLobby','panelBots','panelTavern','panelFlag','panelYard'].forEach(p => $(p).classList.toggle('hidden', p !== id)); }
+function showPanel(id) { ['menu','panelSettings','panelHelp','panelPad','panelOnline','panelLobby','panelBots','panelTavern','panelFlag','panelYard','panelConfirm','panelJobs'].forEach(p => $(p).classList.toggle('hidden', p !== id)); }
 let selOpt = 0;
 function renderOpts() {
   $('opts').innerHTML = OPTS.map((o,i) => {
@@ -2349,6 +2388,9 @@ $('opts').addEventListener('click', e => {
 });
 $('helpText').innerHTML = [
   '<div><i>РЕЖИМ.</i> В <b>НАСТРОЙКАХ</b> выбирается <b>АРКАДА</b> или <b>КАПИТАН</b>, режим виден под компасом. <b>АРКАДА</b> для новичков: корабль быстрее и лучше слушается руля, лёгкие удары о берег и причал не ломают корпус, парус не рвётся в обычный шквал, канаты крепче, еда и вода тратятся медленнее, рея сама встаёт под ветер. <b>КАПИТАН</b> — полная физика без поблажек. Цветная дуга на компасе показывает курсы: <b>зелёный</b> — ветер несёт хорошо, <b>красный</b> — против ветра не пройти. В команде режим выбирает капитан.</div>',
+  '<div><i>СОХРАНЕНИЕ.</i> Игра сохраняется сама на этом устройстве: когда швартуешься, раз в 2 минуты (не в бою), на паузе и когда закрываешь вкладку. В меню <b>ПРОДОЛЖИТЬ</b> возвращает корабль, золото, репутацию, улучшения, поручения, карты кладов, время и открытые порты. <b>НОВАЯ ИГРА</b> сначала спросит, стирать ли сохранение. Затонул — можно вернуться к последнему сохранению. В команде сохраняет капитан, и команда плывёт на его корабле.</div>',
+  '<div><i>ПОРУЧЕНИЯ.</i> В порту кнопка <b>ГУБЕРНАТОР</b>: депеши, казённый груз и охота на пиратов (в Тортуге — на торговцев). В таверне кнопка <b>ПОРУЧЕНИЯ</b>: пассажиры и груз для знакомых трактирщика. У каждого поручения награда, срок в игровых часах и репутация у державы порта: выполнил — плюс, сорвал или отказался — минус. Груз покупаешь сам и сдаёшь, когда пришвартуешься в порту назначения. Больше трёх сразу не взять. Список — на штурманской панели и в журнале (<b>K</b>, кнопка <b>ЖУРН</b>, в меню <b>ЖУРНАЛ</b>).</div>',
+  '<div><i>КЛАДЫ.</i> Карту сокровищ можно найти в обломках пирата, в каюте взятого на абордаж корабля, купить у трактирщика за 60 золота или выиграть в кости. На большой карте (<b>N</b>) клад — красный крест у дикого острова. Подойди к берегу, спусти парус и погаси ход: у борта загорится метка <b>В ШЛЮПКУ И НА БЕРЕГ</b>. Корабль ждёт на якоре. Найди крест на земле, встань на него и нажми <b>' + (TOUCH ? 'ДЕЙСТВИЕ' : 'E') + '</b>: матрос копает 3 секунды. Обратно — к шлюпке у воды.</div>',
   '<div><i>ЦЕЛЬ.</i> Вози грузы между портами и накопи <b>600 золота</b> на второй корабль. Ром дёшев в Порт-Рояле и дорог в Бухте Чаек, табак наоборот.</div>',
   '<div><i>ТЫ МАТРОС.</i> Ходи по палубе <b>WASD</b> или стрелками. У каждой снасти светится метка: подойди и нажми <b>E</b> (или <b>пробел</b>), чтобы взяться. Теми же стрелками работаешь на посту, <b>E</b> — отойти. Нажмёшь стрелку вбок — отпустишь снасть и пойдёшь.</div>',
   '<div><i>ШТУРВАЛ</i> на корме — <b>←/→</b>. Отошёл — штурвал остаётся как был. Без хода корабль почти не поворачивает.</div>',
@@ -2381,7 +2423,8 @@ $('helpText').innerHTML = [
 $('mPlay').addEventListener('click', () => startPlay());
 $('mHelp').addEventListener('click', () => showPanel('panelHelp'));
 $('mSettings').addEventListener('click', () => { renderOpts(); showPanel('panelSettings'); });
-$('mRestart').addEventListener('click', () => startPlay(true));
+$('mRestart').addEventListener('click', () => askNewGame());
+$('mJobs').addEventListener('click', () => { jobsSrc = null; renderJobs(); showPanel('panelJobs'); });
 $('setBack').addEventListener('click', () => showPanel('menu'));
 $('setPad').addEventListener('click', () => { renderPad(); showPanel('panelPad'); });
 $('helpBack').addEventListener('click', () => showPanel('menu'));
@@ -2392,7 +2435,8 @@ function startPlay(fresh=false) {
     if (net.hostGs === 'over' || net.hostGs === 'sinking' || state === 'over' || state === 'sinking') { toastL('Корабль затонул. Ждём, пока капитан начнёт заново', '', 2200); return; }
     started = true; state = 'play'; showOverlay(false); return;
   }
-  if (fresh || state === 'over' || !started) resetGame();
+  if (!fresh && (!started || state === 'over') && hasSave()) { if (!loadGame()) resetGame(); }
+  else if (fresh || state === 'over' || !started) resetGame();
   started = true; state = 'play';
   showOverlay(false);
   if (tut < TUT.length) setTut(tut);
@@ -2400,7 +2444,13 @@ function startPlay(fresh=false) {
 function goMenu(title, msg, playLabel='ИГРАТЬ') {
   if (title) $('title').innerHTML = title; $('msg').innerHTML = msg || '';
   $('mPlay').textContent = playLabel;
-  $('mRestart').classList.toggle('hidden', !started || state === 'over' || net.client);
+  const sv = net.client ? null : readSave();
+  if (!started && sv && playLabel === 'ИГРАТЬ') $('mPlay').textContent = 'ПРОДОЛЖИТЬ';
+  if (state === 'over' && sv) $('mPlay').textContent = 'С СОХРАНЕНИЯ';
+  $('mRestart').classList.toggle('hidden', net.client || !((started && state !== 'over') || sv));
+  $('mJobs').classList.toggle('hidden', !started || state === 'over');
+  $('saveNote').innerHTML = sv ? 'СОХРАНЕНИЕ: ' + saveSummary(sv) : '';
+  $('saveNote').classList.toggle('hidden', !sv);
   $('mOnline').classList.toggle('hidden', net.active);
   $('mLeave').classList.toggle('hidden', !net.active);
   $('mBots').classList.toggle('hidden', !started || state === 'over');
@@ -2409,7 +2459,7 @@ function goMenu(title, msg, playLabel='ИГРАТЬ') {
   showPanel('menu'); showOverlay(true); hideHint();
 }
 function togglePause() {
-  if (state === 'play') { state = 'pause'; goMenu('ПАУЗА', net.active ? 'Ты в меню, а команда плывёт дальше: в онлайне море не останавливается. Код команды: <b>' + net.code + '</b>' : 'Корабль ждёт капитана.', 'ПРОДОЛЖИТЬ'); }
+  if (state === 'play') { const sv = saveGame('pause'); state = 'pause'; goMenu('ПАУЗА', (net.active ? 'Ты в меню, а команда плывёт дальше: в онлайне море не останавливается. Код команды: <b>' + net.code + '</b>' : 'Корабль ждёт капитана.') + (sv ? ' Игра сохранена.' : ''), 'ПРОДОЛЖИТЬ'); }
   else if (state === 'pause') startPlay();
 }
 const isMenuState = () => state === 'menu' || state === 'pause' || state === 'over';
@@ -2438,6 +2488,7 @@ addEventListener('keydown', e => {
   if (c === 'KeyR' && !e.repeat) { openBots(); return; }
   if (c === 'KeyN' && !e.repeat) { toggleBigMap(); return; }
   if (c === 'KeyJ' && !e.repeat) { openFlag(); return; }
+  if (c === 'KeyK' && !e.repeat) { openJobs(null); return; }
   if (c === 'KeyM' && !e.repeat) { S.sound = S.sound ? 0 : 1; saveSettings(); toastL(S.sound ? 'Звук включён' : 'Звук выключен', '', 1200); }
   if (bigMapOn && (c === 'Escape' || c === 'KeyP')) { toggleBigMap(false); return; }
   if (c === 'Escape' || c === 'KeyP') togglePause();
@@ -2497,13 +2548,14 @@ const touchMode = () => document.body.classList.toggle('tbtn', S.touch === 'btn'
 touchMode();
 pressHold($('tBots'), () => openBots());
 pressHold($('tFlag'), () => openFlag());
+pressHold($('tJobs'), () => openJobs(null));
 
 // ================= Матрос: ходьба и работа на постах =================
 function nearStation() {
   if (crew.onFoe || crew.onLand) return null;
   let best = null, bd = 0.72;
   for (const s of STATIONS) {
-    if (s.id === 'tavern') { if (!tavernSpot) continue; }
+    if (s.id === 'tavern') { if (!tavernSpot && !shoreSpot) continue; }
     if (s.need && !(ship.up[s.need] > 1)) continue;
     else if (s.by && s.by !== crew && !s.by.bot) continue;
     const d = Math.hypot(crew.x - s.x, crew.z - s.z);
@@ -2539,7 +2591,7 @@ function interact() {
     leaveStation(); return;
   }
   const s = nearStation();
-  if (s && s.id === 'tavern') { goAshore(); return; }
+  if (s && s.id === 'tavern') { if (tavernSpot) goAshore(); else boatAshore(); return; }
   if (s && s.id === 'hold') { holdAct(); return; }
   if (s && crew.carry) { toastL('Руки заняты ящиком: отнеси его в трюм или на берег', 'warn', 1800); return; }
   if (s) { grab(s); return; }
@@ -2645,6 +2697,8 @@ function goAboard(silent) {
 }
 function nearShipFromLand() { return Math.hypot(crew.x - ship.x, crew.z - ship.z) < 5.2; }
 function landSpot() {
+  if (digTarget()) return { k:'dig' };
+  { const bs = shoreBoatSpot(); if (bs && Math.hypot(crew.x - bs.x, crew.z - bs.z) < 2.4) return { k:'boat' }; }
   for (const p of PORTS) {
     if (Math.hypot(crew.x - p.pile.x, crew.z - p.pile.z) < 1.6) return { k:'pile', p };
     if (p.tavDoor && Math.hypot(crew.x - p.tavDoor.x, crew.z - p.tavDoor.z) < 1.3) return { k:'tav', p };
@@ -2656,6 +2710,8 @@ function landPrompt(E) {
   const sp = landSpot();
   if (!sp) return crew.carry ? 'НЕСЁШЬ ' + GOODS[crew.carry].name : '';
   if (sp.k === 'ship') return '<b>' + E + '</b> НА КОРАБЛЬ';
+  if (sp.k === 'dig') return digT ? 'КОПАЕМ КЛАД ' + pbar(digT/DIG_TIME) : '<b>' + E + '</b> КОПАТЬ КЛАД';
+  if (sp.k === 'boat') return '<b>' + E + '</b> НА ШЛЮПКЕ К КОРАБЛЮ';
   if (sp.k === 'tav') return '<b>' + E + '</b> ЗАЙТИ В ТАВЕРНУ';
   const p = sp.p;
   if (crew.carry) return p.wants === crew.carry ? '<b>' + E + '</b> ПРОДАТЬ ' + GOODS[crew.carry].name + ' ' + priceSell(p) : 'СКЛАД ' + p.name + ' НЕ БЕРЁТ ' + GOODS[crew.carry].name;
@@ -2664,7 +2720,8 @@ function landPrompt(E) {
 function landInteract() {
   const sp = landSpot();
   if (!sp) { toastL(crew.carry ? 'Ящик продают на складе у крана или кладут в трюм' : 'Тут ничего нет. Склад — у крана на причале, корабль — у причала', '', 1800); return; }
-  if (sp.k === 'ship') { goAboard(); return; }
+  if (sp.k === 'ship' || sp.k === 'boat') { digT = 0; goAboard(); return; }
+  if (sp.k === 'dig') { startDig(); return; }
   if (sp.k === 'tav') { if (crew.carry) { toastL('С ящиком в таверну не пускают', 'warn', 1600); return; } openTavern(); return; }
   carryAct(crew.carry ? 'sell' : 'buy', sp.p);
 }
@@ -2707,7 +2764,7 @@ function carryDo(a, g, p) {
 // корабль ушёл без тебя — шлюпка доставит на борт; на берегу и в море считаем, куда ушёл матрос
 function updateLand(dt) {
   if (!crew.onLand) return;
-  if (state === 'sinking' || Math.hypot(crew.x - ship.x, crew.z - ship.z) > 45) {
+  if (state === 'sinking' || Math.hypot(crew.x - ship.x, crew.z - ship.z) > (ship.anchor ? 110 : 45)) {
     if (crew.carry) toastL('Ящик пришлось бросить на берегу', 'warn', 2000);
     setCarry(null); goAboard(true);
     toast('Корабль ушёл без тебя. Матросы вернулись за тобой на шлюпке', 'warn', 3000);
@@ -2848,7 +2905,7 @@ function updateSailor(dt) {
     const mk = s.mark, mat = mk.material;
     let c = '#7a6a40', e = 0.05;
     if (s.need) { mk.visible = ship.up[s.need] > 1; if (!mk.visible) return; }
-    if (s.id === 'tavern') { mk.visible = !!tavernSpot; mk.position.set(s.x, deckY(s.z) + 0.02, s.z); if (!tavernSpot) return; c = '#ffb347'; e = 0.35 + 0.2*Math.sin(simT*4); }
+    if (s.id === 'tavern') { const tsp = tavernSpot || shoreSpot; mk.visible = !!tsp; mk.position.set(s.x, deckY(s.z) + 0.02, s.z); if (!tsp) return; c = '#ffb347'; e = 0.35 + 0.2*Math.sin(simT*4); }
     if (s.id === 'hole') { c = blink ? '#ff3b3b' : '#a02020'; e = blink ? 0.7 : 0.2; }
     if (crew.st === s) { c = '#8be04e'; e = 0.5; }
     else if (s.by && s.by !== crew) { c = s.by.bot ? '#8a94a0' : '#3f7fd0'; e = 0.25; }                // пост занят другим матросом
@@ -2916,7 +2973,7 @@ function updatePrompt() {
     } else {
       const s = nearStation();
       if (s && s.id === 'hold') txt = '<b>' + E + '</b> ' + (crew.carry ? 'ПОЛОЖИТЬ ЯЩИК В ТРЮМ' : ship.cargo.length ? 'ВЗЯТЬ ЯЩИК ИЗ ТРЮМА' : 'ТРЮМ ПУСТ');
-      else if (s && s.id === 'tavern') txt = '<b>' + E + '</b> СОЙТИ НА БЕРЕГ' + (crew.carry ? ' С ЯЩИКОМ' : '');
+      else if (s && s.id === 'tavern') txt = tavernSpot ? '<b>' + E + '</b> СОЙТИ НА БЕРЕГ' + (crew.carry ? ' С ЯЩИКОМ' : '') : '<b>' + E + '</b> В ШЛЮПКУ И НА БЕРЕГ';
       else if (s) txt = '<b>' + E + '</b> ' + s.name;
       else if (crew.carry) txt = 'НЕСЁШЬ ' + GOODS[crew.carry].name;
       else if (boardPoint()) txt = '<b>' + E + '</b> НА АБОРДАЖ!';
@@ -3345,8 +3402,9 @@ function spawnFoe() {
     for (let t=0;t<12 && ok;t++) { const aa = t/12*Math.PI*2; for (const rr of [4, 8]) if (!freeWater(x + Math.sin(aa)*rr, z + Math.cos(aa)*rr)) ok = false; }
     if (!ok) continue;
     // кто это: пират, патруль или торговец, и чей
-    const rp = Math.random(), pir = ship.flag === 'pirate' ? 0.2 : 0.45;
-    const kind = rp < pir ? 'pirate' : rp < pir + (1 - pir)*0.45 ? 'navy' : 'trader';
+    const rp = Math.random(), pir = (ship.flag === 'pirate' ? 0.2 : 0.45) + (huntWants('pirate') ? 0.25 : 0);     // поручение на пирата — пираты чаще
+    let kind = rp < pir ? 'pirate' : rp < pir + (1 - pir)*0.45 ? 'navy' : 'trader';
+    if (kind === 'navy' && huntWants('trader') && Math.random() < 0.5) kind = 'trader';
     let nat = 'brd';
     if (kind !== 'pirate') { const np = PORTS.filter(q => q.nat !== 'brd').sort((a, b) => Math.hypot(a.o.x - x, a.o.z - z) - Math.hypot(b.o.x - x, b.o.z - z))[0]; nat = Math.random() < 0.6 ? np.nat : CIVIL[Math.floor(Math.random()*3)]; }
     const pass = Math.atan2(ship.x + R(-18, 18) - x, ship.z + R(-18, 18) - z);
@@ -3383,6 +3441,8 @@ function foeSunk() {
   gold += 35; floatText('+35 ЗОЛОТА', '#ffd84a'); sfx('coin');
   toast(foeName(true) + ' идёт ко дну! Выловили с обломков 35 золота', 'good', 3400);
   if (!foe.paid) { foe.paid = true; prizeOf('sink'); }
+  if (foe.kind !== 'navy') jobsPrey(foe.kind, 'потоплен');
+  battleMap('sink');
 }
 function foeHit(b) {
   provokeFoe();
@@ -3659,6 +3719,8 @@ function captureFoe() {
   updateCrates();
   toast(foeName(true) + ' взят! Трофей: ' + loot + ' золота' + (n ? ' и ' + n + ' ящ. ' + GOODS[good].name : '') + (foe.kind === 'navy' ? ', 6 зарядов' : '') + '. Вернись к борту и отдай канаты', 'good', 4500);
   if (!foe.paid) { foe.paid = true; prizeOf('capture'); }
+  if (foe.kind !== 'navy') jobsPrey(foe.kind, 'взят на абордаж');
+  battleMap('capture');
 }
 function updateMelee(dt) {
   crew.atkCd = Math.max(0, crew.atkCd - dt);
@@ -4028,7 +4090,7 @@ function applyModeWire(md) {
 function hostStart() {
   if (!net.host || !net.active || net.started) return;
   net.started = true;
-  startPlay(true);
+  startPlay(!hasSave() && !(started && state !== 'over'));     // команда плывёт на корабле капитана из сохранения
   sendSnap(); updateNetBar();
   toast('Отдать швартовы! Команда ' + net.code + ' выходит в море', 'good', 3500);
 }
@@ -4046,6 +4108,7 @@ function renderLobby() {
   $('lobbyHint').textContent = net.host
     ? (L.length > 1 ? 'Все на борту? Жми СТАРТ. Опоздавшие смогут зайти по коду и во время плавания.' : 'Ждём матросов. Можно начать и одному: друзья зайдут по коду потом.')
     : net.lobbyStarted ? 'Игра уже идёт: поднимаемся на борт…' : 'Ждём, пока капитан нажмёт СТАРТ…';
+  if (net.host && (hasSave() || started)) $('lobbyHint').textContent += ' Плывём на корабле капитана: золото, улучшения и поручения из его игры.';
   $('lobbyHint').textContent += ' Режим: ' + MODE_NAME[shipMode()] + (net.host ? ' (меняется в НАСТРОЙКАХ).' : ', его выбирает капитан.');
 }
 function inLobbyPanel() { return !$('panelLobby').classList.contains('hidden') && !$('overlay').classList.contains('hidden'); }
@@ -4138,6 +4201,8 @@ function mateEvent(m, msg) {
         netPub({ t:'carry', to:m.id, ok:r.ok ? 1 : 0, g:r.ok ? (r.g || '') : (GOODS[msg.g] ? String(msg.g) : ''), msg:r.msg || '' });
         break;
       }
+      case 'job': if (msg.a === 'drop') { const j = (ship.jobs || []).find(x => x.id === (msg.j | 0)); if (j) { curActor = null; failJob(j, m.nick + ' отказался'); } } break;
+      case 'dig': { const mp = (ship.maps || []).find(x => x.id === (msg.mp | 0) && !x.found); if (mp && m.onLand && Math.hypot(m.tx - mp.x, m.tz - mp.z) < 2.5) { curActor = null; treasureFound(mp, m); } break; }
       case 'port': { const f = { buy:portBuy, sell:portSell, repair:portRepair, ammo:portAmmo, key:portKey, supply:portSupply, letter:buyLetter }[msg.a]; if (f) f(); else if (msg.a === 'yard' && UPG.some(u => u.k === msg.u)) buyUpgrade(msg.u); break; }
     }
   } finally { curActor = null; }
@@ -4197,6 +4262,7 @@ function sendSnap() {
     ba:balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner === 'me' ? 1 : 0]),
     bo:[boat.out ? 1 : 0, r3(boat.ang), r2(boat.prog), boat.rowing ? 1 : 0],
     po:PORTS.map(p => { const c = p.crane; return [r2(c.yaw), r2(c.trol), r2(c.drop), c.carried.visible && c.task ? c.task.good : '', p.price, c.task ? 1 : 0, c.queue.length]; }),
+    jb:jobWire(), tm:mapWire(), sb:ship.shore ? [r2(ship.shore.x), r2(ship.shore.z)] : 0, an:ship.anchor ? 1 : 0,
     cr, sm:ship.sinking > 0 || state === 'over' ? ship.sinkMsg : ''
   });
 }
@@ -4335,6 +4401,8 @@ function applySnap(S0) {
     ship.letters.eng = !!S0.rp[5]; ship.letters.spa = !!S0.rp[6];
   }
   if (S0.sd !== undefined) ship.sold = Math.max(0, Number(S0.sd) | 0);
+  applyJobWire(S0.jb); applyMapWire(S0.tm);
+  ship.shore = Array.isArray(S0.sb) ? { x:Number(S0.sb[0]) || 0, z:Number(S0.sb[1]) || 0 } : null; ship.anchor = !!S0.an;
   if (Array.isArray(S0.up)) { let ch = false; UPG.forEach((u, i) => { const v = clamp(Math.round(Number(S0.up[i]) || 1), 1, u.cost.length); if (ship.up[u.k] !== v) { ship.up[u.k] = v; ch = true; } }); if (ch) { applyUpgrades(); updateCrates(); } }
   if (a[19] !== undefined) Object.assign(ship, { food:a[19], fresh:a[20], limes:a[21], planks:a[22], scurvy:a[23], starve:a[24] });
   if (a[15] > 0 && ship.sinking === 0) ship.sinking = a[15]; else if (a[15] === 0) ship.sinking = 0;
@@ -4611,7 +4679,7 @@ const BOT_ROLES = [
 ];
 const BOT_COL = '#9aa3ad';
 const bots = [];
-function hireBot(rid) {
+function hireBot(rid, quiet) {
   if (net.client || bots.some(b => b.role.id === rid)) return;
   const role = BOT_ROLES.find(r => r.id === rid); if (!role) return;
   const b = { bot:true, id:'b-' + rid, role, nick:'БОТ ' + role.tag, ci:-1, x:R(-0.6,0.6), z:R(-2.6,-1.6), y:0.5, face:0, faceT:0, st:null,
@@ -4619,7 +4687,7 @@ function hireBot(rid) {
   b.model = buildSailor(shipG, { shirt:BOT_COL, band:'#5a6270' }); b.model.sword.visible = b.model.hilt.visible = false;
   b.tag = document.createElement('div'); b.tag.className = 'nameTag bot'; b.tag.textContent = b.nick; document.body.appendChild(b.tag);
   bots.push(b);
-  toast('Бот встал на роль: ' + role.name, 'good', 1800);
+  if (!quiet) toast('Бот встал на роль: ' + role.name, 'good', 1800);
 }
 function fireBot(rid) {
   const i = bots.findIndex(b => b.role.id === rid); if (i < 0) return;
@@ -4984,7 +5052,7 @@ function updateBoatVisual(dt) {
 // сидит в таверне, время в порту идёт быстрее, и ветер меняется скорее. Кости — против трактирщика,
 // ботов команды и друзей, которые тоже сидят в таверне. Ром поднимает дух команды, а после третьей кружки
 // матроса на палубе шатает.
-const TAVERNS = ['ПЬЯНЫЙ КРАБ', 'СОЛЁНАЯ ЧАЙКА'];
+const TAVERNS = ['ПЬЯНЫЙ КРАБ', 'СОЛЁНАЯ ЧАЙКА', 'ЗОЛОТОЙ ДУБЛОН', 'ЧЁРНАЯ КОШКА', 'ТРИ БОЧКИ', 'ПОПУГАЙ И ЯКОРЬ'];
 const KEEPERS = ['ОДНОГЛАЗЫЙ ДЖО', 'ТЁТУШКА МЭГ', 'СЕНЬОР ПАБЛО', 'РЫЖАЯ АННА', 'СТАРЫЙ ТОМ', 'ДОНЬЯ ИНЕС'];
 const DIE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 const TAV_SPEED = 12;                         // во сколько раз быстрее идёт время, пока сидишь в таверне
@@ -5040,6 +5108,7 @@ function renderTavern() {
   $('tavMsg').className = r ? (r.d > 0 ? 'good' : r.d < 0 ? 'bad' : '') : '';
   for (const [id, bet] of [['tavD5', 5], ['tavD10', 10], ['tavD25', 25]]) $(id).disabled = gold < bet;
   $('tavRum').disabled = gold < 1;
+  $('tavMap').disabled = gold < MAP_PRICE || (ship.maps || []).filter(m => !m.found).length >= MAP_MAX;
 }
 // само действие считает капитан (или ты в одиночной игре)
 function tavernAct(a, bet, who, whoName) {
@@ -5058,7 +5127,7 @@ function tavernAct(a, bet, who, whoName) {
     rows.forEach(x => x.win = x.d[0] + x.d[1] === top);
     const winners = rows.filter(x => x.win), payers = rows.filter(x => !x.me && x.pay).length;
     let d, msg;
-    if (rows[0].win && winners.length === 1) { d = bet*payers; msg = 'Твоя взяла! Стол платит ' + d + ' золота'; }
+    if (rows[0].win && winners.length === 1) { d = bet*payers; msg = 'Твоя взяла! Стол платит ' + d + ' золота'; if (bet >= 10 && payers && Math.random() < 0.2) { const m = giveMap('ВЫИГРАНА В КОСТИ'); if (m) msg += '. Один моряк вместо золота отдаёт карту сокровищ: клад — ' + mapWhere(m); } }
     else if (rows[0].win) { d = 0; msg = 'Ничья наверху: ставки остаются'; }
     else { d = -bet; msg = winners[0].n + ' забирает твои ' + bet + ' золота'; }
     gold += d; sfx(d > 0 ? 'coin' : 'clunk');
@@ -5066,9 +5135,10 @@ function tavernAct(a, bet, who, whoName) {
   }
   if (a === 'dawn') {
     if (!env.night) return { msg:'Уже светло, можно выходить', d:0 };
-    env.tod = DAWN + 0.6; env.night = false; ship.morale = Math.min(100, (ship.morale || 0) + 5);
+    env.T = (env.T || 0) + (((DAWN + 0.6 - env.tod) + 24) % 24)*HOUR; env.tod = DAWN + 0.6; env.night = false; ship.morale = Math.min(100, (ship.morale || 0) + 5);
     return { msg:'Команда выспалась. Рассвет, дух команды +5%', d:0 };
   }
+  if (a === 'map') return tavernMap();
   if (a === 'wait') {
     wind.nextShift = 0.01;
     return { msg:'Сидишь до перемены ветра…', d:0 };
@@ -5097,7 +5167,569 @@ $('tavD10').addEventListener('click', () => tavernClick('dice', 10));
 $('tavD25').addEventListener('click', () => tavernClick('dice', 25));
 $('tavWait').addEventListener('click', () => tavernClick('wait'));
 $('tavDawn').addEventListener('click', () => tavernClick('dawn'));
+$('tavMap').addEventListener('click', () => tavernClick('map'));
 $('tavBack').addEventListener('click', () => startPlay());
+
+// ================= Поручения: губернаторы и трактирщики =================
+// В порту губернатор (кнопка ГУБЕРНАТОР в окне порта) даёт депеши, казённый груз и охоту на пиратов,
+// трактирщик (кнопка ПОРУЧЕНИЯ в таверне) — пассажиров и груз для знакомых. У каждого поручения награда,
+// срок в игровых часах и репутация у державы того порта. Больше трёх поручений сразу не взять.
+// Считает капитан (или одиночная игра); гость видит список в журнале и на штурманской панели.
+const JOB_MAX = 3, HOUR = DAY_LEN/24;
+const JOB_KINDS = ['mail', 'cargo', 'hunt', 'pass'];
+const PREY = ['pirate', 'trader'];
+const PASSENGERS = ['ДОН АЛОНСО', 'МИСС ЭЛИЗА', 'КУПЕЦ ВАН ДЕЙК', 'ПАДРЕ ФЕЛИПЕ', 'ДОКТОР ГРЕЙ', 'МАДАМ ЛЕРУ', 'ПЛОТНИК ХЕНК', 'ЮНГА ТИМ', 'СЕНЬОРА ЛУСИЯ', 'КАРТОГРАФ ЖАК'];
+let jobSeq = 0, jobsTick = 0, jobsSrc = null;
+const jobLeft = j => net.client ? Math.max(0, j.left || 0) : Math.max(0, (j.until || 0) - (env.T || 0));
+const hoursText = s => { const h = Math.ceil(s/HOUR); return h >= 24 ? Math.floor(h/24) + ' Д ' + (h % 24) + ' Ч' : h + ' Ч'; };
+const jobGiver = j => j.src === 'gov' ? 'ГУБЕРНАТОР ' + (PORTS[j.from] ? PORTS[j.from].name : '') : 'ТРАКТИРЩИК ' + (KEEPERS[j.from] || '');
+function jobTitle(j) {
+  const to = PORTS[j.to];
+  if (j.kind === 'mail') return 'ДЕПЕША → ' + to.name;
+  if (j.kind === 'pass') return 'ПАССАЖИР ' + j.who + ' → ' + to.name;
+  if (j.kind === 'cargo') return j.n + ' ЯЩ. ' + GOODS[j.good].name + ' → ' + to.name;
+  return j.prey === 'trader' ? 'ОГРАБИТЬ ТОРГОВЦА' : 'ПОТОПИТЬ ИЛИ ВЗЯТЬ ПИРАТА';
+}
+function jobShort(j) {
+  const to = PORTS[j.to];
+  if (j.kind === 'mail') return 'ДЕПЕША ' + to.name;
+  if (j.kind === 'pass') return 'ПАССАЖИР ' + to.name;
+  if (j.kind === 'cargo') return j.n + ' ' + GOODS[j.good].name + ' ' + to.name;
+  return j.prey === 'trader' ? 'ТОРГОВЕЦ' : 'ПИРАТ';
+}
+function jobDesc(j) {
+  const to = PORTS[j.to], h = hoursText(j.time || jobLeft(j));
+  if (j.kind === 'mail') return '«Доставьте эту депешу губернатору ' + to.name + '. Срок ' + h + '.»';
+  if (j.kind === 'pass') return j.who + ' ищет корабль до ' + to.name + ', платит при высадке. Срок ' + h + '.';
+  if (j.kind === 'cargo') return 'Купить здесь ' + j.n + ' ящ. ' + GOODS[j.good].name + ' и отвезти в ' + to.name + ': сдать на причале, когда пришвартуешься. Срок ' + h + '.';
+  return j.prey === 'trader' ? '«Ограбь любой торговый корабль: потопи или возьми на абордаж. Срок ' + h + '.»' : '«Потопи или возьми на абордаж пирата. Срок ' + h + '.»';
+}
+// что дают в этом порту: обновляется каждые полсуток
+function portOffers(p) {
+  const d = Math.floor((env.T || 0)/(DAY_LEN/2));
+  if (!p.offers || p.offers.d !== d) p.offers = { d, gov:twoJobs(p, 'gov'), tav:twoJobs(p, 'tav') };
+  return p.offers;
+}
+function twoJobs(p, src) {                       // два разных поручения: не одно и то же в один порт
+  const L = [];
+  for (let k=0; k<8 && L.length < 2; k++) { const j = genJob(p, src); if (j && !L.some(x => x.kind === j.kind && x.to === j.to)) L.push(j); }
+  return L;
+}
+function genJob(p, src) {
+  const pi = PORTS.indexOf(p), r = Math.random();
+  const kind = src === 'gov' ? (r < 0.35 ? 'mail' : r < 0.7 ? 'cargo' : 'hunt') : (r < 0.6 ? 'pass' : 'cargo');
+  const j = { id:++jobSeq, src, from:pi, nat:p.nat, kind, to:-1 };
+  if (kind === 'hunt') {
+    j.prey = p.nat === 'brd' ? 'trader' : 'pirate';
+    j.time = 1200; j.reward = (j.prey === 'pirate' ? 75 : 60) + Math.round(R(0, 30)); j.rep = 8;
+    return j;
+  }
+  // куда: не к врагу этой державы
+  const ok = PORTS.filter(q => q !== p && ENEMY[p.nat] !== q.nat && ENEMY[q.nat] !== p.nat && (kind !== 'cargo' || q.sells !== p.sells));
+  if (!ok.length) return null;
+  const q = ok[Math.floor(Math.random()*ok.length)], d = Math.hypot(q.o.x - p.o.x, q.o.z - p.o.z);
+  j.to = PORTS.indexOf(q); j.time = Math.round(240 + d*2.2);
+  if (kind === 'mail') { j.reward = Math.round(25 + d*0.22); j.rep = 6; }
+  else if (kind === 'pass') { j.who = PASSENGERS[Math.floor(Math.random()*PASSENGERS.length)]; j.reward = Math.round(20 + d*0.28); j.rep = 3; }
+  else { j.good = p.sells; j.n = 2 + Math.floor(Math.random()*3); j.reward = Math.round(j.n*p.buyPrice*1.5 + 15 + d*0.18); j.rep = src === 'gov' ? 6 : 3; j.time += 60; }
+  return j;
+}
+const huntWants = prey => (ship.jobs || []).some(j => j.kind === 'hunt' && j.prey === prey);
+function takeJob(src, id) {
+  if (net.client) return;
+  const ms = mooredState(); if (!ms.ok || !ms.p) { toastL('Поручения дают, когда корабль пришвартован', 'warn', 2000); return; }
+  const p = ms.p, why = portWelcome(p); if (why) { toastL(why, 'bad', 2400); return; }
+  const list = portOffers(p)[src], j = list.find(x => x.id === id); if (!j) return;
+  if (ship.jobs.length >= JOB_MAX) { toastL('Больше трёх поручений сразу не взять. Откажись от какого-нибудь в журнале', 'warn', 2600); return; }
+  if (src === 'gov' && (ship.rep[p.nat] || 0) < 0) { toastL('Губернатор не доверяет тем, у кого с ' + NAT[p.nat].of + ' плохо', 'bad', 2600); return; }
+  list.splice(list.indexOf(j), 1);
+  j.until = (env.T || 0) + j.time;
+  ship.jobs.push(j);
+  let extra = '';
+  if (j.to >= 0 && !PORTS[j.to].seen) { PORTS[j.to].seen = true; bigMapCache = ''; extra = ' Порт ' + PORTS[j.to].name + ' отмечен на карте.'; }
+  if (j.kind === 'pass') extra = ' ' + j.who + ' поднимается на борт.' + extra;
+  toast('Поручение: ' + jobTitle(j) + ', срок ' + hoursText(j.time) + '.' + extra, 'good', 3600); sfx('bell');
+  battleHint('jobs', '<b>Поручения</b> видны на штурманской панели и в <b>журнале</b> (клавиша <b>K</b>). Порт назначения светится на карте (<b>N</b>). Не успеешь — держава запомнит.');
+  saveGame('job');
+}
+function dropJob(id) {
+  if (net.client) { netEv({ k:'job', a:'drop', j:id }); return; }
+  const j = ship.jobs.find(x => x.id === id); if (!j) return;
+  failJob(j, 'ты отказался');
+}
+function completeJob(j, how) {
+  ship.jobs = ship.jobs.filter(x => x !== j);
+  gold += j.reward; repAdd(j.nat, j.rep);
+  ship.stats.jobs = (ship.stats.jobs || 0) + 1;
+  floatText('+' + j.reward + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
+  const who = j.kind === 'pass' ? j.who + ' сходит на берег и платит' : j.src === 'gov' ? 'Губернатор ' + PORTS[j.from].name + ' платит' : 'Трактирщик передал';
+  const msg = 'Поручение выполнено' + (how ? ' (' + how + ')' : '') + '! ' + who + ' ' + j.reward + ' золота, репутация ' + NAT[j.nat].of + ' +' + j.rep;
+  if (j.kind === 'hunt') setTimeout(() => toast(msg, 'good', 3800), 1600); else toast(msg, 'good', 3800);
+  saveGame('job');
+}
+function failJob(j, why) {
+  ship.jobs = ship.jobs.filter(x => x !== j);
+  repAdd(j.nat, -j.rep);
+  toast('Поручение сорвано (' + why + '): ' + jobTitle(j) + '. Репутация ' + NAT[j.nat].of + ' −' + j.rep, 'bad', 3800); sfx('clunk');
+}
+// бой: пират или торговец потоплен или взят
+function jobsPrey(kind, how) {
+  if (net.client) return;
+  for (const j of [...(ship.jobs || [])]) if (j.kind === 'hunt' && j.prey === kind) { completeJob(j, how); break; }
+}
+// срок и доставка: раз в полсекунды у капитана
+function updateJobs(dt) {
+  if (net.client || !ship.jobs || !ship.jobs.length) return;
+  jobsTick += dt; if (jobsTick < 0.5) return; jobsTick = 0;
+  const ms = mooredState();
+  for (const j of [...ship.jobs]) {
+    if (j.to >= 0 && ms.ok && ms.p === PORTS[j.to] && !portWelcome(ms.p)) {
+      if (j.kind !== 'cargo') { completeJob(j); continue; }
+      const have = ship.cargo.filter(c => c.good === j.good).length;
+      if (have >= j.n) { let k = j.n; ship.cargo = ship.cargo.filter(c => !(c.good === j.good && k-- > 0)); updateCrates(); completeJob(j, 'груз сдан'); continue; }
+      if (j.warnAt !== ms.p.name) { j.warnAt = ms.p.name; toast('Здесь ждут ' + j.n + ' ящ. ' + GOODS[j.good].name + ', в трюме ' + have + '. Привези остальное до срока', 'warn', 3200); }
+    }
+    if ((env.T || 0) > j.until) failJob(j, 'срок вышел');
+    else if (!j.late && jobLeft(j) < HOUR*3) { j.late = true; toast('Поручение «' + jobTitle(j) + '»: осталось меньше 3 часов', 'warn', 3000); }
+  }
+}
+// окно поручений: у губернатора, у трактирщика или журнал (K)
+function openJobs(src) {
+  if (src && !net.client) {
+    const ms = mooredState(); if (!ms.ok || !ms.p) { toastL('Поручения дают, когда корабль пришвартован', 'warn', 1800); return; }
+    const why = portWelcome(ms.p); if (why) { toastL(why, 'bad', 2400); return; }
+  }
+  if (state === 'play') togglePause();
+  if (state !== 'pause') return;
+  jobsSrc = src || null;
+  renderJobs(); showPanel('panelJobs');
+}
+function renderJobs() {
+  const ms = mooredState(), p = ms.p, src = jobsSrc;
+  let title = 'ЖУРНАЛ', note = '';
+  let offers = [];
+  if (src && p) {
+    const pi = PORTS.indexOf(p);
+    title = src === 'gov' ? 'ГУБЕРНАТОР ' + p.name : 'ТРАКТИРЩИК ' + KEEPERS[pi];
+    if (net.client) note = 'Поручения берёт капитан. Здесь видно, что уже взято.';
+    else {
+      offers = portOffers(p)[src];
+      note = src === 'gov' ? (ship.rep[p.nat] < 0 ? 'Губернатор ' + NAT[p.nat].of + ' не доверяет тебе: репутация ниже нуля.' : 'Губернатор ' + NAT[p.nat].of + ' ищет надёжного капитана.')
+        : KEEPERS[pi] + ' наклоняется через стойку: «Есть работёнка для твоего корабля».';
+      if (!offers.length) note += ' Новых поручений пока нет, загляни через полсуток.';
+    }
+  } else note = 'Поручения берут у губернатора (окно порта) и у трактирщика. Карты кладов приносят бои и таверна.';
+  $('jobsTitle').textContent = title;
+  $('jobsNote').textContent = note + ' Взято: ' + (ship.jobs || []).length + ' из ' + JOB_MAX + '.';
+  const full = (ship.jobs || []).length >= JOB_MAX, noGov = src === 'gov' && p && ship.rep[p.nat] < 0;
+  $('jobsOffers').innerHTML = offers.map(j => '<button type="button" data-take="' + j.id + '"' + (full || noGov ? ' disabled' : '') + '><b>' + jobTitle(j) + ' · ' + j.reward + ' ЗОЛ.</b><span>' + jobDesc(j) + ' Репутация ' + NAT[j.nat].of + ' ±' + j.rep + '.</span></button>').join('');
+  const act = (ship.jobs || []).map(j => '<button type="button" class="alt" data-drop="' + j.id + '"><b>' + jobTitle(j) + ' · ' + j.reward + ' ЗОЛ. · ОСТАЛОСЬ ' + hoursText(jobLeft(j)) + '</b><span>' + (j.src ? jobGiver(j) + '. ' : '') + 'Нажми, чтобы отказаться (репутация −' + (j.rep || 0) + ').</span></button>');
+  const maps = (ship.maps || []).filter(m => !m.found).map(m => '<div class="jmap">✕ КАРТА КЛАДА: ' + mapWhere(m) + (m.from ? ' · ' + m.from : '') + '</div>');
+  $('jobsActive').innerHTML = (act.length ? '<div class="jhead">ВЗЯТЫЕ ПОРУЧЕНИЯ</div>' + act.join('') : '<div class="jhead">ВЗЯТЫХ ПОРУЧЕНИЙ НЕТ</div>') + (maps.length ? '<div class="jhead">КАРТЫ КЛАДОВ</div>' + maps.join('') : '');
+  $('jobsBack').textContent = src === 'tav' ? 'В ТАВЕРНУ' : 'В ИГРУ';
+}
+$('jobsOffers').addEventListener('click', e => {
+  const b = e.target.closest ? e.target.closest('button') : null; if (!b || !b.dataset.take) return;
+  takeJob(jobsSrc, +b.dataset.take); renderJobs();
+});
+$('jobsActive').addEventListener('click', e => {
+  const b = e.target.closest ? e.target.closest('button') : null; if (!b || !b.dataset.drop) return;
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.querySelector('span').textContent = 'Точно отказаться? Нажми ещё раз.'; return; }
+  dropJob(+b.dataset.drop); setTimeout(renderJobs, 300); renderJobs();
+});
+$('jobsBack').addEventListener('click', () => { if (jobsSrc === 'tav' && mooredState().ok) openTavern(); else startPlay(); });
+$('pGov').addEventListener('click', () => openJobs('gov'));
+$('tavJobs').addEventListener('click', () => openJobs('tav'));
+// строки на штурманской панели
+let jobHudCache = '';
+function updateJobHud() {
+  const L = [];
+  for (const j of ship.jobs || []) { const left = jobLeft(j); L.push('<div class="' + (left < HOUR*3 ? 'late' : '') + '">' + jobShort(j) + ' · ' + hoursText(left) + '</div>'); }
+  const mp = (ship.maps || []).filter(m => !m.found).length;
+  if (mp) L.push('<div class="tm">✕ КАРТ КЛАДОВ: ' + mp + '</div>');
+  const h = L.join('');
+  if (h === jobHudCache) return; jobHudCache = h;
+  $('jobRows').innerHTML = h; $('jobRows').classList.toggle('hidden', !h);
+}
+// для гостя: [вид, куда, товар, ящиков, осталось секунд, награда, добыча, id]
+const jobWire = () => (ship.jobs || []).map(j => [JOB_KINDS.indexOf(j.kind), j.to, j.good ? GKEY.indexOf(j.good) : -1, j.n || 0, Math.round(jobLeft(j)), j.reward, PREY.indexOf(j.prey), j.id, j.nat]);
+function applyJobWire(a) {
+  if (!Array.isArray(a)) return;
+  ship.jobs = a.filter(Array.isArray).slice(0, JOB_MAX).map(q => ({ kind:JOB_KINDS[q[0]] || 'mail', to:clamp(q[1] | 0, -1, PORTS.length - 1), good:GKEY[q[2]] || 'rum', n:q[3] | 0, left:Number(q[4]) || 0,
+    reward:q[5] | 0, prey:PREY[q[6]] || 'pirate', id:q[7] | 0, nat:NAT[q[8]] ? q[8] : 'eng', who:'', rep:0 }))
+    .filter(j => j.kind === 'hunt' || j.to >= 0);
+}
+
+// ================= Клады: карты сокровищ, высадка на шлюпке, раскопки =================
+// Карту приносят бои (в обломках пирата или в его каюте после абордажа) и таверна (купить у трактирщика,
+// иногда проигравший в кости платит картой). На большой карте (N) клад отмечен красным крестом у дикого острова.
+// Подойди к острову, спусти парус и погаси ход: у борта со стороны берега загорится метка «В ШЛЮПКУ И НА БЕРЕГ».
+// Корабль встаёт на якорь, пока кто-то на берегу. Крест виден и на земле: встань на него и держи действие — копать.
+const MAP_MAX = 3, MAP_PRICE = 60, DIG_TIME = 3;
+const PORT_ISL = new Set(PORTS.map(p => p.isl));
+const WILD_ISL = ISL.map((is, i) => i).filter(i => !PORT_ISL.has(i) && !ISL[i].rock && ISL[i].r >= 6);
+let mapSeq = 0, shoreSpot = null, shoreScanT = 0, digT = 0, digId = 0;
+function mapWhere(m) {
+  const np = PORTS.slice().sort((a, b) => Math.hypot(a.o.x - m.x, a.o.z - m.z) - Math.hypot(b.o.x - m.x, b.o.z - m.z))[0];
+  return 'ОСТРОВ К ' + compassWord(np.o.x, np.o.z, m.x, m.z) + ' ОТ ' + np.name;
+}
+function compassWord(x0, z0, x1, z1) {
+  const a = Math.atan2(x1 - x0, z1 - z0);            // 0 — вниз карты (юг), π/2 — вправо (восток)
+  const w = ['ЮГУ', 'ЮГО-ВОСТОКУ', 'ВОСТОКУ', 'СЕВЕРО-ВОСТОКУ', 'СЕВЕРУ', 'СЕВЕРО-ЗАПАДУ', 'ЗАПАДУ', 'ЮГО-ЗАПАДУ'];
+  return w[((Math.round(a/(Math.PI/4)) % 8) + 8) % 8];
+}
+// где закопать: проходимая клетка острова в 5–18 шагах от берега, не под деревом и не на скале
+function treasureSpot(ii) {
+  const is = ISL[ii], R0 = Math.ceil(is.r + 6), x0 = Math.round(is.x), z0 = Math.round(is.z);
+  const dist = new Map(), q = [];
+  for (let z=z0-R0; z<=z0+R0; z++) for (let x=x0-R0; x<=x0+R0; x++) {
+    if (!inW(x, z) || land[LI(x, z)] !== 1) continue;
+    if ([[1,0],[-1,0],[0,1],[0,-1]].some(([dx, dz]) => inW(x+dx, z+dz) && land[LI(x+dx, z+dz)] === 0)) { dist.set(x + ',' + z, 0); q.push([x, z]); }
+  }
+  for (let h=0; h<q.length; h++) {
+    const [x, z] = q[h], d = dist.get(x + ',' + z), lv = land[LI(x, z)];
+    for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nx = x + dx, nz = z + dz, k = nx + ',' + nz;
+      if (!inW(nx, nz) || dist.has(k) || Math.abs(nx - x0) > R0 || Math.abs(nz - z0) > R0) continue;
+      const nl = land[LI(nx, nz)]; if (!nl || Math.abs(nl - lv) > 1 || rocky[LI(nx, nz)]) continue;
+      dist.set(k, d + 1); q.push([nx, nz]);
+    }
+  }
+  const cand = [];
+  for (const [k, d] of dist) {
+    if (d < 5 || d > 18) continue;
+    const [x, z] = k.split(',').map(Number);
+    if (land[LI(x, z)] > 4 || landBlocked(x, z)) continue;
+    cand.push({ x, z });
+  }
+  return cand.length ? cand[Math.floor(Math.random()*cand.length)] : null;
+}
+function landBlocked(x, z) {
+  const cx = Math.floor(x/8), cz = Math.floor(z/8);
+  for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++) { const list = LAND_OBS.get((cx+i) + ',' + (cz+j)); if (list) for (const ob of list) if (Math.hypot(x - ob.x, z - ob.z) < ob.r + 1.2) return true; }
+  return false;
+}
+function giveMap(from) {
+  if (net.client) return null;
+  if ((ship.maps || []).filter(m => !m.found).length >= MAP_MAX) return null;
+  const used = new Set(ship.maps.filter(m => !m.found).map(m => m.isl));
+  const pool = WILD_ISL.filter(i => !used.has(i)), pick = pool.length ? pool : WILD_ISL;
+  for (let k=0;k<12;k++) {
+    const ii = pick[Math.floor(Math.random()*pick.length)], sp = treasureSpot(ii);
+    if (!sp) continue;
+    const m = { id:++mapSeq, isl:ii, x:sp.x, z:sp.z, from:from || '', found:false };
+    ship.maps.push(m); bigMapCache = '';
+    return m;
+  }
+  return null;
+}
+// карта из боя: потопил пирата — 35%, взял пирата — 70%, взял патруль или торговца — 25%
+function battleMap(how) {
+  if (net.client) return;
+  const ch = foe.kind === 'pirate' ? (how === 'capture' ? 0.7 : 0.35) : how === 'capture' ? 0.25 : 0;
+  if (Math.random() >= ch) return;
+  const m = giveMap(how === 'capture' ? 'ИЗ КАЮТЫ ' + (foe.kind === 'pirate' ? 'ПИРАТА' : 'КАПИТАНА') : 'ИЗ ОБЛОМКОВ');
+  if (m) setTimeout(() => { toast((how === 'capture' ? 'В каюте капитана нашли' : 'Среди обломков выловили') + ' карту сокровищ! Клад — ' + mapWhere(m) + '. Крест на карте (N)', 'good', 4600); sfx('bell'); }, 5200);
+}
+// таверна: купить карту у трактирщика (одна в порту за полсуток)
+function tavernMap() {
+  const ms = mooredState(); if (!ms.ok || !ms.p) return { msg:'', d:0 };
+  const d = Math.floor((env.T || 0)/(DAY_LEN/2));
+  if (ms.p.mapSold === d) return { msg:'«Больше карт нет, приходи через полсуток»', d:0 };
+  if ((ship.maps || []).filter(m => !m.found).length >= MAP_MAX) return { msg:'У тебя уже ' + MAP_MAX + ' карты: сначала выкопай клады', d:0 };
+  if (gold < MAP_PRICE) return { msg:'Карта стоит ' + MAP_PRICE + ' золота, не хватает', d:0 };
+  const m = giveMap('КУПЛЕНА В ' + ms.p.name); if (!m) return { msg:'Трактирщик роется в сундуке и ничего не находит', d:0 };
+  gold -= MAP_PRICE; ms.p.mapSold = d; sfx('coin');
+  saveGame('map');
+  return { msg:'Старая карта за ' + MAP_PRICE + ' золота: клад — ' + mapWhere(m) + '. Крест на карте (N)', d:-MAP_PRICE };
+}
+// ---------- Высадка на шлюпке ----------
+// метка у борта со стороны берега: корабль почти стоит, рядом дикий берег, до него не больше 16 клеток
+function findShore() {
+  if (crew.onFoe || crew.onLand || ship.sinking > 0 || Math.hypot(ship.u, ship.v) > 0.8 || ship.area > 0.35) return null;
+  if (PORTS.some(p => Math.hypot(p.o.x - ship.x, p.o.z - ship.z) < 45)) return null;
+  let best = null, bd = 17*17;
+  const x0 = Math.round(ship.x), z0 = Math.round(ship.z);
+  for (let z=z0-16; z<=z0+16; z++) for (let x=x0-16; x<=x0+16; x++) {
+    if (!inW(x, z)) continue;
+    const lv = land[LI(x, z)]; if (lv < 1 || lv > 2 || rocky[LI(x, z)]) continue;
+    const d = (x - ship.x)**2 + (z - ship.z)**2; if (d < bd) { bd = d; best = { x, z }; }
+  }
+  return best;
+}
+function updateShoreSpot(dt) {
+  if (tavernSpot || !(state === 'play' || state === 'pause')) { shoreSpot = null; return; }
+  shoreScanT -= dt; if (shoreScanT > 0) return; shoreScanT = 0.25;
+  shoreSpot = findShore();
+  if (!shoreSpot) return;
+  const l = shipG.worldToLocal(_g2.set(shoreSpot.x, shipG.position.y, shoreSpot.z));
+  const sd = Math.sign(l.x) || 1, s = STN.tavern;
+  s.x = sd*1.45; s.z = -2.2; s.face = sd*Math.PI/2;
+}
+function boatAshore() {
+  const sp = shoreSpot; if (!sp) return;
+  if (crew.carry) { toastL('С ящиком в шлюпку не сесть', 'warn', 1600); return; }
+  if (crew.st) leaveStation();
+  crew.gang = null; crew.onLand = true; scene.add(sailor.g);
+  crew.x = sp.x; crew.z = sp.z; crew.y = landY(sp.x, sp.z) ?? topY(1);
+  crew.faceT = crew.face = Math.atan2(sp.x - ship.x, sp.z - ship.z);
+  if (!net.client) { ship.shore = { x:sp.x, z:sp.z }; ship.anchor = true; }
+  shoreSpot = null; sfx('clunk');
+  toastL('Шлюпка ткнулась в песок, корабль на якоре. Обратно — к шлюпке и ' + actName(), 'good', 3200);
+  battleHint('shore', '<b>На диком берегу.</b> Корабль стоит на якоре, пока кто-то на берегу. Ищи красный крест клада: встань на него и держи ' + actName() + ' — копать. Вернуться — к шлюпке у воды.');
+}
+// у капитана: якорь и место шлюпки, пока кто-то сошёл на диком берегу
+function updateShore() {
+  if (net.client) return;
+  const wild = [];
+  const away = (x, z) => !PORTS.some(p => Math.hypot(x - p.o.x, z - p.o.z) < 50);
+  if (crew.onLand && away(crew.x, crew.z)) wild.push({ x:crew.x, z:crew.z });
+  for (const m of net.mates.values()) if (m.onLand && away(m.tx, m.tz)) wild.push({ x:m.tx, z:m.tz });
+  const anchor = wild.length > 0 && !mooredState().ok;
+  if (anchor !== !!ship.anchor) {
+    ship.anchor = anchor;
+    if (!anchor) toast('Все на борту, якорь поднят', '', 2200);
+    else if (!crew.onLand) toast('Матрос сошёл на берег: корабль на якоре', '', 2400);
+  }
+  if (!anchor) ship.shore = null;
+  else if (!ship.shore) { const l = landNear(wild[0].x, wild[0].z); ship.shore = l; }
+}
+function landNear(x, z) { return { x:Math.round(x), z:Math.round(z) }; }
+// ---------- Раскопки ----------
+function digTarget() {
+  if (!crew.onLand) return null;
+  return (ship.maps || []).find(m => !m.found && Math.hypot(crew.x - m.x, crew.z - m.z) < 1.6) || null;
+}
+// нажми действие на кресте: матрос копает 3 секунды; сошёл с места — начинай сначала
+function startDig() {
+  const m = digTarget(); if (!m) return false;
+  if (crew.carry) { toastL('Сначала положи ящик', 'warn', 1500); return true; }
+  digId = m.id; digT = 0.001; sfx('clunk');
+  return true;
+}
+function updateDig(dt) {
+  if (!digT) return;
+  const m = digTarget();
+  if (!m || m.id !== digId || crew.moving) { digT = 0; if (m) toastL('Копать надо стоя на кресте', '', 1400); return; }
+  digT += dt;
+  if (Math.random() < dt*12) spawn(crew.x + R(-0.4, 0.4), (crew.y || 0.5) + 0.2, crew.z + R(-0.4, 0.4), R(-1, 1), R(1.5, 3), R(-1, 1), R(0.4, 0.7), '#ecd391', false, 0.5);
+  if (digT >= DIG_TIME) {
+    digT = 0;
+    if (net.client) { netEv({ k:'dig', mp:m.id }); m.found = true; chestT = { x:m.x, z:m.z, t:4 }; return; }
+    treasureFound(m, crew);
+  }
+}
+function treasureFound(m, who) {
+  if (m.found) return;
+  m.found = true;
+  const loot = 120 + Math.round(R(0, 140));
+  gold += loot; ship.stats.chests = (ship.stats.chests || 0) + 1;
+  let more = '';
+  if (Math.random() < 0.4) { const k = 2 + Math.floor(Math.random()*4); ship.ammo = Math.min(30, ship.ammo + k); more = ' и ' + k + ' зарядов'; }
+  floatText('+' + loot + ' ЗОЛОТА', '#ffd84a'); sfx('coin'); sfx('bell');
+  toast((who && who !== crew && who.nick ? who.nick + ' выкопал' : 'Выкопали') + ' сундук! ' + loot + ' золота' + more + '. Клад отмечен на карте как найденный', 'good', 4200);
+  ship.maps = ship.maps.filter(x => !x.found || x === m).slice(-12);
+  bigMapCache = ''; chestT = { x:m.x, z:m.z, t:4 };
+  saveGame('chest');
+}
+// крест на земле и сундук, который показывается из ямы
+const xMarks = [];
+const xMat = new T.MeshLambertMaterial({ color:'#c0202a', emissive:'#c0202a', emissiveIntensity:0.35 });
+let chestT = null;
+const chestG = new T.Group(); scene.add(chestG); chestG.visible = false;
+{
+  const wood = lam(TX.wood, '#7a4e2b'), gold_ = lam(null, '#ffd84a');
+  const b = new T.Mesh(box(0.9, 0.5, 0.6), wood); b.position.y = 0.25; chestG.add(b);
+  const lid = new T.Mesh(box(0.92, 0.18, 0.62), wood); lid.position.y = 0.58; chestG.add(lid);
+  const band = new T.Mesh(box(0.94, 0.08, 0.64), gold_); band.position.y = 0.4; chestG.add(band);
+  const coins = new T.Mesh(box(0.7, 0.1, 0.4), gold_); coins.position.y = 0.52; chestG.add(coins);
+}
+function makeX() {
+  const g = new T.Group();
+  for (const a of [Math.PI/4, -Math.PI/4]) { const m = new T.Mesh(box(1.5, 0.06, 0.28), xMat); m.rotation.y = a; g.add(m); }
+  scene.add(g); return g;
+}
+function updateTreasureVisual(dt) {
+  const L = (ship.maps || []).filter(m => !m.found);
+  while (xMarks.length < L.length) xMarks.push(makeX());
+  xMarks.forEach((g, i) => {
+    const m = L[i]; g.visible = !!m && state !== 'menu';
+    if (!g.visible) return;
+    const y = landY(m.x, m.z) ?? 0.5;
+    g.position.set(m.x, y + 0.03 + (digId === m.id ? 0 : 0.01), m.z);
+  });
+  xMat.emissiveIntensity = 0.3 + 0.25*Math.sin(simT*3);
+  if (chestT) {
+    chestT.t -= dt; chestG.visible = chestT.t > 0;
+    const y = landY(chestT.x, chestT.z) ?? 0.5;
+    chestG.position.set(chestT.x, y - 0.6 + Math.min(1, (4 - chestT.t)*1.2)*0.6, chestT.z);
+    if (chestT.t <= 0) chestT = null;
+  }
+  // шлюпка на песке
+  const s = ship.shore;
+  shoreBoat.visible = !!s && state !== 'menu';
+  if (s) {
+    const y = waveH(s.x, s.z) + 0.1, a = Math.atan2(s.x - ship.x, s.z - ship.z);
+    const bx = s.x - Math.sin(a)*1.6, bz = s.z - Math.cos(a)*1.6;
+    shoreBoat.position.set(bx, Math.max(y, 0.35), bz); shoreBoat.rotation.set(0, a, 0.12);
+  }
+}
+const shoreBoat = boatStow.clone(); scene.add(shoreBoat); shoreBoat.visible = false;
+const shoreBoatSpot = () => { const s = ship.shore; if (!s) return null; const a = Math.atan2(s.x - ship.x, s.z - ship.z); return { x:s.x - Math.sin(a)*1.6, z:s.z - Math.cos(a)*1.6 }; };
+// крест и шлюпка — для гостя из снимка
+const mapWire = () => (ship.maps || []).filter(m => !m.found).map(m => [m.id, m.x, m.z, m.isl]);
+function applyMapWire(a) {
+  if (!Array.isArray(a)) return;
+  const old = new Map((ship.maps || []).map(m => [m.id, m]));
+  ship.maps = a.filter(Array.isArray).slice(0, 12).map(q => old.get(q[0] | 0) && old.get(q[0] | 0).found ? old.get(q[0] | 0) : { id:q[0] | 0, x:Number(q[1]) || 0, z:Number(q[2]) || 0, isl:q[3] | 0, found:false });
+  ship.maps = ship.maps.filter(m => a.some(q => (q[0] | 0) === m.id));
+  bigMapCache = '';
+}
+// крест на большой карте
+function drawMapMarks(g, s) {
+  for (const m of ship.maps || []) {
+    if (m.found) continue;
+    const x = Math.round(m.x*s), z = Math.round(m.z*s);
+    g.strokeStyle = '#1d140c'; g.lineWidth = 4; g.beginPath(); g.moveTo(x-5, z-5); g.lineTo(x+5, z+5); g.moveTo(x+5, z-5); g.lineTo(x-5, z+5); g.stroke();
+    g.strokeStyle = '#ff3b3b'; g.lineWidth = 2; g.beginPath(); g.moveTo(x-5, z-5); g.lineTo(x+5, z+5); g.moveTo(x+5, z-5); g.lineTo(x-5, z+5); g.stroke();
+    g.fillStyle = '#ff6b6b'; g.fillText('КЛАД', x, z - 9);
+  }
+  // порты поручений
+  for (const j of ship.jobs || []) {
+    if (j.to < 0) continue; const p = PORTS[j.to]; if (!p) continue;
+    const x = Math.round(p.o.x*s), z = Math.round(p.o.z*s);
+    g.strokeStyle = '#5ab0ff'; g.lineWidth = 2; g.strokeRect(x - 6, z - 6, 13, 13);
+  }
+}
+
+// ================= Сохранение игры =================
+// Всё хранится в localStorage на устройстве капитана (или одиночного игрока). Гость команды ничего не сохраняет:
+// у него мир капитана. Сохраняем при швартовке, раз в 2 минуты (не в бою), на паузе и когда закрывают вкладку.
+const SAVE_KEY = 'voxSailSave1', SAVE_EVERY = 120;
+let saveT = 0, lastSaveAt = 0;
+function readSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return s && s.v === 1 && s.ship ? s : null; } catch (e) { return null; } }
+const hasSave = () => !!readSave();
+function deleteSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+function canSave() { return !net.client && started && (state === 'play' || state === 'pause') && !(ship.sinking > 0); }
+function inBattle() {
+  return holes.length > 0 || crew.onFoe || (foe.on && foe.hostile && foe.state !== 'sinking' && foe.state !== 'captured' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < 90);
+}
+// туман на карте: 1 бит на клетку, серии одинаковых клеток (начинаем с закрытой)
+function fogRuns(d, n) {
+  const out = []; let cur = 1, run = 0;
+  for (let i=0;i<n;i++) { const b = d[i*4 + 3] > 127 ? 1 : 0; if (b === cur) run++; else { out.push(run); cur = b; run = 1; } }
+  out.push(run); return out.join(',');
+}
+function fogBits(str, n) {                    // серии → 0/1 на клетку; null, если строка битая
+  const runs = String(str || '').split(',').map(Number);
+  if (!str || runs.some(v => !(v >= 0) || v !== Math.floor(v)) || runs.reduce((a, b) => a + b, 0) !== n) return null;
+  const bits = new Uint8Array(n); let i = 0, cur = 1;
+  for (const r of runs) { if (cur) bits.fill(1, i, i + r); i += r; cur ^= 1; }
+  return bits;
+}
+function fogPack() {
+  try { const d = fg.getImageData(0, 0, FOG, FOG).data; return d && d.length === FOG*FOG*4 ? fogRuns(d, FOG*FOG) : ''; } catch (e) { return ''; }
+}
+function fogUnpack(str) {
+  const bits = fogBits(str, FOG*FOG); if (!bits) return false;
+  try {
+    const img = fg.createImageData(FOG, FOG), d = img.data;
+    for (let i=0;i<bits.length;i++) if (bits[i]) { d[i*4] = 14; d[i*4+1] = 26; d[i*4+2] = 40; d[i*4+3] = 255; }
+    fg.globalCompositeOperation = 'source-over'; fg.putImageData(img, 0, 0);
+    return true;
+  } catch (e) { return false; }
+}
+const r1 = v => Math.round(v*10)/10;
+function saveGame(why) {
+  if (!canSave()) return false;
+  const s = {
+    v:1, at:Date.now(), why:why || '', gold, tut, won, goalPort,
+    ship:{ x:r3(ship.x), z:r3(ship.z), psi:r3(ship.psi), yard:r3(ship.yard), area:r3(ship.area), areaT:r3(ship.areaT), rudder:r3(ship.rudder),
+      hull:r1(ship.hull), sail:r1(ship.sail), water:r1(ship.water), ammo:ship.ammo, morale:r1(ship.morale || 0),
+      food:r1(ship.food), fresh:r1(ship.fresh), limes:r1(ship.limes), planks:ship.planks, scurvy:r1(ship.scurvy), starve:r1(ship.starve), seaT:Math.round(ship.seaT || 0),
+      cargo:ship.cargo.map(c => c.good), rep:Object.assign({}, ship.rep), flag:ship.flag, letters:Object.assign({}, ship.letters), up:Object.assign({}, ship.up), sold:ship.sold || 0,
+      jobs:(ship.jobs || []).map(j => Object.assign({}, j)), maps:(ship.maps || []).map(m => Object.assign({}, m)), stats:Object.assign({}, ship.stats || {}) },
+    ropes:ropes.map(rp => rp && !rp.bl.foe && BOLLARDS.indexOf(rp.bl) >= 0 ? [BOLLARDS.indexOf(rp.bl), r2(rp.L)] : 0),
+    env:{ T:r1(env.T || 0), tod:r3(env.tod), wx:env.wx, wxT:Math.round(env.wxT), rain:r2(env.rain), fog:r2(env.fog) },
+    wind:{ th:r3(wind.th), base:r2(wind.base) },
+    ports:PORTS.map(p => [p.seen ? 1 : 0, p.price]),
+    fog:fogPack(), seq:[jobSeq, mapSeq],
+    bots:bots.map(b => b.role.id), hints:Object.keys(hintFlags),
+    place:(() => { const ms = mooredState(); if (ms.p) return ms.p.name; const np = PORTS.slice().sort((a, b) => Math.hypot(a.o.x - ship.x, a.o.z - ship.z) - Math.hypot(b.o.x - ship.x, b.o.z - ship.z))[0]; return 'МОРЕ У ' + np.name; })(),
+  };
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { return false; }
+  saveT = 0; lastSaveAt = simT;
+  return true;
+}
+// загрузка: сначала обычный новый мир, потом поверх него всё из сохранения
+function loadGame() {
+  const s = readSave(); if (!s) return false;
+  try {
+    resetGame();
+    const sh = s.ship, num = (v, d, lo, hi) => { const x = Number(v); return isFinite(x) ? clamp(x, lo, hi) : d; };
+    gold = Math.max(0, Math.round(num(s.gold, 60, 0, 1e7)));
+    tut = clamp(Math.round(num(s.tut, 0, 0, TUT.length)), 0, TUT.length); won = !!s.won; goalPort = clamp(s.goalPort | 0, 0, PORTS.length - 1);
+    Object.assign(ship, { x:num(sh.x, ship.x, 10, WS - 10), z:num(sh.z, ship.z, 10, WS - 10), psi:num(sh.psi, ship.psi, -1e3, 1e3), u:0, v:0, r:0,
+      yard:num(sh.yard, 0, -YARD_MAX, YARD_MAX), area:num(sh.area, 0, 0, 1), areaT:num(sh.areaT, 0, 0, 1), rudder:num(sh.rudder, 0, -1, 1),
+      hull:num(sh.hull, 100, 1, 100), sail:num(sh.sail, 100, 0, 100), water:num(sh.water, 0, 0, 100), ammo:Math.round(num(sh.ammo, 10, 0, 30)), morale:num(sh.morale, 60, 0, 100),
+      food:num(sh.food, 20, 0, SUP.food), fresh:num(sh.fresh, 20, 0, SUP.fresh), limes:num(sh.limes, 4, 0, SUP.limes), planks:Math.round(num(sh.planks, 4, 0, SUP.planks)),
+      scurvy:num(sh.scurvy, 0, 0, 100), starve:num(sh.starve, 0, 0, 99), seaT:num(sh.seaT, 0, 0, 1e6), sold:Math.round(num(sh.sold, 0, 0, 1e6)) });
+    ship.cargo = (Array.isArray(sh.cargo) ? sh.cargo : []).filter(g => GOODS[g]).slice(0, 12).map(good => ({ good }));
+    if (sh.rep) NKEY.forEach(n => ship.rep[n] = num(sh.rep[n], ship.rep[n], -100, 100));
+    if (sh.up) UPG.forEach(u => ship.up[u.k] = clamp(Math.round(num(sh.up[u.k], 1, 1, u.cost.length)), 1, u.cost.length));
+    if (sh.letters) { ship.letters.eng = !!sh.letters.eng; ship.letters.spa = !!sh.letters.spa; }
+    ship.flag = FLAG_NAME[sh.flag] && flagsOwned().includes(sh.flag) ? sh.flag : 'trade';
+    ship.cargo = ship.cargo.slice(0, cap());
+    ship.jobs = Array.isArray(sh.jobs) ? sh.jobs.filter(j => j && JOB_KINDS.includes(j.kind)).slice(0, JOB_MAX) : [];
+    ship.maps = Array.isArray(sh.maps) ? sh.maps.filter(m => m && isFinite(m.x) && isFinite(m.z)).slice(0, 12) : [];
+    ship.stats = Object.assign({ jobs:0, chests:0 }, sh.stats || {});
+    if (Array.isArray(s.seq)) { jobSeq = Math.max(jobSeq, s.seq[0] | 0); mapSeq = Math.max(mapSeq, s.seq[1] | 0); }
+    applyFlag(); applyUpgrades(); updateCrates();
+    // канаты: на те же кнехты, что были
+    ropes[0] = ropes[1] = null;
+    (Array.isArray(s.ropes) ? s.ropes : []).forEach((r, i) => { if (i > 1 || !r) return; const bl = BOLLARDS[r[0] | 0]; if (!bl) return; const w = shipLocal(ATTACH[i]); ropes[i] = { bl, L:clamp(Number(r[1]) || Math.hypot(bl.x - w.x, bl.z - w.z), 2.4, 16), T:0, prevD:0 }; });
+    // время, погода, ветер
+    if (s.env) { env.T = num(s.env.T, 0, 0, 1e9); env.tod = num(s.env.tod, 9, 0, 24) % 24; env.wx = WX.includes(s.env.wx) ? s.env.wx : 'clear'; env.wxT = num(s.env.wxT, 150, 1, 400); env.rain = num(s.env.rain, 0, 0, 1); env.fog = num(s.env.fog, 0, 0, 1); env.night = dayK() < 0.45; }
+    if (s.wind) { wind.th = wind.thT = wind.waveDir = num(s.wind.th, wind.th, -1e3, 1e3); wind.base = num(s.wind.base, 0.7, 0.45, 0.95); }
+    // порты и карта
+    if (Array.isArray(s.ports)) PORTS.forEach((p, i) => { const q = s.ports[i]; if (!Array.isArray(q)) return; p.seen = !!q[0] || i < 2; p.price = Math.round(num(q[1], p.base, 1, 999)); });
+    if (!fogUnpack(s.fog)) { PORTS.forEach(p => { if (p.seen) reveal(p.o.x, p.o.z, 40); }); }
+    reveal(ship.x, ship.z, 30);
+    bigMapCache = '';
+    // боты и подсказки
+    if (Array.isArray(s.bots)) s.bots.forEach(rid => hireBot(String(rid), true));
+    if (Array.isArray(s.hints)) s.hints.forEach(k => hintFlags[k] = true);
+    camPos.x = ship.x; camPos.z = ship.z;
+    lastMoored = mooredState().p;
+    saveT = 0; lastSaveAt = simT;
+    updateHud(); hideHint();
+    return true;
+  } catch (e) {
+    console.warn('save load failed', e);
+    resetGame(); return false;
+  }
+}
+// короткая строка о сохранении для меню
+function saveSummary(s = readSave()) {
+  if (!s) return '';
+  const d = Math.floor((Number(s.env && s.env.T) || 0)/DAY_LEN) + 1;
+  return (s.place || 'МОРЕ') + ' · ' + (s.gold | 0) + ' ЗОЛОТА · ДЕНЬ ' + d + ', ' + clockText(Number(s.env && s.env.tod) || 9);
+}
+function askNewGame() {
+  if (!hasSave() && !(started && state !== 'over')) { deleteSave(); startPlay(true); return; }
+  $('confirmText').innerHTML = 'Начать новую игру? Сохранённое плавание сотрётся: <b>' + (saveSummary() || 'текущая игра') + '</b>. Корабль, золото, репутация, поручения и карты кладов пропадут.';
+  showPanel('panelConfirm');
+}
+$('confirmYes').addEventListener('click', () => { deleteSave(); startPlay(true); if (canSave()) saveGame('new'); });
+$('confirmNo').addEventListener('click', () => showPanel('menu'));
+addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveGame('hide'); });
+addEventListener('pagehide', () => saveGame('close'));
+// автосохранение: раз в 2 минуты, не в бою
+function updateAutosave(dt) {
+  if (net.client || state !== 'play') return;
+  saveT += dt;
+  if (saveT > SAVE_EVERY && !inBattle()) saveGame('auto');
+}
 
 // ================= Главный цикл =================
 const camPos = { x:0, z:0 };
@@ -5167,12 +5799,14 @@ function frame(now) {
       pollPad(); updateCrew(dt, state !== 'play');
       if (!net.client) { mateWork(dt); botWork(dt); const n = 4; for (let i=0;i<n;i++) physicsStep(dt/n); updateThrow(dt); updateGuns(dt); updateHoles(dt); updateFoe(dt); }
       updateMelee(dt); updateCrewHealth(dt); updateMorale(dt); updateHunger(dt); updateLand(dt);
+      updateDig(dt);
+      if (!net.client) { updateJobs(dt); updateShore(); updateAutosave(dt); }
     }
     if (!net.client) { updateCranes(dt); updateTut(); }
     if (live) {
       const ms = mooredState();
       updateSupplies(dt, !!(ms.ok && ms.p));
-      if (ms.ok && ms.p && lastMoored !== ms.p) { lastMoored = ms.p; toastL('Пришвартован в порту ' + ms.p.name, 'good', 2500); sfx('bell'); }
+      if (ms.ok && ms.p && lastMoored !== ms.p) { lastMoored = ms.p; const sv = !net.client && saveGame('moor'); toastL('Пришвартован в порту ' + ms.p.name + (sv ? ' · игра сохранена' : ''), 'good', 2500); sfx('bell'); }
       if (!ms.ok) lastMoored = null;
       // цель: с грузом — порт, который его покупает; с пустым трюмом — где стоим или ближайший порт
       if (!ship.cargo.length) goalPort = ms.p ? PORTS.indexOf(ms.p) : PORTS.reduce((bi, p, i) => p.seen && Math.hypot(ship.x-p.o.x, ship.z-p.o.z) < Math.hypot(ship.x-PORTS[bi].o.x, ship.z-PORTS[bi].o.z) ? i : bi, 0);
@@ -5192,7 +5826,9 @@ function frame(now) {
   if (!running) pollPad();
   updateShipVisual(dt);
   updateBoatVisual(dt);
+  updateTreasureVisual(dt);
   updateTavernSpot();
+  updateShoreSpot(dt);
   tavernTime(dt, running);
   if (tavOpen() && now - tavRefresh > 500) { tavRefresh = now; renderTavern(); }
   updateFoeVisual(dt);
@@ -5255,7 +5891,7 @@ function frame(now) {
   $('touch').classList.toggle('off', isMenuState());
   $('helm').classList.toggle('hidden', isMenuState());
   updateAudio();
-  if (now - hudT > 100) { hudT = now; updateHud(); updatePortPanel(); drawCompass(); updateVeil(); }
+  if (now - hudT > 100) { hudT = now; updateHud(); updateJobHud(); updatePortPanel(); drawCompass(); updateVeil(); }
   if (fpOn) fpCam.updateMatrixWorld();
   renderer.render(scene, viewCam);
   if (now - lastMini > 150) { lastMini = now; drawMini(); }
