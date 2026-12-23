@@ -491,6 +491,9 @@ const shipMode = () => net.client ? (net.hostMode || 'arcade') : S.mode;
 const MP = () => MODE_P[shipMode()] || MODE_P.arcade;
 const autoTrim = () => net.client ? !!net.hostTrim : S.assist === 2;
 const ropeBreak = () => ROPE_BREAK * MP().rope;
+// износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
+const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
+const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -1433,7 +1436,7 @@ function resetGame() {
   const side = 1, c = p.local(11.2, side*(PIER.W/2 + 2.62));
   Object.assign(ship, { x:c.x, z:c.z, psi:p.ang, u:0, v:0, r:0, rudder:0, yard:0, area:0, areaT:0, hull:100, sail:100,
     heel:0, roll:0, pitch:0, y:0, cargo:[], sinking:0, thrust:0, F:{Ff:0,Fr:0,pn:0}, winch:false, water:0, ammo:10, sinkMsg:'', morale:60,
-    food:20, fresh:20, limes:4, planks:4, scurvy:0, starve:0, seaT:0, supWarn:{},
+    food:20, fresh:20, limes:4, planks:4, lines:2, ropeWear:[0,0], pierTouch:-9, scrapeT:-9, surgeWarn:-99, scurvy:0, starve:0, seaT:0, supWarn:{},
     rep:{ eng:10, spa:0, fra:0, brd:0 }, flag:'trade', letters:{ eng:false, spa:false }, up:{ guns:1, hull:1, sail:1, hold:1, crane:1 }, sold:0,
     jobs:[], maps:[], stats:{ jobs:0, chests:0 }, anchor:false, shore:null });
   applyFlag(); applyUpgrades();
@@ -1538,7 +1541,11 @@ function physicsStep(dt) {
     if (input.hand === i && rp.L > 2.4) rp.L = Math.max(2.4, rp.L - 0.4*dt);
     const ext = d - rp.L, rate = (d - (rp.prevD || d)) / dt; rp.prevD = d;
     let Tn = 0;
-    if (ext > 0) Tn = 7*ext + Math.max(0, rate)*2.2;
+    // длинный канат тянется сильнее и мягче гасит рывки; на коротком рывок бьёт по кнехту
+    const ke = rp.bl.foe ? 1 : clamp(3/rp.L, 0.3, 1);
+    if (ext > 0) Tn = (7*ext + Math.max(0, rate)*2.2)*ke;
+    // рывки волны у причала: короткий тугой канат принимает их на себя, потравленный — гасит
+    if (!rp.bl.foe && ship.surgeA > 0.4 && ext > -0.4) Tn += ship.surgeA*2*clamp(1.6 - (rp.L - 2.4)/1.2, 0.1, 1.6)*(0.55 + 0.45*Math.sin(simT*1.31 + i*1.7));
     rp.T = lerp(rp.T, Tn, 0.3);
     if (Tn > 0) {
       const fx = Tn*dx/d, fz = Tn*dz/d, f = shipFwd(), r = shipRight();
@@ -1546,9 +1553,15 @@ function physicsStep(dt) {
       Ff += ff; Fr += fr; tau += (ATTACH[i].f*fr - ATTACH[i].r*ff) * 0.12;
       if (rp.bl.foe) { foe.F.x -= fx; foe.F.z -= fz; }
     }
-    if (rp.T > ropeBreak()) { ropes[i] = null; toast('Канат лопнул! ' + (i ? 'Кормовой' : 'Носовой') + ' конец в воде', 'bad', 3000); sfx('snap'); const bp = attachWorld(i); splash(bp.x, bp.z, 10); }
-    else if (rp.T > ropeBreak()*0.65 && Math.random() < dt*3) sfx('creak');
+    const brk = ropeBrk(i);
+    // канат перетирается, когда натянут сильнее половины своей прочности
+    if (rp.T > ropeBreak()*0.5) ship.ropeWear[i] = Math.min(100, (ship.ropeWear[i] || 0) + (rp.T/ropeBreak() - 0.5)*dt*9);
+    if (rp.T > brk) { ropes[i] = null; ropeSnapped(i); }
+    else if (rp.T > brk*0.65 && Math.random() < dt*3) sfx('creak');
+    // перетянул шпилем, когда борт уже у причала: борт трётся о сваи
+    if (ropes[i] && input.winch && !rp.bl.foe && simT - ship.pierTouch < 0.25 && rp.L <= 2.45) { pierScrape(dt); ship.ropeWear[i] = Math.min(100, (ship.ropeWear[i] || 0) + dt*3); }
   }
+  { const sg = mooredSurge(dt); Ff += sg.Ff; Fr += sg.Fr; tau += sg.tau; }
   { const acc = { Ff:0, Fr:0, tau:0 }; boatForce(dt, acc); Ff += acc.Ff; Fr += acc.Fr; tau += acc.tau; }
   // граница карты
   const M = 10;
@@ -1624,6 +1637,7 @@ function collide(prev, dt) {
         ship.r *= 0.85;
         if (-vn > 1.1) hit(-vn, w, 'Удар о причал!');
       }
+      if (pen > 0) ship.pierTouch = simT;
     }
   }
 }
@@ -1643,6 +1657,67 @@ function hit(sp, w, msg) {
   if (ship.hull <= 0) sink();
 }
 function sink() { if (state !== 'play') return; if (!ship.sinkMsg) ship.sinkMsg = 'Корпус не выдержал ударов.'; state = 'sinking'; ship.sinking = 0.001; ropes[0] = ropes[1] = null; sfx('thud'); }
+
+// ---------- Швартовы: запас, износ, качка у причала ----------
+// Лопнувший канат уходит в воду. Новый берётся из запаса (КАНАТЫ в припасах), без запаса связывают обрывки: такой канат слабее.
+function ropeSnapped(i) {
+  const bp = attachWorld(i); splash(bp.x, bp.z, 10); sfx('snap');
+  let how;
+  if (ship.lines > 0) { ship.lines--; ship.ropeWear[i] = 0; how = 'Взяли новый из запаса (осталось ' + ship.lines + ')'; }
+  else { ship.ropeWear[i] = 60; how = 'Запасных нет: связали обрывки, этот конец слабее. Купи канаты в порту'; }
+  toast('Канат лопнул! ' + (i ? 'Кормовой' : 'Носовой') + ' конец в воде. ' + how, 'bad', 3400);
+}
+function pierScrape(dt) {
+  if (net.client) return;
+  const mp = MP();
+  ship.hull = Math.max(1, ship.hull - dt*0.6*mp.dmg);
+  if (simT - ship.scrapeT > 3) { ship.scrapeT = simT; toast('Борт трётся о причал! Хватит выбирать шпиль', 'bad', 2200); sfx('thud'); shake = 0.2; }
+}
+// Пришвартованный корабль качают волна и ветер. В шторм рывки сильные: тугие канаты лопаются, а слишком слабые дают биться о причал.
+const SURGE_K = 0.6;
+// сила рывков у причала: пока кто-то из команды на борту (в таверне и на берегу за канатами следят портовые)
+function surgeAmp() {
+  if (ship.sinking > 0 || !ropes.some(rp => rp && !rp.bl.foe)) return 0;
+  if (typeof tavOpen === 'function' && tavOpen()) return 0;
+  if (crew.onLand && !net.mates.size) return 0;
+  const st = wind.storm || 0, gust = wind.squall > 0 ? 1 : 0;
+  return SURGE_K*(0.25 + 4.2*st + 1.4*gust + 0.6*Math.max(0, wind.str - 0.8));
+}
+function mooredSurge(dt) {
+  const out = { Ff:0, Fr:0, tau:0 };
+  const A = ship.surgeA = surgeAmp();
+  if (!A) return out;
+  const st = wind.storm || 0;
+  const tied = ropes.filter(rp => rp && !rp.bl.foe);
+  // волна гуляет вдоль борта (рывок вперёд-назад) и чуть поперёк
+  out.Ff = A*0.5*(Math.sin(simT*0.83) + 0.6*Math.sin(simT*1.91 + 1.3));
+  out.Fr = A*0.25*Math.sin(simT*0.67 + 0.7);
+  // ветер давит на корпус и снасти
+  const wv = windVec(), r = shipRight(), f = shipFwd(), wl = Math.hypot(wv.x, wv.z);
+  const kw = 0.035*(1 + 2*st);
+  out.Fr += kw*wl*(wv.x*r.x + wv.z*r.z); out.Ff += kw*0.4*wl*(wv.x*f.x + wv.z*f.z);
+  out.tau = A*0.12*Math.sin(simT*0.74 + 2.1);
+  if (A > 1.2 && simT - ship.surgeWarn > 25 && tied.some(rp => rp.L < 3.4)) {
+    ship.surgeWarn = simT;
+    toast('Шторм рвёт корабль у причала! Потрави канаты на ШПИЛЕ (↓), чтобы не лопнули', 'warn', 3200);
+  }
+  return out;
+}
+// до причальной стенки: самый близкий к пирсу борт, в метрах (null, если причал далеко)
+function pierGap() {
+  let best = null;
+  for (const p of PORTS) {
+    const rx0 = ship.x - p.o.x, rz0 = ship.z - p.o.z; if (rx0*rx0 + rz0*rz0 > 1600) continue;
+    for (const hp of HULL_PTS) {
+      const w = shipLocal({ r:hp[0], f:hp[1] });
+      const rx = w.x - p.o.x, rz = w.z - p.o.z, a = rx*p.d.x + rz*p.d.z, b = rx*p.perp.x + rz*p.perp.z;
+      if (a < 0 || a > PIER.L + 2) continue;
+      const g = Math.max(0, Math.abs(b) - PIER.W/2);
+      if (best === null || g < best) best = g;
+    }
+  }
+  return best;
+}
 
 // ================= Канат: бросок и лебёдка =================
 function ropeCandidate(i) {
@@ -1739,7 +1814,7 @@ function drawRopes() {
     const rp = ropes[i]; if (!rp) continue;
     const w = attachWorld(i), d = Math.hypot(rp.bl.x - w.x, rp.bl.z - w.z);
     const slack = Math.max(0, rp.L - d), sag = 0.08 + slack*0.6;
-    const col = rp.T > ropeBreak()*0.65 ? '#e05040' : '#c8a46a';
+    const col = rp.T > ropeBrk(i)*0.65 ? '#e05040' : ropeWearOf(i) > 0.4 ? '#8f8062' : '#c8a46a';
     drawCurve({ x:w.x, y:w.y, z:w.z }, { x:rp.bl.x, y:rp.bl.y, z:rp.bl.z }, Math.min(sag, 2.5), col);
   }
   if (flying) {
@@ -2107,10 +2182,12 @@ function updateHud() {
   let html = '';
   for (let i=0;i<2;i++) {
     const rp = ropes[i]; if (!rp) continue;
-    const k = clamp(rp.T / ropeBreak(), 0, 1);
+    const k = clamp(rp.T / ropeBrk(i), 0, 1), wr = Math.round(ropeWearOf(i)*100);
     html += '<div class="bar"><span class="lab">' + ROPE_NAMES[i] + '</span><span class="trk"><span class="fill" style="width:' + (k*100) + '%;background:' + (k > 0.65 ? '#ff6b6b' : k > 0.35 ? '#ffd84a' : '#c8a46a') + '"></span></span><span class="val">' + rp.L.toFixed(0) + 'м</span></div>';
+    if (wr >= 10) html += '<div class="sup">' + ROPE_NAMES[i] + ': ИЗНОС ' + wr + '%</div>';
   }
-  html += '<div class="sup">ЛИМОНЫ ' + Math.ceil(ship.limes) + ' · ДОСКИ ' + ship.planks + '</div><div class="sup">ФЛАГ: ' + FLAG_NAME[ship.flag] + '</div>';
+  if (ropes.some(rp => rp && !rp.bl.foe)) { const g = pierGap(); if (g !== null) html += '<div class="sup">ДО ПРИЧАЛА ' + g.toFixed(1) + ' М</div>'; }
+  html += '<div class="sup">ЛИМОНЫ ' + Math.ceil(ship.limes) + ' · ДОСКИ ' + ship.planks + ' · КАНАТЫ ' + (ship.lines | 0) + '</div><div class="sup">ФЛАГ: ' + FLAG_NAME[ship.flag] + '</div>';
   if (ship.scurvy > 2) html += '<div class="bar"><span class="lab">ЦИНГА</span><span class="trk"><span class="fill" style="width:' + ship.scurvy.toFixed(0) + '%;background:#c77dff"></span></span><span class="val">' + Math.round(ship.scurvy) + '%</span></div>';
   if (ship.starve > 0.5) html += '<div class="bar"><span class="lab">ГОЛОД</span><span class="trk"><span class="fill" style="width:' + ship.starve.toFixed(0) + '%;background:#ff6b6b"></span></span><span class="val">' + Math.round(ship.starve) + '%</span></div>';
   if (ship.water > 0.5 || holes.length) {
@@ -2430,7 +2507,7 @@ $('helpText').innerHTML = [
   '<div><i>ФАЛ</i> у мачты — <b>↑</b> поднять парус, <b>↓</b> спустить. <i>БРАСЫ</i> у бортов — <b>↑</b> тянуть рею к своему борту, <b>↓</b> травить. Поверни рею так, чтобы ветер дул в парус: полоса <b>ТЯГА</b> и цвет реи на компасе подскажут, зелёный — хорошо, красный — парус работает назад.</div>',
   '<div><i>МАРС</i> — воронье гнездо на мачте. Лезь по вантам: <b>↑</b> вверх, <b>↓</b> вниз. Сверху видно намного дальше, и на карте открывается море. Пока ты наверху, у штурвала никого нет.</div>',
   '<div><i>ВЕТЕР</i> — голубая стрелка на компасе показывает, куда он дует. Он меняется. Прямо против ветра не пройти: иди галсами под углом. Перед шквалом прозвенит колокол: убавь паруса, иначе порвёшь.</div>',
-  '<div><i>ШВАРТОВКА.</i> Спусти парус, подойди к причалу бортом и медленно. Встань на нос или корму, держи <b>↑</b>: метка броска бегает туда-сюда. Отпусти, когда она зелёная на кнехте. Нужны два каната. <i>ШПИЛЬ</i> — <b>↑</b> выбирает оба каната и подтягивает корабль, <b>↓</b> травит. Не перетяни: канат лопнет. Отдать конец — <b>↓</b> на носу или корме.</div>',
+  '<div><i>ШВАРТОВКА.</i> Спусти парус, подойди к причалу бортом и медленно. Встань на нос или корму, держи <b>↑</b>: метка броска бегает туда-сюда. Отпусти, когда она зелёная на кнехте. Нужны два каната. <i>ШПИЛЬ</i> — <b>↑</b> выбирает оба каната и подтягивает корабль, <b>↓</b> травит. Не перетяни: канат лопнет. Отдать конец — <b>↓</b> на носу или корме. Перетянутый канат перетирается (<b>ИЗНОС</b> на панели) и лопается раньше. Лопнул — новый берут из запаса <b>КАНАТЫ</b> (покупаются в припасах), без запаса связывают обрывки, и такой конец слабее. У причала корабль качает волна, а в шторм рвёт: потрави канаты на шпиле, но не слишком, а то борт бьётся о причал. Когда борт уже прижат к причалу, шпилем больше не выбирай: борт трётся о сваи. Панель показывает, сколько <b>ДО ПРИЧАЛА</b>.</div>',
   '<div><i>В ПОРТУ</i> грузы носят руками: по <b>СХОДНЯМ</b> на причал, на <b>СКЛАДЕ</b> у ящиков купить или продать, в <b>ТРЮМ</b> на палубе положить или взять. Когда продашь 10 ящиков, на верфи откроется <b>ПОРТОВЫЙ КРАН</b> за 120 золота: тогда <b>G</b> или кнопки <b>КУПИТЬ/ПРОДАТЬ</b> грузят сами. <b>H</b> — ремонт за золото, <b>B</b> — порох и ядра.</div>',
   '<div><i>ПУШКИ</i> стоят у бортов, по одной на борт. Работа как в настоящем расчёте: держи <b>↑</b> — прочистить банником, засыпать порох, закатить ядро. Потом <b>↑/↓</b> — угол ствола (метка покажет, куда упадёт ядро), <b>E</b> — огонь. Отойти от заряженной пушки — стрелкой вбок. Борт к врагу разворачивают штурвалом.</div>',
   '<div><i>РЖАВЧИНА И ПОРОХ.</i> Пушки ржавеют от моря, в шторм быстрее. Ржавую пушку может заклинить, а то и разорвать: чисти банником дольше. Заряд в дождь отсыревает и даёт осечку. Заряды покупают в порту.</div>',
@@ -3214,9 +3291,10 @@ const moraleK = () => (0.85 + 0.3*clamp((ship.morale || 0)/100, 0, 1)) * (1 - 0.
 // Без лимонов долгий рейс приносит цингу: работа идёт медленнее, здоровье не восстанавливается.
 // Голод и жажда роняют дух и здоровье; если долго не кормить команду — корабль погибнет.
 // Доски нужны, чтобы заделывать пробоины и чинить корпус на верстаке прямо в море.
-const SUP = { food:40, fresh:40, limes:10, planks:12 };
-const SUP_PRICE = { fresh:0.25, food:0.5, limes:1, planks:2.5 };
-const SUP_NAME = { food:'ЕДА', fresh:'ВОДА', limes:'ЛИМОНЫ', planks:'ДОСКИ' };
+const SUP = { food:40, fresh:40, limes:10, planks:12, lines:4 };
+const SUP_PRICE = { fresh:0.25, food:0.5, limes:1, planks:2.5, lines:3 };
+const SUP_NAME = { food:'ЕДА', fresh:'ВОДА', limes:'ЛИМОНЫ', planks:'ДОСКИ', lines:'КАНАТЫ' };
+const SUP_KEYS = Object.keys(SUP);
 const SEA_HULL = 85;                       // выше этого корпус чинят только в порту
 const EAT = 0.02, DRINK = 0.025;           // на человека в секунду
 const crewMouths = () => 1 + (net.host ? net.mates.size : 0) + bots.length*0.5;
@@ -3279,7 +3357,7 @@ function portSupply() {
   { const why = portWelcome(ms.p); if (why) { toast(why, 'bad', 2400); return; } }
   const got = [];
   let spent = 0;
-  for (const k of ['fresh', 'food', 'limes', 'planks']) {
+  for (const k of SUP_KEYS) {
     const want = Math.floor(SUP[k] - ship[k]); if (want <= 0) continue;
     const can = Math.min(want, Math.floor((gold - spent) / SUP_PRICE[k]));
     if (can <= 0) continue;
@@ -3290,7 +3368,7 @@ function portSupply() {
   gold = Math.max(0, gold - spent); floatText('−' + spent + ' ЗОЛОТА', '#ff8a8a');
   toast('Припасы на борту: ' + got.join(', '), 'good', 2600); sfx('clunk');
 }
-const supplyCost = () => Math.ceil(['fresh','food','limes','planks'].reduce((a, k) => a + Math.max(0, Math.floor(SUP[k] - ship[k]))*SUP_PRICE[k], 0));
+const supplyCost = () => Math.ceil(SUP_KEYS.reduce((a, k) => a + Math.max(0, Math.floor(SUP[k] - ship[k]))*SUP_PRICE[k], 0));
 function benchWork(s, U, dt, who) {
   if (U <= 0) return;
   if (ship.hull >= SEA_HULL) { if (who === crew && simT - (s.msgT || 0) > 3) { s.msgT = simT; toastL(ship.hull >= 100 ? 'Корпус цел' : 'В море больше не починить: остальное только в порту', 'warn', 1800); } return; }
@@ -4833,7 +4911,7 @@ function sendSnap() {
     en:[r3(env.tod), WX.indexOf(env.wx), r2(env.rain), r2(env.fog), Math.round(env.wxT), env.night ? 1 : 0],
     sh:[r3(ship.x), r3(ship.z), r3(ship.psi), r3(ship.u), r3(ship.v), r3(ship.r), r3(ship.rudder), r3(ship.yard), r3(ship.area), r3(ship.areaT),
       Math.round(ship.hull*10)/10, Math.round(ship.sail*10)/10, r3(ship.heel), r2(ship.water), ship.ammo, r2(ship.sinking), r3(ship.F.pn || 0), r2(ship.thrust), Math.round(ship.morale || 0),
-      r2(ship.food), r2(ship.fresh), r2(ship.limes), ship.planks, r2(ship.scurvy), r2(ship.starve)],
+      r2(ship.food), r2(ship.fresh), r2(ship.limes), ship.planks, r2(ship.scurvy), r2(ship.starve), ship.lines | 0, r1(ship.ropeWear[0] || 0), r1(ship.ropeWear[1] || 0)],
     cg:ship.cargo.map(c => GKEY.indexOf(c.good)).join(''),
     ro:ropes.map(rp => rp ? [...anc(rp.bl), r2(rp.L), r2(rp.T)] : 0),
     fl:f ? [f.i, ...anc(f.bl), f.ok ? 1 : 0, r2(f.t), r2(f.dur), r2(f.to.x), r2(f.to.y), r2(f.to.z)] : 0,
@@ -4992,6 +5070,7 @@ function applySnap(S0) {
   ship.shore = Array.isArray(S0.sb) ? { x:Number(S0.sb[0]) || 0, z:Number(S0.sb[1]) || 0 } : null; ship.anchor = !!S0.an;
   if (Array.isArray(S0.up)) { let ch = false; UPG.forEach((u, i) => { const v = clamp(Math.round(Number(S0.up[i]) || 1), 1, u.cost.length); if (ship.up[u.k] !== v) { ship.up[u.k] = v; ch = true; } }); if (ch) { applyUpgrades(); updateCrates(); } }
   if (a[19] !== undefined) Object.assign(ship, { food:a[19], fresh:a[20], limes:a[21], planks:a[22], scurvy:a[23], starve:a[24] });
+  if (a[25] !== undefined) { ship.lines = numIn(a[25], 0, 9) | 0; ship.ropeWear = [numIn(a[26], 0, 100), numIn(a[27], 0, 100)]; }
   if (a[15] > 0 && ship.sinking === 0) ship.sinking = a[15]; else if (a[15] === 0) ship.sinking = 0;
   ship.sinkMsg = S0.sm || ship.sinkMsg;
   if (S0.gd > gold && net.goldSeen) floatText('+' + (S0.gd - gold) + ' ЗОЛОТА', '#ffd84a');
@@ -6235,7 +6314,7 @@ function saveGame(why) {
     v:1, at:Date.now(), why:why || '', gold, tut, won, goalPort,
     ship:{ x:r3(ship.x), z:r3(ship.z), psi:r3(ship.psi), yard:r3(ship.yard), area:r3(ship.area), areaT:r3(ship.areaT), rudder:r3(ship.rudder),
       hull:r1(ship.hull), sail:r1(ship.sail), water:r1(ship.water), ammo:ship.ammo, morale:r1(ship.morale || 0),
-      food:r1(ship.food), fresh:r1(ship.fresh), limes:r1(ship.limes), planks:ship.planks, scurvy:r1(ship.scurvy), starve:r1(ship.starve), seaT:Math.round(ship.seaT || 0),
+      food:r1(ship.food), fresh:r1(ship.fresh), limes:r1(ship.limes), planks:ship.planks, lines:ship.lines | 0, ropeWear:(ship.ropeWear || [0,0]).map(r1), scurvy:r1(ship.scurvy), starve:r1(ship.starve), seaT:Math.round(ship.seaT || 0),
       cargo:ship.cargo.map(c => c.good), rep:Object.assign({}, ship.rep), flag:ship.flag, letters:Object.assign({}, ship.letters), up:Object.assign({}, ship.up), sold:ship.sold || 0,
       jobs:(ship.jobs || []).map(j => Object.assign({}, j)), maps:(ship.maps || []).map(m => Object.assign({}, m)), stats:Object.assign({}, ship.stats || {}) },
     ropes:ropes.map(rp => rp && !rp.bl.foe && BOLLARDS.indexOf(rp.bl) >= 0 ? [BOLLARDS.indexOf(rp.bl), r2(rp.L)] : 0),
@@ -6261,7 +6340,8 @@ function loadGame() {
     Object.assign(ship, { x:num(sh.x, ship.x, 10, WS - 10), z:num(sh.z, ship.z, 10, WS - 10), psi:num(sh.psi, ship.psi, -1e3, 1e3), u:0, v:0, r:0,
       yard:num(sh.yard, 0, -YARD_MAX, YARD_MAX), area:num(sh.area, 0, 0, 1), areaT:num(sh.areaT, 0, 0, 1), rudder:num(sh.rudder, 0, -1, 1),
       hull:num(sh.hull, 100, 1, 100), sail:num(sh.sail, 100, 0, 100), water:num(sh.water, 0, 0, 100), ammo:Math.round(num(sh.ammo, 10, 0, 30)), morale:num(sh.morale, 60, 0, 100),
-      food:num(sh.food, 20, 0, SUP.food), fresh:num(sh.fresh, 20, 0, SUP.fresh), limes:num(sh.limes, 4, 0, SUP.limes), planks:Math.round(num(sh.planks, 4, 0, SUP.planks)),
+      food:num(sh.food, 20, 0, SUP.food), fresh:num(sh.fresh, 20, 0, SUP.fresh), limes:num(sh.limes, 4, 0, SUP.limes), planks:Math.round(num(sh.planks, 4, 0, SUP.planks)), lines:Math.round(num(sh.lines, 2, 0, SUP.lines)),
+      ropeWear:[0, 1].map(i => num(Array.isArray(sh.ropeWear) ? sh.ropeWear[i] : 0, 0, 0, 100)),
       scurvy:num(sh.scurvy, 0, 0, 100), starve:num(sh.starve, 0, 0, 99), seaT:num(sh.seaT, 0, 0, 1e6), sold:Math.round(num(sh.sold, 0, 0, 1e6)) });
     ship.cargo = (Array.isArray(sh.cargo) ? sh.cargo : []).filter(g => GOODS[g]).slice(0, 12).map(good => ({ good }));
     if (sh.rep) NKEY.forEach(n => ship.rep[n] = num(sh.rep[n], ship.rep[n], -100, 100));
