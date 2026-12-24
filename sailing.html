@@ -296,13 +296,13 @@
   body.tab.net #tTop { top:calc(var(--hudH, 46px) + 222px); max-height:calc(100vh - var(--hudH, 46px) - 222px - 260px); }
   body.tab #tTop button { width:46px; height:36px; font-size:15px; }
   body.tab #tTop #tBots, body.tab #tTop #tFlag, body.tab #tTop #tJobs, body.tab #tTop #tFleet, body.tab #tTop #tPistol { font-size:8px; }
-  body.tab #hint { top:calc(var(--hudH, 46px) + 40px); bottom:auto; left:50%; right:auto; transform:translateX(-50%); max-width:min(520px, calc(100vw - 380px)); font-size:9px; padding:8px 12px; line-height:1.7; }
+  body.tab #hint { top:auto; bottom:calc(14px + env(safe-area-inset-bottom,0px)); left:50%; right:auto; transform:translateX(-50%); max-width:min(520px, calc(100vw - 380px)); font-size:9px; padding:8px 12px; line-height:1.7; }   /* как на компьютере: внизу по центру, между джойстиком и кнопками */
   body.tab.moored #hint { display:none !important; }
   body.tab #tLeft { grid-template-columns:repeat(3, 54px); grid-auto-rows:48px; gap:5px; }
   body.tab #tRight { grid-template-columns:100px 60px; grid-auto-rows:48px; gap:6px; }
   body.tab #tAct { font-size:10px !important; } body.tab #tFire { font-size:9px !important; }
   body.tab #tStickL { width:120px; height:120px; }
-  body.tab #tStickR { width:100px; height:100px; right:calc(178px + env(safe-area-inset-right,0px)); bottom:calc(14px + env(safe-area-inset-bottom,0px)); }
+  body.tab #tStickR { width:100px; height:100px; right:calc(70px + env(safe-area-inset-right,0px)); bottom:calc(128px + env(safe-area-inset-bottom,0px)); }
   @media (pointer:coarse), (max-width:600px) {
     .overlay h1 { font-size:clamp(17px,5.6vw,26px); }
     .overlay p { font-size:clamp(9px,2.8vw,12px); }
@@ -576,7 +576,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '24.12-4';          // версия: у капитана и гостей должна совпадать
+const BUILD = '24.12-5';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
