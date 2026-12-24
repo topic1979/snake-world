@@ -563,7 +563,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '24.12-2';          // версия: у капитана и гостей должна совпадать
+const BUILD = '24.12-3';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -6879,7 +6879,7 @@ function jobDesc(j) {
   const to = PORTS[j.to], h = hoursText(j.time || jobLeft(j));
   if (j.kind === 'mail') return '«Доставьте эту депешу губернатору ' + to.name + '. Срок ' + h + '.»';
   if (j.kind === 'pass') return j.who + ' ищет корабль до ' + to.name + ', платит при высадке. Срок ' + h + '.';
-  if (j.kind === 'cargo') return 'Купить здесь ' + j.n + ' ящ. ' + GOODS[j.good].name + ' и отвезти в ' + to.name + ': сдать на причале, когда пришвартуешься. Срок ' + h + '.';
+  if (j.kind === 'cargo') { const room = (ship.jobs || []).includes(j) ? -1 : jobRoom(); return 'Купить здесь ' + j.n + ' ящ. ' + GOODS[j.good].name + ' и отвезти в ' + to.name + ': сдать на причале, когда пришвартуешься. Срок ' + h + '.' + (room < 0 ? '' : room < 1 ? ' В трюме нет свободных мест.' : ' В трюме свободно мест: ' + room + '.'); }
   return j.prey === 'trader' ? '«Ограбь любой торговый корабль: потопи или возьми на абордаж. Срок ' + h + '.»' : '«Потопи или возьми на абордаж пирата. Срок ' + h + '.»';
 }
 // что дают в этом порту: обновляется каждые полсуток
@@ -6909,7 +6909,26 @@ function genJob(p, src) {
   j.to = PORTS.indexOf(q); j.time = Math.round(240 + d*2.2);
   if (kind === 'mail') { j.reward = Math.round(25 + d*0.22); j.rep = 6; }
   else if (kind === 'pass') { j.who = PASSENGERS[Math.floor(Math.random()*PASSENGERS.length)]; j.reward = Math.round(20 + d*0.28); j.rep = 3; }
-  else { j.good = p.sells; j.n = 2 + Math.floor(Math.random()*3); j.reward = Math.round(j.n*p.buyPrice*1.5 + 15 + d*0.18); j.rep = src === 'gov' ? 6 : 3; j.time += 60; }
+  else { j.good = p.sells; j.n0 = j.n = 2 + Math.floor(Math.random()*3); j.per = p.buyPrice*1.5; j.base = 15 + d*0.18; j.reward = Math.round(j.n*j.per + j.base); j.rep = src === 'gov' ? 6 : 3; j.time += 60; fitJob(j); }
+  return j;
+}
+// сколько ящиков ещё влезет в трюм: свободные места минус груз, обещанный по уже взятым поручениям
+function jobRoom(except) {
+  const need = {};
+  for (const j of ship.jobs || []) if (j.kind === 'cargo' && j !== except) need[j.good] = (need[j.good] || 0) + (j.n | 0);
+  let owed = 0;
+  for (const g in need) owed += Math.max(0, need[g] - ship.cargo.filter(c => c.good === g).length);
+  return Math.max(0, holdCap() - holdUsed() - owed);
+}
+// груз в поручении — не больше, чем помещается в трюм
+function fitJob(j) {
+  if (!j || j.kind !== 'cargo' || (ship.jobs || []).includes(j)) return j;
+  if (j.n0 === undefined) j.n0 = j.n;
+  if (j.per === undefined) { const p = PORTS[j.from]; j.per = (p ? p.buyPrice : 10)*1.5; j.base = Math.max(15, j.reward - j.n*j.per); }
+  const room = jobRoom();
+  j.noRoom = room < 1;
+  j.n = Math.max(1, Math.min(j.n0, room));
+  j.reward = Math.round(j.n*j.per + j.base);
   return j;
 }
 const huntWants = prey => (ship.jobs || []).some(j => j.kind === 'hunt' && j.prey === prey);
@@ -6918,6 +6937,8 @@ function takeJob(src, id) {
   const ms = mooredState(); if (!ms.ok || !ms.p) { toastL('Поручения дают, когда корабль пришвартован', 'warn', 2000); return; }
   const p = ms.p, why = portWelcome(p); if (why) { toastL(why, 'bad', 2400); return; }
   const list = portOffers(p)[src], j = list.find(x => x.id === id); if (!j) return;
+  fitJob(j);
+  if (j.kind === 'cargo' && j.noRoom) { toastL('В трюме нет места под груз: ' + holdCap() + ' мест, все заняты или обещаны по другим поручениям. Освободи трюм или улучши его на верфи', 'warn', 3200); return; }
   if (ship.jobs.length >= JOB_MAX) { toastL('Больше трёх поручений сразу не взять. Откажись от какого-нибудь в журнале', 'warn', 2600); return; }
   if (src === 'gov' && (ship.rep[p.nat] || 0) < 0) { toastL('Губернатор не доверяет тем, у кого с ' + NAT[p.nat].of + ' плохо', 'bad', 2600); return; }
   list.splice(list.indexOf(j), 1);
@@ -6992,7 +7013,7 @@ function renderJobs() {
     title = src === 'gov' ? 'ГУБЕРНАТОР ' + p.name : 'ТРАКТИРЩИК ' + KEEPERS[pi];
     if (net.client) note = 'Поручения берёт капитан. Здесь видно, что уже взято.';
     else {
-      offers = portOffers(p)[src];
+      offers = portOffers(p)[src]; offers.forEach(fitJob);
       note = src === 'gov' ? (ship.rep[p.nat] < 0 ? 'Губернатор ' + NAT[p.nat].of + ' не доверяет тебе: репутация ниже нуля.' : 'Губернатор ' + NAT[p.nat].of + ' ищет надёжного капитана.')
         : KEEPERS[pi] + ' наклоняется через стойку: «Есть работёнка для твоего корабля».';
       if (!offers.length) note += ' Новых поручений пока нет, загляни через полсуток.';
@@ -7001,7 +7022,7 @@ function renderJobs() {
   $('jobsTitle').textContent = title;
   $('jobsNote').textContent = note + ' Взято: ' + (ship.jobs || []).length + ' из ' + JOB_MAX + '.';
   const full = (ship.jobs || []).length >= JOB_MAX, noGov = src === 'gov' && p && ship.rep[p.nat] < 0;
-  $('jobsOffers').innerHTML = offers.map(j => '<button type="button" data-take="' + j.id + '"' + (full || noGov ? ' disabled' : '') + '><b>' + jobTitle(j) + ' · ' + j.reward + ' ЗОЛ.</b><span>' + jobDesc(j) + ' Репутация ' + NAT[j.nat].of + ' ±' + j.rep + '.</span></button>').join('');
+  $('jobsOffers').innerHTML = offers.map(j => '<button type="button" data-take="' + j.id + '"' + (full || noGov || j.noRoom ? ' disabled' : '') + '><b>' + jobTitle(j) + ' · ' + j.reward + ' ЗОЛ.</b><span>' + jobDesc(j) + ' Репутация ' + NAT[j.nat].of + ' ±' + j.rep + '.</span></button>').join('');
   const act = (ship.jobs || []).map(j => '<button type="button" class="alt" data-drop="' + j.id + '"><b>' + jobTitle(j) + ' · ' + j.reward + ' ЗОЛ. · ОСТАЛОСЬ ' + hoursText(jobLeft(j)) + '</b><span>' + (j.src ? jobGiver(j) + '. ' : '') + 'Нажми, чтобы отказаться (репутация −' + (j.rep || 0) + ').</span></button>');
   const maps = (ship.maps || []).filter(m => !m.found).map(m => '<div class="jmap">✕ КАРТА КЛАДА: ' + mapWhere(m) + (m.from ? ' · ' + m.from : '') + '</div>');
   $('jobsActive').innerHTML = (act.length ? '<div class="jhead">ВЗЯТЫЕ ПОРУЧЕНИЯ</div>' + act.join('') : '<div class="jhead">ВЗЯТЫХ ПОРУЧЕНИЙ НЕТ</div>') + (maps.length ? '<div class="jhead">КАРТЫ КЛАДОВ</div>' + maps.join('') : '');
