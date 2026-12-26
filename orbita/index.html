@@ -31,7 +31,7 @@ header button{min-height:40px;padding:0 12px;font-size:14px}
 main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;padding:0 16px 24px;max-width:1500px;margin:0 auto}
 @media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
 .stage{display:flex;flex-direction:column;align-items:center;gap:12px}
-.view{position:relative;touch-action:pan-y;width:min(100%,calc(100vh - 150px));min-width:300px;aspect-ratio:1;overflow:hidden;border:8px solid var(--gold);border-radius:22px;box-shadow:0 0 0 3px #0006,0 30px 80px #000a;background:#1d0c55}
+.view{position:relative;touch-action:pan-y;width:min(100%,calc(100vh - 172px));min-width:300px;aspect-ratio:1;overflow:hidden;border:8px solid var(--gold);border-radius:22px;box-shadow:0 0 0 3px #0006,0 30px 80px #000a;background:#1d0c55}
 @media(max-width:980px){.view{width:100%;max-width:720px}}
 .board{position:absolute;inset:0;container-type:inline-size;background:radial-gradient(circle at 50% 50%,#4a24b0 0,#2a1272 55%,#1d0c55 100%);transform-origin:0 0;transition:transform .55s cubic-bezier(.3,.8,.3,1);will-change:transform}
 .board.zoomed .cell i{display:block!important}
@@ -471,8 +471,8 @@ function buildBoard(){
   $('#logoimg').src=IMG.logo;document.documentElement.style.setProperty('--note',`url(${IMG.banknote})`);$('#board').style.backgroundImage=`radial-gradient(circle at 50% 50%,#4a24b066 0,transparent 70%),url(${IMG['board-bg']})`;$('#board').style.backgroundSize='cover';
 }
 function fitCells(){const bd=$('#board');if(!bd)return;const cq=bd.clientWidth/100;if(!cq)return;bd.classList.add('fitting');
-  bd.querySelectorAll('.cell b,.cell i').forEach(e=>{e.style.fontSize='';let px=parseFloat(getComputedStyle(e).fontSize),n=0;const cell=e.parentElement;
-    while(n++<14&&(e.scrollWidth>e.clientWidth+1||cell.scrollHeight>cell.clientHeight+1)){px*=.92;e.style.fontSize=(px/cq).toFixed(3)+'cqi'}});
+  bd.querySelectorAll('.cell b,.cell i').forEach(e=>{e.style.fontSize='';let px=parseFloat(getComputedStyle(e).fontSize),n=0;const cell=e.parentElement,tall=cell.classList.contains('out');
+    while(n++<9&&(e.scrollWidth>e.clientWidth+1||(tall&&cell.scrollHeight>cell.clientHeight+1))){px*=.92;e.style.fontSize=(px/cq).toFixed(3)+'cqi'}});
   bd.classList.remove('fitting')}
 function pulseDeck(d){fxPub({k:'deck',d});const e=$('#dk-'+d);if(!e)return;e.classList.remove('pulse');void e.offsetWidth;e.classList.add('pulse');sfx('card')}
 function renderOwners(){
