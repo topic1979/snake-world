@@ -1148,7 +1148,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-17';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-18';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -4541,6 +4541,7 @@ function updateBalls(dt) {
     let res = null, toAlly = false;
     if (net.client) res = null;
     else if (b.owner !== 'foe' && krBallHit(b)) { balls.splice(i,1); continue; }
+    else if (b.owner !== 'foe' && escBallHit(b)) { balls.splice(i,1); continue; }
     else if ((b.owner === 'me' || b.owner === 'ally') && foe.on && foe.state !== 'sinking') res = hullTest(b, foe.x, foe.z, foe.psi, foeG.position.y, foe.area, SHIP_K);
     else if (b.owner === 'foe') {
       if (state === 'play') res = hullTest(b, ship.x, ship.z, ship.psi, shipG.position.y, ship.area, SHIP_K);
@@ -5532,6 +5533,7 @@ function spawnFoe() {
     if (foe.state === 'hunt') foe.psi = Math.atan2(ship.x - x, ship.z - z);
     foe.desPsi = foe.psi;
     foeLook();
+    spawnEscorts();
     foeGuns.forEach(g => g.recoil = 0);
     pirates.forEach(resetPirate);
     foeParts.flag.visible = false; foeG.visible = true;        // флаг пока не разглядеть
@@ -7151,7 +7153,7 @@ function sendSnap() {
     fg:foe.on ? foeGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     pi:foe.on ? pirates.map(p => [r2(p.x), r2(p.z), r2(p.face), p.hp, p.alive ? 1 : 0, r2(p.atk), p.moving ? 1 : 0, r2(p.wind || 0)]) : 0,
     ba:balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner === 'me' ? 1 : b.owner === 'ally' ? 2 : 0]),
-    kr:krWire(), al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
+    kr:krWire(), es:escWire(), al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     bo:[boat.out ? 1 : 0, r3(boat.ang), r2(boat.prog), boat.rowing ? 1 : 0],
     po:PORTS.map(p => { const c = p.crane; return [r2(c.yaw), r2(c.trol), r2(c.drop), c.carried.visible && c.task ? c.task.good : '', p.price, c.task ? 1 : 0, c.queue.length, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).map(g => GKEY.indexOf(g)).join('')]; }),
     bv:BUILD, sl:r2(ship.sailLoad || 0), fs:FISH_SLOTS().map(q => [q.act ? 1 : 0, r2(q.x), r2(q.z), FISH_ST.indexOf(q.fst || 'idle'), r2(q.ft || 0), r2(q.prog || 0), r2(q.tens || 0), r2(q.surge || 0)]), jb:jobWire(), tm:mapWire(), sb:ship.shore ? [r2(ship.shore.x), r2(ship.shore.z)] : 0, an:ship.anchor ? 1 : 0, ad:ship.anchorDown ? 1 : 0,
@@ -7364,6 +7366,7 @@ function applySnap(S0) {
   }
   applyAllyWire(S0.al, S0.ag, now);
   applyKrWire(S0.kr);
+  applyEscWire(S0.es);
   // ядра: новые — выстрел, пропавшие раньше воды — попадание
   const seen = new Set();
   for (const b of S0.ba) {
@@ -8857,6 +8860,7 @@ function ffBlock() {
   if (crew.onLand || crew.boat) return 'ты не на корабле';
   if (foe.on && foe.state !== 'sinking' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < (foe.known ? 160 : 100)) return 'рядом чужой корабль';
   if (kraken.on) return 'кракен держит корабль';
+  if (escorts.some(e => e.on && e.state !== 'sinking' && Math.hypot(e.x - ship.x, e.z - ship.z) < 160)) return 'рядом пиратская эскадра';
   if (wind.warn || wind.squall > 0 || wind.storm > 0.2) return 'шквал';
   if (ship.water > 20 || ship.sinking > 0) return 'в трюме вода';
   for (let a = 0; a < 6.28; a += 0.4) for (const d of [15, 35, 60]) if (lvlAt(ship.x + Math.sin(a)*d, ship.z + Math.cos(a)*d) > 0) return 'рядом земля';
@@ -9162,6 +9166,127 @@ function applyKrWire(w) {
   const ph = ['warn','fight','leave'][w[2] | 0] || 'fight'; if (ph !== kraken.phase) { kraken.phase = ph; kraken.t = numIn(w[3], 0, 999, 0); }
   String(w[4] || '').split('').forEach((c, i) => { const tn = kraken.tent[i]; if (!tn) return; const st = ['off','rise','grip','cut'][c | 0] || 'off'; if (st !== tn.st) { tn.st = st; tn.t = 0; } });
 }
+// ================= Бои флотами: пиратская эскадра — при флагмане идут ещё один-два корабля сопровождения =================
+// Сопровождение — такие же детальные корабли под чёрным флагом: держатся бортом к цели и дают залпы, тонут от наших ядер.
+// Флагман — обычный пират (с ним абордаж); утонул или сдался флагман — сопровождение уходит.
+const ESC_N = 2, escorts = [];
+for (let i = 0; i < ESC_N; i++) {
+  const g = new T.Group(); g.rotation.order = 'YXZ'; g.scale.setScalar(SHIP_K); scene.add(g); g.visible = false;
+  const parts = buildShipModel(g, { player:false, pal:PAL_FOE, tint:'#6a5850', sail:'#8f8a84', flag:TX.flag, guns:[[1,-1.2],[1,GUN_Z],[-1,-1.2],[-1,GUN_Z]] });
+  escorts.push({ i, g, parts, on:false, x:0, z:0, psi:0, vx:0, vz:0, hull:100, state:'hunt', sink:0, reload:[3, 4], pitch:0, roll:0, heel:0, yard:0, lvl:1, side:i ? -1 : 1, told:false });
+}
+const escOn = () => escorts.some(e => e.on);
+function spawnEscorts() {
+  escorts.forEach(e => { e.on = false; e.g.visible = false; });
+  if (foe.kind !== 'pirate' || !foe.hostile) return 0;
+  const pl = partyLvl(), want = Math.random() < (pl >= 3 ? 0.5 : 0.25) ? (pl >= 6 && Math.random() < 0.5 ? 2 : 1) : 0;
+  let n = 0;
+  const f = { x:Math.sin(foe.psi), z:Math.cos(foe.psi) }, r = { x:-Math.cos(foe.psi), z:Math.sin(foe.psi) };
+  for (const e of escorts.slice(0, want)) {
+    const x = foe.x - f.x*12 + r.x*e.side*16, z = foe.z - f.z*12 + r.z*e.side*16;
+    if (!freeWater(x, z)) continue;
+    Object.assign(e, { on:true, x, z, psi:foe.psi, vx:0, vz:0, hull:75, state:'hunt', sink:0, reload:[R(4,7), R(4,7)], lvl:Math.max(1, (foe.lvl || 1) - 1), told:false });
+    e.parts.flag.visible = false; e.g.visible = true; n++;
+  }
+  return n;
+}
+function escTarget(e) {
+  const f = shipFwd(), r = shipRight(), me = { x:ship.x, z:ship.z, vx:f.x*ship.u + r.x*ship.v, vz:f.z*ship.u + r.z*ship.v };
+  if (!allyLive()) return me;
+  return Math.hypot(ally.x - e.x, ally.z - e.z) < Math.hypot(ship.x - e.x, ship.z - e.z)*0.8 ? { x:ally.x, z:ally.z, vx:ally.vx, vz:ally.vz } : me;
+}
+function escFire(e, tg, side) {
+  e.g.updateMatrixWorld(true);
+  e.parts.guns.forEach(m => {      // стреляют пушки того борта, что смотрит на цель
+    const br = barrel(m); let tx = tg.x, tz = tg.z, dist = Math.hypot(tx - br.p.x, tz - br.p.z);
+    const lt = dist/(BALL_V*0.95); tx += tg.vx*lt; tz += tg.vz*lt; dist = Math.hypot(tx - br.p.x, tz - br.p.z);
+    const th = 0.5*Math.asin(clamp(dist*G_ACC/(BALL_V*BALL_V), 0, 1)), hx = (tx - br.p.x)/dist, hz = (tz - br.p.z)/dist;
+    if (hx*br.hx + hz*br.hz < 0.75) return;
+    launchBall(br.p, hx, hz, th, 'foe', 0.06 + dist*0.004, { x:e.vx, z:e.vz });
+  });
+}
+function escFreeDir(e, des) {
+  for (const o of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, Math.PI]) { const a = des + o; if ([8, 14].every(d => freeWater(e.x + Math.sin(a)*d, e.z + Math.cos(a)*d))) return a; }
+  return des + Math.PI;
+}
+// ядро попало в корабль сопровождения (у капитана)
+function escBallHit(b) {
+  for (const e of escorts) {
+    if (!e.on || e.state === 'sinking') continue;
+    const res = hullTest(b, e.x, e.z, e.psi, e.g.position.y, 1, SHIP_K);
+    if (!res || res === 'sail') continue;
+    const dmg = Math.round(R(14, 20)); e.hull = Math.max(0, e.hull - dmg); sfx('crash'); if (foe.on && foe.kind === 'pirate') provokeFoe();
+    for (let i = 0; i < 14; i++) spawn(b.x, b.y, b.z, R(-3,3), R(1,4), R(-3,3), R(0.5,1), i % 3 ? '#3b2a1e' : '#8f7a5c', false, R(0.6,1.1));
+    if (e.hull <= 0) {
+      e.state = 'sinking'; e.sink = 0.001; gold += 25; floatText('+25 ЗОЛОТА', '#ffd84a'); sfx('coin'); teamXP(6 + 2*e.lvl, 'sink');
+      toast('Корабль сопровождения идёт ко дну! +25 золота' + (escorts.some(q => q.on && q.state !== 'sinking') ? '. Ещё один рядом' : ''), 'good', 3200);
+    } else toastL('Попал в корабль сопровождения! −' + dmg + '%', 'good', 1300);
+    return true;
+  }
+  return false;
+}
+function updateEscorts(dt) {
+  if (!escOn()) return;
+  const inGame = state === 'play' || state === 'pause' || state === 'sinking';
+  if (!inGame) { escorts.forEach(e => { e.on = false; e.g.visible = false; }); return; }
+  for (const e of escorts) {
+    if (!e.on) continue;
+    if (!net.client) {
+      if (e.state === 'sinking') { e.sink += dt*0.35; if (e.sink > 3.2) { e.on = false; e.g.visible = false; } }
+      else {
+        const lead = foe.on && foe.state !== 'sinking' && foe.state !== 'captured' && foe.state !== 'flee';
+        if (!lead || e.hull < 25) e.state = 'flee';
+        if (foe.known && !e.told && lead) { e.told = true; if (e.i === 0) toast('Это эскадра! С пиратом идут ещё ' + escorts.filter(q => q.on).length + ' корабл' + (escorts.filter(q => q.on).length > 1 ? 'я' : 'ь') + ' сопровождения', 'bad', 3600); }
+        e.parts.flag.visible = foe.known || !foe.on;
+        const tg = escTarget(e), dx = tg.x - e.x, dz = tg.z - e.z, d = Math.hypot(dx, dz), b = Math.atan2(dx, dz);
+        let des;
+        if (e.state === 'flee') des = b + Math.PI;
+        else if (d > 36) des = b + e.side*0.35;
+        else { const s1 = b + Math.PI/2, s2 = b - Math.PI/2; des = Math.abs(angDiff(e.psi, s1)) < Math.abs(angDiff(e.psi, s2)) ? s1 : s2; }   // бортом к цели
+        des = escFreeDir(e, des);
+        e.psi += clamp(angDiff(e.psi, des), -0.35*dt, 0.35*dt);
+        const spd = (e.state === 'flee' ? 4.4 : d > 36 ? 4.0 : 2.4)*windFactor(e.psi);
+        e.vx = Math.sin(e.psi)*spd; e.vz = Math.cos(e.psi)*spd;
+        // не налезать на других
+        for (const o of [{ x:ship.x, z:ship.z }, foe.on ? { x:foe.x, z:foe.z } : null, allyLive() ? { x:ally.x, z:ally.z } : null, ...escorts.filter(q => q !== e && q.on)]) {
+          if (!o) continue; const ox = e.x - o.x, oz = e.z - o.z, od = Math.hypot(ox, oz);
+          if (od < 16 && od > 0.01) { e.vx += ox/od*(16 - od)*1.0; e.vz += oz/od*(16 - od)*1.0; }
+        }
+        const nx = e.x + e.vx*dt, nz = e.z + e.vz*dt; if (freeWater(nx, nz)) { e.x = nx; e.z = nz; }
+        if (e.state === 'hunt' && foe.known) for (const s of [1, -1]) {
+          const k = s > 0 ? 0 : 1; e.reload[k] -= dt;
+          if (e.reload[k] > 0 || d < 10 || d > 62) continue;
+          const rx = -Math.cos(e.psi)*s, rz = Math.sin(e.psi)*s;
+          if ((dx*rx + dz*rz)/d < 0.85) continue;
+          e.reload[k] = R(6, 9); escFire(e, tg, s);
+        }
+        if (e.state === 'flee' && d > 240) { e.on = false; e.g.visible = false; }
+      }
+    }
+    escVisual(e, dt);
+  }
+}
+function escVisual(e, dt) {
+  const f = { x:Math.sin(e.psi), z:Math.cos(e.psi) }, r = { x:-Math.cos(e.psi), z:Math.sin(e.psi) };
+  const hb = waveH(e.x + f.x*5, e.z + f.z*5), hs = waveH(e.x - f.x*5, e.z - f.z*5), hr = waveH(e.x + r.x*2, e.z + r.z*2), hl = waveH(e.x - r.x*2, e.z - r.z*2), k = Math.min(1, dt*3);
+  e.pitch = lerp(e.pitch, Math.atan2(hs - hb, 10), k); e.roll = lerp(e.roll, Math.atan2(hr - hl, 4), k);
+  let y = (hb + hs + hr + hl)/4 + 0.42;
+  if (e.state === 'sinking') { y -= e.sink*0.8; e.heel = lerp(e.heel, 0.6, dt*0.6); } else e.heel = lerp(e.heel, -clamp(angDiff(e.psi, wind.th), -1, 1)*0.07*wind.str, k);
+  e.g.position.set(e.x, y, e.z); e.g.rotation.set(e.pitch, e.psi, e.heel - e.roll);
+  e.yard += (clamp(angDiff(e.psi, wind.th)*0.55, -1, 1) - e.yard)*k; e.parts.yard.rotation.y = -e.yard; e.parts.flag.rotation.y = e.yard;
+  const hk = e.hull/100; e.parts.sailMat.color.setRGB(0.38*lerp(0.32, 0.56, hk), 0.38*lerp(0.3, 0.54, hk), 0.38*lerp(0.28, 0.52, hk));   // чёрные паруса
+  billow(e.parts.sails, e.state === 'sinking' ? 0 : 1, 0.55*wind.str, e.parts.jib);
+  if (e.hull < 45 && e.state !== 'sinking' && Math.random() < dt*5) { const w = e.g.localToWorld(_g1.set(R(-1,1), 1, R(-3,3))); spawn(w.x, w.y, w.z, R(-0.3,0.3), R(0.5,1.2), R(-0.3,0.3), R(1.2,2.2), '#4a4a4a', 2, R(1.2,2)); }
+}
+function escWire() { return escOn() ? escorts.map(e => e.on ? [r2(e.x), r2(e.z), r3(e.psi), Math.round(e.hull), e.state === 'sinking' ? 2 : e.state === 'flee' ? 1 : 0, r2(e.sink), e.parts.flag.visible ? 1 : 0] : 0) : 0; }
+function applyEscWire(w) {
+  escorts.forEach((e, i) => {
+    const q = w && w[i];
+    if (!q) { e.on = false; e.g.visible = false; return; }
+    e.on = true; e.g.visible = true; e.x = numIn(q[0], -1e5, 1e5, e.x); e.z = numIn(q[1], -1e5, 1e5, e.z); e.psi = numIn(q[2], -1e4, 1e4, e.psi);
+    e.hull = numIn(q[3], 0, 100, 100); e.state = ['hunt','flee','sinking'][q[4] | 0] || 'hunt'; e.sink = numIn(q[5], 0, 9, 0); e.parts.flag.visible = !!q[6];
+  });
+}
 function simTick(dt, now, live, running) {
   if (running) {
     simT += dt;
@@ -9215,6 +9340,7 @@ function frameRest(dt, now, live, running) {
   updateParts(running ? dt : 0);
   updateFauna(running ? dt*(ffOn ? FF_K : 1) : 0);
   updateKraken(running ? dt*(ffOn ? FF_K : 1) : 0);
+  updateEscorts(running ? dt*(ffOn ? FF_K : 1) : 0);
   for (const pg of PEOPLE) { const sc = pg.parent === shipG || pg.parent === foeG || pg.parent === allyG ? pg.userData.base/SHIP_K : pg.userData.base; if (pg.scale.x !== sc) pg.scale.setScalar(sc); }
   drawRopes(); drawAnchor(); updateCellMarks(); updateWarnIcons(); drawFishLine(); updateGalleyFx(); drawParryMarks();
   // камера: следит за матросом; у пушки встаёт позади него и смотрит туда, куда смотрит ствол
