@@ -300,7 +300,7 @@ const kShort=v=>v>=1e6?(v/1e6).toFixed(1).replace('.0','')+'м':Math.round(v/100
 function outShort(o){return o.t==='biz'||o.t==='risk'?'$'+kShort(sc(o.c)):{start:'Вход',pay:'Доход',dream:'Мечта',tax:'Налог',divorce:'Развод',bankrupt:'Банкрот',spend:'Траты'}[o.t]||''}
 const artKey=(deck,c)=>deck==='small'?(c.k==='stock'?'c-'+c.code:'s-'+SMALL.indexOf(c)):deck==='big'?'b-'+BIG.indexOf(c):deck==='market'?'m-'+MARKET.indexOf(c):deck==='spend'?'p-'+SPEND.indexOf(c):'';
 const artDiv=(k,cl='')=>k&&IMG['a-'+k]?`<div class="art ${cl}" data-art="${esc(k)}"></div>`:'';
-function artFill(r){r&&r.querySelectorAll('[data-art]').forEach(e=>{const u=IMG['a-'+e.dataset.art];if(u)e.style.backgroundImage=`url(${u})`;else e.remove()})}
+function artFill(r){r&&r.querySelectorAll('[data-deck]').forEach(e=>{const u=IMG['deck-'+e.dataset.deck];if(u)e.style.setProperty('--dimg',`url(${u})`)});r&&r.querySelectorAll('[data-art]').forEach(e=>{const u=IMG['a-'+e.dataset.art];if(u)e.style.backgroundImage=`url(${u})`;else e.remove()})}
 const cimg=t=>IMG['cell-'+t]?`<img class="ci" src="${IMG['cell-'+t]}" alt="">`:'';
 const svgI=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
 
@@ -577,8 +577,8 @@ function modal(html,mount,args){
 const btns=bs=>`<div class="btns">${bs.map(b=>`<button data-v="${b[0]}" class="${b[2]||''}" ${b[3]?'disabled':''}>${b[1]}</button>`).join('')}</div>`;
 function cardHTML(deck,title,desc,kv=[],code='',art=''){
   const[dn,dc]=DECK[deck]||[deck,'var(--c-biz)'];
-  const dimg=IMG['deck-'+deck]?`;--dimg:url(${IMG['deck-'+deck]})`:'';
-  return `<div class="cardwrap"><div class="card" style="--dc:${dc}${dimg}"><div class="front">${artDiv(art)}${code?`<span class="code">${esc(code)}</span>`:''}<div class="kind">${esc(dn)}</div><h4>${esc(title)}</h4><div class="desc">${esc(desc||'')}</div>${kv.length?`<div class="kv">${kv.map(([a,b])=>`<span>${esc(a)}</span><b>${esc(b)}</b>`).join('')}</div>`:''}</div><div class="back">${esc(dn)}</div></div></div>`;
+  const dimg='';
+  return `<div class="cardwrap"><div class="card" data-deck="${esc(deck)}" style="--dc:${dc}${dimg}"><div class="front">${artDiv(art)}${code?`<span class="code">${esc(code)}</span>`:''}<div class="kind">${esc(dn)}</div><h4>${esc(title)}</h4><div class="desc">${esc(desc||'')}</div>${kv.length?`<div class="kv">${kv.map(([a,b])=>`<span>${esc(a)}</span><b>${esc(b)}</b>`).join('')}</div>`:''}</div><div class="back">${esc(dn)}</div></div></div>`;
 }
 const setSub=t=>{$('#h-sub').textContent=t;fxPub({k:'sub',t})};
 const info=(title,text,bs=[['ok','Понятно','btn-main']],who)=>ui(`<h2>${title}</h2><p>${text}</p>${btns(bs)}`,{who});
@@ -893,6 +893,7 @@ const NET_KEYS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',NETKEY='orbita-net-v1';
 const netRnd=()=>Math.random().toString(36).slice(2,8)+Math.random().toString(36).slice(2,6);
 const NET={on:false,host:false,code:'',dev:'',tag:netRnd().slice(0,5),session:0,links:[],seen:new Set(),seenQ:[],seq:0,lobby:[],asks:{},qn:0,peers:{},busy:false,ans:{},openQ:null,tickT:0,msg:'',err:false,t0:0,gotState:false};
 NET.dev=(()=>{let d=load('orbita-dev');if(!d){d='d'+netRnd();try{localStorage.setItem('orbita-dev',JSON.stringify(d))}catch(e){}}return d})();
+try{const bc=new BroadcastChannel('orbita-dev');bc.onmessage=e=>{const d=e.data||{};if(d.q==='who'&&d.id===NET.dev)bc.postMessage({q:'taken',id:d.id,n:d.n});if(d.q==='taken'&&d.n===NET.tag&&d.id===NET.dev){NET.dev='d'+netRnd();if(NET.on&&!NET.host)pubJoin()}};bc.postMessage({q:'who',id:NET.dev,n:NET.tag})}catch(e){}
 const isBusy=()=>NET.on&&!NET.host?NET.busy:busy;
 const me=()=>S&&S.players&&S.players.find(p=>p.dev===NET.dev);
 const viewer=()=>NET.on?(me()||P()):P();
@@ -964,7 +965,7 @@ function hostMsg(m){
     const prof={dev:m.id,name:String(m.name||'Игрок').slice(0,16),color:+m.color||0,dream:Math.max(0,Math.min(DREAMS.length-1,+m.dream||0))};
     if(!inGame){
       const ex=NET.lobby.find(l=>l.dev===m.id);
-      if(!ex&&NET.lobby.length>=6)return;
+      if(!ex&&NET.lobby.length>=6){pub({t:'full',to:m.id,n:6});return}
       const used=NET.lobby.filter(l=>l.dev!==m.id).map(l=>l.color);
       if(used.includes(prof.color))prof.color=range(6).find(k=>!used.includes(k))??0;
       ex?Object.assign(ex,prof):NET.lobby.push(prof);pubLobby();renderNetUI();return}
@@ -973,6 +974,7 @@ function hostMsg(m){
       const used=S.players.map(q=>q.color);let ci=prof.color;if(used.includes(COLORS[ci]))ci=range(6).find(k=>!used.includes(COLORS[k]))??0;
       const np=makePlayer({...prof,color:ci},S.players.length);np.dev=m.id;S.players.push(np);
       log(`<b>${esc(np.name)}</b> присоединяется к игре: ${esc(np.prof.n)}`);commit()}
+    else if(!p){pub({t:'full',to:m.id,n:S.players.length,over:S.phase!=='play'});return}
     pubState();return}
   if(!inGame)return;
   if(m.t==='act'&&S.phase==='play'&&P().dev===m.id&&!busy)act(true);
@@ -981,6 +983,7 @@ function hostMsg(m){
   if(m.t==='exit'&&P().dev===m.id&&!busy&&S.stage==='end')maybeExit(P());
 }
 function clientMsg(m){
+  if(m.t==='full'&&m.to===NET.dev&&!NET.gotState){NET.msg=m.over?'Эта партия уже закончилась. Попросите хозяина начать новую.':'Комната заполнена: в игре уже 6 игроков. Больше 6 в одной партии нельзя.';NET.err=true;renderNetUI();return}
   if(m.t==='lobby'){NET.lobby=m.list||[];if(S&&S.players){S={phase:'setup',setup:S.setup||blankSetup()};NET.gotState=false;document.querySelectorAll('.tok').forEach(e=>e.remove())}
     if(S&&S.setup)S.setup.mode=m.mode;openSetupNet();return}
   if(m.t==='state'){
@@ -1067,7 +1070,7 @@ function netSetupHTML(st){
   const host=NET.host;
   return `<div class="panel" style="display:grid;gap:10px;text-align:center"><h3>Код комнаты — продиктуйте друзьям</h3><div class="code">${esc(NET.code)}</div>
     <p class="note">${netReady()?'<span class="pos">На связи.</span>':'Подключаюсь к серверам связи…'} ${host?'Вы хозяин комнаты.':'Ждём, когда хозяин начнёт игру.'}</p>${msg}</div>
-    <div class="panel"><h3>В комнате (${NET.lobby.length} из 6)</h3><div class="rows">${NET.lobby.map(l=>`<div class="row" style="--pc:${COLORS[l.color%6]}"><span class="dot"></span><span class="grow"><b>${esc(l.name)}</b>${l.dev===NET.dev?' (вы)':''}<br><small class="note">Мечта: ${esc(DREAMS[l.dream]?.n||'')}</small></span></div>`).join('')||'<p class="note">Пока никого.</p>'}</div></div>
+    <div class="panel"><h3>В комнате (${NET.lobby.length} из 6)</h3><p class="note">Связь с серверами: ${NET.links.filter(l=>l.ready).length} из ${MQTT_BROKERS.length}</p><div class="rows">${NET.lobby.map(l=>`<div class="row" style="--pc:${COLORS[l.color%6]}"><span class="dot"></span><span class="grow"><b>${esc(l.name)}</b>${l.dev===NET.dev?' (вы)':''}<br><small class="note">Мечта: ${esc(DREAMS[l.dream]?.n||'')}</small></span></div>`).join('')||'<p class="note">Пока никого.</p>'}</div></div>
     ${modesHTML(st,!host)}
     <div class="bar">${host?`<button class="btn-main" id="n-start" ${NET.lobby.length<2?'disabled':''}>${NET.lobby.length<2?'Ждём хотя бы одного друга':'Раздать профессии и начать'}</button>`:''}<button class="btn-ghost" id="n-leave">Выйти из комнаты</button></div>`;
 }
