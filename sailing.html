@@ -585,6 +585,504 @@
 
 </script>
 <script>
+// ===== Воксели: сетка, построение деталей и меширование (только видимые грани + затенение углов) =====
+// Чистый JS без three.js: этот же файл гоняется тестом в node.
+var VOX = (function () {
+  const OFF = 1024, SPAN = 2048;
+  const K = (x, y, z) => ((x + OFF) * SPAN + (y + OFF)) * SPAN + (z + OFF);
+  function unK(k) { const z = k % SPAN; k = (k - z) / SPAN; const y = k % SPAN; const x = (k - y) / SPAN; return [x - OFF, y - OFF, z - OFF]; }
+
+  // детерминированный шум 0..1 для пятнистости дерева и парусины
+  function hash(x, y, z) { let h = (x * 374761393 + y * 668265263 + z * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+  const hex = s => parseInt(s.replace('#', ''), 16);
+  function shade(c, k) { const r = Math.min(255, Math.round(((c >> 16) & 255) * k)), g = Math.min(255, Math.round(((c >> 8) & 255) * k)), b = Math.min(255, Math.round((c & 255) * k)); return (r << 16) | (g << 8) | b; }
+
+  function Grid(v) { this.v = v; this.m = new Map(); }
+  Grid.prototype.cell = function (x) { return Math.floor(x / this.v); };
+  Grid.prototype.c = function (i) { return (i + 0.5) * this.v; };            // центр клетки
+  Grid.prototype.seti = function (ix, iy, iz, col, mat) { this.m.set(K(ix, iy, iz), (typeof col === 'string' ? hex(col) : col) | ((mat || 0) << 24)); };
+  Grid.prototype.set = function (x, y, z, col, mat) { this.seti(this.cell(x), this.cell(y), this.cell(z), col, mat); };
+  Grid.prototype.has = function (ix, iy, iz) { return this.m.has(K(ix, iy, iz)); };
+  Grid.prototype.del = function (ix, iy, iz) { this.m.delete(K(ix, iy, iz)); };
+  Grid.prototype.geti = function (ix, iy, iz) { return this.m.get(K(ix, iy, iz)); };
+
+  // круглый брус между двумя точками: радиус меняется от r0 к r1, цвет — функция (t, клетка)
+  Grid.prototype.spar = function (p0, p1, r0, r1, col, mat) {
+    const v = this.v, dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2], L2 = dx * dx + dy * dy + dz * dz, rm = Math.max(r0, r1);
+    const a = [Math.min(p0[0], p1[0]) - rm, Math.min(p0[1], p1[1]) - rm, Math.min(p0[2], p1[2]) - rm], b = [Math.max(p0[0], p1[0]) + rm, Math.max(p0[1], p1[1]) + rm, Math.max(p0[2], p1[2]) + rm];
+    for (let ix = this.cell(a[0]); ix <= this.cell(b[0]); ix++) for (let iy = this.cell(a[1]); iy <= this.cell(b[1]); iy++) for (let iz = this.cell(a[2]); iz <= this.cell(b[2]); iz++) {
+      const x = (ix + 0.5) * v - p0[0], y = (iy + 0.5) * v - p0[1], z = (iz + 0.5) * v - p0[2];
+      let t = (x * dx + y * dy + z * dz) / L2; if (t < 0 || t > 1) continue;
+      const qx = x - t * dx, qy = y - t * dy, qz = z - t * dz, r = r0 + (r1 - r0) * t;
+      if (qx * qx + qy * qy + qz * qz <= r * r) this.seti(ix, iy, iz, typeof col === 'function' ? col(t, ix, iy, iz) : col, mat);
+    }
+  };
+  // верёвка: тонкая линия клеток с провисом вниз
+  // клетки идут «лесенкой» по граням (без касания одними углами), чтобы линия читалась сплошной, а не цепочкой
+  Grid.prototype.rope = function (p0, p1, col, sag) {
+    sag = sag || 0; const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]), n = Math.ceil(L / (this.v * 0.4)) + 1;
+    let prev = null;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, s = 4 * t * (1 - t) * sag, c = typeof col === 'function' ? col(t) : col;
+      const q = [this.cell(p0[0] + (p1[0] - p0[0]) * t), this.cell(p0[1] + (p1[1] - p0[1]) * t - s), this.cell(p0[2] + (p1[2] - p0[2]) * t)];
+      if (prev) for (let a = 0; a < 3; a++) while (prev[a] !== q[a]) { prev[a] += Math.sign(q[a] - prev[a]); this.seti(prev[0], prev[1], prev[2], c); }
+      else { prev = q.slice(); this.seti(q[0], q[1], q[2], c); }
+    }
+  };
+  // вертикальный цилиндр (бочка, колокол): радиус — функция высоты t 0..1
+  Grid.prototype.cyl = function (cx, cz, y0, y1, rf, col, mat) {
+    for (let iy = this.cell(y0 + 1e-6); iy <= this.cell(y1 - 1e-6); iy++) {
+      const t = ((iy + 0.5) * this.v - y0) / (y1 - y0), r = rf(t);
+      for (let ix = this.cell(cx - r); ix <= this.cell(cx + r); ix++) for (let iz = this.cell(cz - r); iz <= this.cell(cz + r); iz++) {
+        const dx = (ix + 0.5) * this.v - cx, dz = (iz + 0.5) * this.v - cz;
+        if (dx * dx + dz * dz <= r * r) this.seti(ix, iy, iz, typeof col === 'function' ? col(t, ix, iy, iz) : col, mat);
+      }
+    }
+  };
+  Grid.prototype.box = function (x0, y0, z0, x1, y1, z1, col, mat) {     // включительно по клеткам, координаты в мире
+    for (let ix = this.cell(x0 + 1e-6); ix <= this.cell(x1 - 1e-6); ix++) for (let iy = this.cell(y0 + 1e-6); iy <= this.cell(y1 - 1e-6); iy++) for (let iz = this.cell(z0 + 1e-6); iz <= this.cell(z1 - 1e-6); iz++)
+      this.seti(ix, iy, iz, typeof col === 'function' ? col(ix, iy, iz) : col, mat);
+  };
+
+  // Меширование: грань рисуется только если соседней клетки нет. Затенение в углах (AO) — по трём соседям.
+  // opts.weight(x,y,z) — дополнительный атрибут на вершину (для колыхания парусов), opts.solid — другие сетки того же шага, закрывающие грани
+  const DIRS = [
+    { d: [1, 0, 0], u: [0, 1, 0], w: [0, 0, 1] }, { d: [-1, 0, 0], u: [0, 0, 1], w: [0, 1, 0] },
+    { d: [0, 1, 0], u: [0, 0, 1], w: [1, 0, 0] }, { d: [0, -1, 0], u: [1, 0, 0], w: [0, 0, 1] },
+    { d: [0, 0, 1], u: [1, 0, 0], w: [0, 1, 0] }, { d: [0, 0, -1], u: [0, 1, 0], w: [1, 0, 0] },
+  ];
+  const AO = [0.52, 0.68, 0.84, 1];
+  function mesh(grid, opts) {
+    opts = opts || {};
+    const v = grid.v, occ = (x, y, z) => grid.m.has(K(x, y, z)) || (opts.solid && opts.solid.some(g => g.m.has(K(x, y, z))));
+    const out = {}; let cubes = 0;
+    const buf = mat => out[mat] || (out[mat] = { pos: [], nor: [], col: [], idx: [], w: opts.weight ? [] : null });
+    for (const [k, val] of grid.m) {
+      const [x, y, z] = unK(k), mat = val >>> 24, c = val & 0xffffff;
+      const cr = ((c >> 16) & 255) / 255, cg = ((c >> 8) & 255) / 255, cb = (c & 255) / 255;
+      let vis = false;
+      for (const D of DIRS) {
+        const [dx, dy, dz] = D.d; if (occ(x + dx, y + dy, z + dz)) continue;
+        vis = true;
+        const B = buf(mat), base = B.pos.length / 3;
+        // центр грани
+        const fx = x + 0.5 + dx * 0.5, fy = y + 0.5 + dy * 0.5, fz = z + 0.5 + dz * 0.5;
+        const ao = [];
+        const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+        for (const [su, sw] of corners) {
+          const px = fx + (D.u[0] * su + D.w[0] * sw) * 0.5, py = fy + (D.u[1] * su + D.w[1] * sw) * 0.5, pz = fz + (D.u[2] * su + D.w[2] * sw) * 0.5;
+          B.pos.push(px * v, py * v, pz * v);
+          if (opts.bias) { const b = typeof opts.bias === 'function' ? opts.bias(px * v, py * v, pz * v) : opts.bias, sg = dx * b[0] + dy * b[1] + dz * b[2] < 0 ? -1 : 1, k = opts.biasK || 1, nx = dx + b[0] * sg * k, ny = dy + b[1] * sg * k, nz = dz + b[2] * sg * k, l = Math.hypot(nx, ny, nz); B.nor.push(nx / l, ny / l, nz / l); }
+          else B.nor.push(dx, dy, dz);
+          const nx = x + dx, ny = y + dy, nz = z + dz;
+          const s1 = occ(nx + D.u[0] * su, ny + D.u[1] * su, nz + D.u[2] * su) ? 1 : 0;
+          const s2 = occ(nx + D.w[0] * sw, ny + D.w[1] * sw, nz + D.w[2] * sw) ? 1 : 0;
+          const cc = occ(nx + D.u[0] * su + D.w[0] * sw, ny + D.u[1] * su + D.w[1] * sw, nz + D.u[2] * su + D.w[2] * sw) ? 1 : 0;
+          const a = (s1 && s2) ? 0 : 3 - (s1 + s2 + cc); ao.push(a);
+          const f = mat === 1 ? 1 : 1 - (1 - AO[a]) * (opts.ao === undefined ? 1 : opts.ao);
+          B.col.push(cr * f, cg * f, cb * f);
+          if (B.w) B.w.push(opts.weight(px * v, py * v, pz * v));
+        }
+        // порядок обхода: u×w = d, значит (0,1,2),(0,2,3) смотрят наружу; диагональ выбираем по затенению
+        if (ao[0] + ao[2] >= ao[1] + ao[3]) B.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        else B.idx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+      }
+      if (vis) cubes++;
+    }
+    return { buffers: out, cubes };
+  }
+  return { Grid, mesh, hash, hex, shade, K, unK };
+})();
+if (typeof module !== 'undefined') module.exports = VOX;
+// ===== Детальный корабль (взят из демо «Парусник в деталях»; build({ game:true }) — для игры: без постов, которые игра двигает сама) =====
+// Исходная пометка демо: та же форма и раскладка, что в игре, но кубики 0,125 вместо 0,5 (и 0,0625 для снастей) =====
+// Координаты корабля как в игре: нос +z, корма −z, палуба шкафута на высоте 0,5, ватерлиния около 0.
+var SHIPHD = (function () {
+  const V = (typeof VOX !== 'undefined') ? VOX : require('./voxel.js');
+  const { Grid, hash, hex, shade } = V;
+
+  // форма корпуса из игры
+  const hullProf = t => t > 0.6 ? Math.sqrt(Math.max(0, 1 - ((t - 0.6) / 0.42) ** 2)) : t < 0.1 ? 0.78 + Math.max(0, t) / 0.1 * 0.22 : 1;
+  // полуширина по палубе: как в игре, но нос к форштевню сходится острее
+  const W = z => { const t = (z + 6) / 12; return 2.15 * hullProf(t) * (t > 0.75 ? 1 - 0.45 * Math.pow(Math.min(1, (t - 0.75) / 0.27), 1.5) : 1); };
+  const keelY = z => z > 2.5 ? -1.5 + 1.9 * ((z - 2.5) / 3.8) ** 2 : z < -4.5 ? -1.5 + 0.4 * (-4.5 - z) / 1.5 : -1.5;
+  const deckTop = z => z <= -4.25 ? 1.5 : (z <= -3.75 || z >= 3.75) ? 1.0 : 0.5;
+  // под водой нос острее, чем по палубе: форштевень режет воду
+  const profSharp = t => t > 0.5 ? Math.max(0, 1 - Math.pow((t - 0.5) / 0.52, 1.6)) : hullProf(t);
+  function halfW(z, y) {
+    let w = W(z); if (w <= 0) return 0;
+    const t = (z + 6) / 12, pr = hullProf(t);
+    if (pr > 0 && t > 0.5) w *= 1 + (Math.min(1, profSharp(t) / pr) - 1) * Math.max(0, Math.min(1, (0.5 - y) / 1.0));
+    if (y >= 0) return w * (1 - 0.05 * Math.min(1, y / 1.8));                    // лёгкий завал бортов внутрь
+    const k = keelY(z); if (y <= k) return 0;
+    const s = y / k;                                                             // 0 у ватерлинии … 1 у киля
+    return w * Math.pow(Math.max(0, 1 - Math.pow(s, 2.4)), 0.5);
+  }
+  const Z0 = -6.0, Z1 = 6.3;
+
+  const PAL = {
+    deckA: '#c49a62', deckB: '#b5895a', deckSeam: '#8d6a43', top: '#7a4e2b', topB: '#6f4626', band: '#c9a24a', bandB: '#b8913e',
+    wale: '#2a1a10', lowA: '#5b3a21', lowB: '#4e3119', rail: '#3d2615', inner: '#8a3a24', gold: '#d9ae4a', goldD: '#a77d2a',
+    port: '#1d140c', lid: '#9b2420', glass: '#33556e', glassL: '#7fa6bf', wood: '#5a3a22', woodL: '#6e4a2c', iron: '#2a2a2e', ironL: '#45454c',
+    rope: '#2b2219', hemp: '#a8834e', canvas: '#f1e6cc', canvasB: '#e6d9ba', seam: '#d9c9a2', bolt: '#b9a679', red: '#9b2d2d', brass: '#c8a24a', lamp: '#ffd36a',
+  };
+  const H = {}; for (const k in PAL) H[k] = hex(PAL[k]);
+  const jit = (c, ix, iy, iz, a) => shade(c, 1 - a + 2 * a * hash(ix, iy, iz));
+
+  function build(opts) {
+    opts = opts || {}; const G = !!opts.game;
+    const main = new Grid(0.125), fine = new Grid(0.0625), rope = new Grid(0.0625), sail = new Grid(0.125), flag = new Grid(0.0625);
+    // для игры: реи и паруса отдельно — игра поворачивает их брасами и убирает парус
+    const yardG = new Grid(0.125), yardR = new Grid(0.0625), sailGs = [new Grid(0.125), new Grid(0.125)], jibG = new Grid(0.125);
+    const v = main.v;
+
+    // ---------- корпус ----------
+    const GUN_Z = [1.9, -0.15], LOW_PORTS = [-2, 0, 2];
+    for (let iz = main.cell(Z0) ; iz <= main.cell(Z1); iz++) {
+      const z = main.c(iz); if (z < Z0 || z > Z1) continue;
+      const dt = deckTop(z), rt = dt + 0.5, kz = keelY(z);
+      for (let iy = main.cell(kz - 0.13); iy <= main.cell(rt + 0.01); iy++) {
+        const y = main.c(iy); if (y > rt) continue;
+        const w = halfW(z, Math.min(y, dt));
+        for (let ix = -Math.ceil(w / v) - 1; ix <= Math.ceil(w / v); ix++) {
+          const x = main.c(ix), ax = Math.abs(x);
+          let col = 0;
+          if (y < dt) {
+            if (y < kz) { if (ax < v && z > Z0 + 0.1 && z < Z1 - 0.2) col = H.wale; else continue; }   // киль
+            else if (ax > w) continue;
+            else if (y >= dt - v && ax < w - 2 * v) {                           // настил палубы
+              const pl = Math.floor((ix + 64) / 2), seam = ((iz + pl * 5) % 14 + 14) % 14 === 0;
+              col = seam ? H.deckSeam : jit(pl & 1 ? H.deckA : H.deckB, pl, 0, Math.floor((iz + pl * 5) / 14), 0.05);
+            } else col = hullCol(ix, iy, iz, x, y, z, ax, w, dt);
+          } else {                                                               // фальшборт толщиной 2 клетки
+            if (ax > w || ax < w - 2 * v) continue;
+            const outer = ax > w - v;
+            if (y > rt - v) col = H.rail;                                        // планширь
+            else col = outer ? hullCol(ix, iy, iz, x, y, z, ax, w, dt) : jit(H.inner, ix, iy, iz, 0.06);
+            // открытые порты для пушек на палубе
+            if (dt === 0.5 && GUN_Z.some(g => Math.abs(z - g) < 0.19) && y > 0.55 && y < 0.88) continue;
+          }
+          main.seti(ix, iy, iz, col);
+        }
+      }
+    }
+    function hullCol(ix, iy, iz, x, y, z, ax, w, dt) {
+      const strake = Math.floor((iy + 64) / 2), butt = ((iz + strake * 7) % 18 + 18) % 18 === 0;
+      if (y < -0.125) return butt ? shade(H.lowB, 0.8) : jit(strake & 1 ? H.lowA : H.lowB, strake, 0, iz >> 3, 0.05);
+      if (y < 0) return jit(H.wale, ix, iy, iz, 0.08);
+      if (y < 0.5) {                                                             // жёлтый пояс с закрытыми портами
+        if (z > 5.0) return ((iz + iy) % 3 === 0) ? H.goldD : H.gold;               // резьба у носа
+        for (const p of LOW_PORTS) { const dz = Math.abs(z - p); if (dz < 0.25 && y > 0.06 && y < 0.44) return dz < 0.17 && y > 0.12 && y < 0.38 ? jit(H.lid, ix, iy, iz, 0.06) : H.port; }
+        return butt ? H.bandB : jit(strake & 1 ? H.band : H.bandB, strake, 1, iz >> 3, 0.04);
+      }
+      if (y < 0.625) return H.wale;
+      if (dt > 0.5 && y > dt + 0.25 && y < dt + 0.375) return H.gold;            // золочёная тяга на юте и баке
+      return butt ? shade(H.topB, 0.85) : jit(strake & 1 ? H.top : H.topB, strake, 2, iz >> 3, 0.05);
+    }
+
+    // ---------- корма: галерея с окнами, резьба, кормовые галереи по бортам ----------
+    const ws = W(Z0) - v;                                                         // ширина транца
+    for (let iz = main.cell(Z0 - 0.25); iz < main.cell(Z0); iz++) {
+      for (let iy = main.cell(0.75); iy <= main.cell(2.24); iy++) {
+        const y = main.c(iy);
+        for (let ix = -Math.round(ws / v); ix < Math.round(ws / v); ix++) {
+          const k = ix + Math.round(ws / v), row = iy - main.cell(0.75);
+          let col = jit(H.top, ix, iy, iz, 0.05);
+          if (iz === main.cell(Z0 - 0.25)) {                                       // наружная плоскость галереи
+            const m = (ix + 12) % 6;
+            if (row >= 3 && row <= 6) {                                           // ряд из четырёх окон
+              if (m === 0) col = H.gold;
+              else if (m === 1 || m === 5 || m === 3 || row === 3 || row === 6) col = H.wale;
+              else col = row === 4 ? H.glassL : H.glass;
+            } else if (row === 0 || row === 2 || row === 7 || row === 9) col = H.gold;
+            else if (row === 1) col = H.wale;
+            else if (row === 8) col = (ix + 64) % 3 === 0 ? H.gold : H.lid;           // резной фриз
+            else col = jit(H.top, ix, iy, iz, 0.05);
+          }
+          main.seti(ix, iy, iz, col);
+        }
+      }
+    }
+    // венец кормы: арка над транцем
+    for (let ix = -Math.round(ws / v); ix < Math.round(ws / v); ix++) {
+      const x = main.c(ix), top = 2.0 + 0.32 * Math.max(0, 1 - (x / 0.9) ** 2);
+      for (let y = 2.0; y < top; y += v) main.set(x, y + 0.01, Z0 - 0.06, (Math.floor(y / v) + ix) % 3 ? H.gold : H.goldD);
+    }
+    // кормовые галереи на бортах
+    for (const s of [-1, 1]) {
+      const z0 = -5.85, z1 = -4.8;
+      for (let z = z0; z < z1; z += v) for (let y = 0.75; y < 1.85; y += v) {
+        const w = halfW(z + v / 2, 1.0), depth = y < 0.875 ? 1 : 2;
+        for (let d = 1; d <= depth; d++) {
+          const x = s * (w + (d - 0.5) * v), zz = z + v / 2, row = Math.floor((y - 0.75) / v), col8 = Math.floor((zz - z0) / v);
+          let col = H.top;
+          if (d === depth) col = row >= 3 && row <= 6 ? (col8 % 3 === 0 || row === 3 || row === 6 ? H.wale : (row === 4 ? H.glassL : H.glass)) : (row === 2 || row === 7) ? H.gold : row === 8 ? H.lid : H.top;
+          main.set(x, y + 0.01, zz, col);
+        }
+      }
+    }
+    // руль (в игре свой, поворотный)
+    if (!G) for (let z = Z0 - 0.5; z < Z0; z += v) for (let y = -1.1; y < 0.75; y += v) for (const x of [-0.06, 0.06]) {
+      const band = Math.floor((y + 1.1) / 0.45) % 2 === 0 && ((y + 1.1) % 0.45) < v;
+      main.set(x, y + 0.01, z + 0.01, band ? H.iron : jit(H.wood, Math.floor(x / v), Math.floor(y / v), Math.floor(z / v), 0.06));
+    }
+    // фигура на носу и форштевень
+    for (let y = -0.1; y < 0.95; y += v) { const zt = 6.15 + 0.25 * Math.sin((y + 0.1) / 1.05 * Math.PI); for (let z = 5.9; z < zt; z += v) main.set(0.01, y + 0.01, z, y > 0.55 ? H.gold : H.wale), main.set(-0.06, y + 0.01, z, y > 0.55 ? H.gold : H.wale); }
+    main.box(-0.125, 0.75, 6.35, 0.125, 1.0, 6.6, H.gold); main.box(-0.06, 0.95, 6.5, 0.06, 1.12, 6.62, H.goldD);
+
+    // ---------- переходы между палубами: поручни, балясины, трапы ----------
+    function breast(zEdge, yDeck, dir) {                       // dir: в какую сторону от края нижняя палуба
+      const w = W(zEdge) - 2 * v, z = zEdge - dir * v / 2;
+      for (let x = -w; x < w; x += v) {
+        const gap = Math.abs(x + v / 2) < 0.4, ix = Math.floor(x / v);
+        if (gap) continue;
+        main.set(x + 0.01, yDeck + 0.44, z, H.rail);
+        if ((ix & 1) === 0) for (let y = yDeck; y < yDeck + 0.42; y += v) main.set(x + 0.01, y + 0.01, z, H.woodL);
+      }
+      // трап на нижнюю палубу
+      for (let i = 0; i < 4; i++) for (let x = -0.375; x < 0.375; x += v) main.set(x + 0.01, yDeck - 0.5 + i * 0.125 + 0.01, zEdge + dir * (0.5 - i * 0.125 - v / 2), H.woodL);
+    }
+    breast(-3.75, 1.0, 1); breast(-4.25, 1.5, 1); breast(3.75, 1.0, -1);
+
+    // ---------- руслени (площадки для вант) ----------
+    const SHR_Z = [-0.45, -0.1, 0.25, 0.6];
+    for (const s of [-1, 1]) {
+      for (let z = -0.7; z < 0.85; z += v) for (let d = 0; d < 2; d++) main.set(s * (W(z) + (d + 0.5) * v) - (s < 0 ? 0.001 : -0.001), 0.95, z + 0.01, H.wale);
+      for (const z of SHR_Z) {                                       // железные полосы и юферсы
+        for (let y = 0.55; y < 0.95; y += fine.v) fine.set(s * (W(z) + 0.06), y, z, H.iron);
+        fine.box(s * (W(z) + 0.15) - 0.04, 1.0, z - 0.06, s * (W(z) + 0.15) + 0.04, 1.12, z + 0.06, H.wood);
+      }
+    }
+
+    // ---------- мачта, марс, стеньга ----------
+    const MZ = 0.5;
+    main.spar([0, 0.5, MZ], [0, 7.4, MZ], 0.23, 0.19, (t, ix, iy) => ((iy % 6) === 0 ? H.iron : jit(H.wood, ix, iy, 0, 0.05)));
+    main.spar([0, 7.1, MZ], [0, 10.75, MZ], 0.15, 0.1, (t, ix, iy) => jit(H.woodL, ix, iy, 1, 0.05));
+    main.box(-0.25, 7.5, MZ - 0.25, 0.25, 7.75, MZ + 0.25, H.wale);                   // эзельгофт
+    main.box(-0.125, 10.75, MZ - 0.125, 0.125, 10.875, MZ + 0.125, H.gold);          // клотик
+    // марс (воронье гнездо)
+    for (let x = -0.75; x < 0.75; x += v) for (let z = MZ - 0.75; z < MZ + 0.75; z += v) {
+      const edge = Math.abs(x + v / 2) > 0.6 || Math.abs(z + v / 2 - MZ) > 0.6;
+      main.set(x + 0.01, 7.15, z + 0.01, jit(H.woodL, Math.floor(x / v), 0, Math.floor(z / v), 0.06));
+      main.set(x + 0.01, 7.28, z + 0.01, edge ? H.wood : jit(H.deckB, Math.floor(x / v), 1, Math.floor(z / v), 0.06));
+      if (edge) {
+        main.set(x + 0.01, 7.8, z + 0.01, H.rail);
+        if ((Math.floor(x / v) + Math.floor(z / v)) % 3 === 0) for (let y = 7.4; y < 7.8; y += v) main.set(x + 0.01, y, z + 0.01, H.wood);
+      }
+    }
+
+    // ---------- реи (повёрнуты брасами), паруса ----------
+    const BR = G ? 0 : 0.16, cb = Math.cos(BR), sb = Math.sin(BR);
+    const rot = (x, y, z) => [x * cb + (z - MZ) * sb, y, -x * sb + (z - MZ) * cb + MZ];     // поворот вокруг мачты
+    const YZ = MZ + 0.27;                                                                   // реи чуть впереди мачты
+    const YARDS = [{ y: 5.45, half: 3.4, r: 0.12 }, { y: 8.85, half: 2.55, r: 0.09 }];
+    for (const Y of YARDS) {
+      const YG = G ? yardG : main, YR = G ? yardR : rope;
+      YG.spar(rot(-Y.half, Y.y, YZ), rot(0, Y.y, YZ), 0.08, Y.r, (t, ix, iy, iz) => jit(H.wood, ix, iy, iz, 0.05));
+      YG.spar(rot(0, Y.y, YZ), rot(Y.half, Y.y, YZ), Y.r, 0.08, (t, ix, iy, iz) => jit(H.wood, ix, iy, iz, 0.05));
+      YG.spar(rot(0, Y.y - 0.05, YZ - 0.12), rot(0, Y.y + 0.05, YZ - 0.12), 0.2, 0.2, H.iron);      // бейфут
+      // перты под реей
+      for (const s of [-1, 1]) YR.rope(rot(s * 0.35, Y.y - 0.3, YZ - 0.14), rot(s * (Y.half - 0.15), Y.y - 0.22, YZ - 0.14), H.rope, 0.14);
+    }
+    const SAIL0 = sail;
+    // паруса: высота над палубой поверхности, пузо вперёд (ветер с кормы)
+    const SAILS = [
+      { top: 5.32, bot: 1.62, wTop: 3.2, wBot: 3.2, belly: 0.78, roach: 0.28, emblem: true },
+      { top: 8.72, bot: 5.62, wTop: 2.35, wBot: 3.15, belly: 0.58, roach: 0.12 },
+    ];
+    const sailZ = (S, x, y) => {                                         // смещение поверхности паруса вперёд
+      const vv = (S.top - y) / (S.top - S.bot), hw = S.wTop + (S.wBot - S.wTop) * vv, u = x / hw;
+      return YZ + 0.1 + S.belly * Math.max(0, 1 - u * u) * Math.sin(Math.min(1, Math.max(0, vv)) * Math.PI * 0.75);
+    };
+    SAILS.forEach((S, si) => { const sail = G ? sailGs[si] : SAIL0;
+      for (let iy = sail.cell(S.bot - 0.1); iy <= sail.cell(S.top); iy++) {
+        const y = sail.c(iy), vv = (S.top - y) / (S.top - S.bot); if (vv < 0) continue;
+        const hw = S.wTop + (S.wBot - S.wTop) * vv;
+        for (let ix = -Math.ceil(hw / v); ix < Math.ceil(hw / v); ix++) {
+          const x = sail.c(ix), u = x / hw; if (Math.abs(u) > 1) continue;
+          const footY = S.bot + S.roach * (1 - u * u); if (y < footY) continue;
+          // столбик клеток от минимума до максимума поверхности над клеткой: без дыр
+          let zmin = 1e9, zmax = -1e9;
+          for (const ox of [-0.5, 0, 0.5]) for (const oy of [-0.5, 0, 0.5]) { const zz = sailZ(S, x + ox * v, Math.min(S.top, y + oy * v)); zmin = Math.min(zmin, zz); zmax = Math.max(zmax, zz); }
+          const edge = Math.abs(u) > 1 - v / hw * 1.2 || y < footY + v || y > S.top - v;
+          const seam = ((ix + 64) % 4) === 0, reef = S.emblem ? [0.12, 0.24].some(r => Math.abs(vv - r) < v / (S.top - S.bot) * 0.6) : Math.abs(vv - 0.15) < v / (S.top - S.bot) * 0.6;
+          let col = jit(((iy >> 2) & 1) ? H.canvas : H.canvasB, ix, iy, 7, 0.035);
+          if (seam) col = H.seam;
+          if (reef) col = (ix % 3 === 0) ? H.hemp : H.seam;
+          if (S.emblem) { const eu = Math.abs(u), ev = Math.abs(vv - 0.5); if (eu < 0.17 && ev < 0.16) col = (eu < 0.08 && ev < 0.075) ? H.canvas : H.red; }
+          if (edge) col = H.bolt;
+          // после поворота брасами клетки ложатся по-новому: ставим их с полушагом, чтобы не было щелей
+          for (let ox = -0.25; ox <= 0.25; ox += 0.5) for (let z = zmin; z <= zmax + 1e-6; z += v / 2) {
+            const p = rot(x + ox * v, y, z);
+            sail.set(p[0], p[1], p[2], col);
+          }
+        }
+      }
+    });
+    // кливер: треугольник между штагом и бушпритом, пузо вбок
+    const BSP0 = [0, 0.64, 5.61], BSP1 = [0, 1.96, 9.59];
+    const STAY_TOP = [0, 7.15, MZ + 0.2], JIB_HEAD = lerp3(BSP1, STAY_TOP, 0.72), JIB_TACK = lerp3(BSP1, STAY_TOP, 0.06), JIB_CLEW = [0, 1.75, 5.9];
+    {
+      const A = JIB_TACK, B = JIB_HEAD, C = JIB_CLEW;
+      const zmin = Math.min(A[2], B[2], C[2]), zmax = Math.max(A[2], B[2], C[2]), ymin = Math.min(A[1], B[1], C[1]), ymax = Math.max(A[1], B[1], C[1]);
+      const bary = (z, y) => { const d = (B[1] - C[1]) * (A[2] - C[2]) + (C[2] - B[2]) * (A[1] - C[1]); const a = ((B[1] - C[1]) * (z - C[2]) + (C[2] - B[2]) * (y - C[1])) / d, b = ((C[1] - A[1]) * (z - C[2]) + (A[2] - C[2]) * (y - C[1])) / d; return [a, b, 1 - a - b]; };
+      for (let iz = sail.cell(zmin); iz <= sail.cell(zmax); iz++) for (let iy = sail.cell(ymin); iy <= sail.cell(ymax); iy++) {
+        const z = sail.c(iz), y = sail.c(iy), [a, b, c] = bary(z, y);
+        if (a < 0 || b < 0 || c < 0) continue;
+        const bulge = 0.42 * Math.pow(27 * a * b * c, 0.6), edge = Math.min(a, b, c) < 0.035;
+        const col = edge ? H.bolt : ((iz + 64) % 4 === 0 ? H.seam : jit(H.canvas, iz, iy, 9, 0.035));
+        for (let x = 0; x <= bulge + 1e-6; x += v) (G ? jibG : sail).set(-x - v / 2, y, z, col);
+      }
+    }
+
+    // ---------- бушприт, флагшток ----------
+    fine.spar(BSP0, BSP1, 0.15, 0.08, (t, ix, iy, iz) => jit(H.wood, ix, iy, iz, 0.05));
+
+    // ---------- стоячий такелаж: ванты с выбленками, штаги, бакштаги ----------
+    const shrHead = s => [s * 0.2, 7.05, MZ];
+    for (const s of [-1, 1]) {
+      const feet = SHR_Z.map(z => [s * (W(z) + 0.15), 1.12, z]);
+      feet.forEach(f => rope.rope(f, shrHead(s), H.rope));
+      for (let y = 1.45; y < 6.9; y += 0.3) for (let i = 0; i < 3; i++) {
+        const P = f => { const t = (y - f[1]) / (shrHead(s)[1] - f[1]); return lerp3(f, shrHead(s), t); };
+        rope.rope(P(feet[i]), P(feet[i + 1]), H.rope, 0.02);
+      }
+      // стень-ванты с марса к топу стеньги
+      const tf = [MZ - 0.35, MZ, MZ + 0.35].map(z => [s * 0.72, 7.3, z]), th = [s * 0.1, 10.1, MZ];
+      tf.forEach(f => rope.rope(f, th, H.rope));
+      for (let y = 7.7; y < 9.9; y += 0.3) for (let i = 0; i < 2; i++) { const P = f => lerp3(f, th, (y - f[1]) / (th[1] - f[1])); rope.rope(P(tf[i]), P(tf[i + 1]), H.rope, 0.015); }
+      // путенс-ванты под марсом
+      tf.forEach(f => rope.rope(f, [s * 0.22, 6.6, f[2]], H.rope));
+      // бакштаги на корму
+      for (const z of [-2.6, -3.4]) rope.rope([s * 0.12, 10.0, MZ - 0.05], [s * (W(z) + 0.05), 1.0, z], H.rope);
+    }
+    rope.rope(STAY_TOP, BSP1, H.rope);                                   // штаг
+    rope.rope([0, 10.2, MZ + 0.1], [0, 1.98, 9.55], H.rope);              // стень-штаг
+    rope.rope([0, 1.9, 9.45], [0, 0.05, 6.15], H.rope);                   // ватерштаг
+    // ---------- бегучий такелаж: топенанты, брасы, шкоты, гитовы (в игре реи ходят — эти концы не рисуем) ----------
+    if (!G) for (const s of [-1, 1]) {
+      rope.rope(rot(s * 3.3, YARDS[0].y + 0.05, YZ), [s * 0.15, 7.05, MZ + 0.1], H.hemp, 0.05);
+      rope.rope(rot(s * 2.45, YARDS[1].y + 0.05, YZ), [s * 0.08, 10.3, MZ + 0.05], H.hemp, 0.04);
+      rope.rope(rot(s * 3.35, YARDS[0].y, YZ - 0.05), [s * 1.55, 2.0, -5.7], H.hemp, 0.22);       // брасы к корме
+      rope.rope(rot(s * 2.5, YARDS[1].y, YZ - 0.05), [s * 1.7, 1.5, -4.2], H.hemp, 0.18);
+      const clew = rot(s * 3.18, SAILS[0].bot + 0.06, sailZ(SAILS[0], s * 3.18, SAILS[0].bot + 0.06));
+      rope.rope(clew, [s * 1.95, 1.0, -1.7], H.hemp, 0.12);                                       // шкоты
+      rope.rope(clew, [s * 1.9, 1.5, 3.9], H.hemp, 0.12);                                         // галсы
+      for (const u of [0.3, 0.68]) {                                                              // гитовы по передней стороне паруса
+        const pts = []; const S = SAILS[0], x = s * u * S.wTop;
+        for (let y = S.top - 0.05; y > S.bot + S.roach * (1 - u * u); y -= 0.06) pts.push(rot(x, y, sailZ(S, x, y) + 0.07));
+        for (let i = 1; i < pts.length; i++) rope.rope(pts[i - 1], pts[i], H.hemp);
+      }
+    }
+    if (!G) rope.rope(JIB_CLEW, [-1.25, 1.55, 4.6], H.hemp, 0.05);
+    rope.rope([0.05, 10.75, MZ], [0.05, 1.2, MZ + 0.3], H.hemp);           // флаг-фал
+
+    // ---------- палуба: пушки, шпиль, штурвал, бочки, помпа, верстак, якоря, колокол, решётка люка ----------
+    if (!G) for (const z of GUN_Z) for (const s of [-1, 1]) {
+      const x0 = s * 1.15, x1 = s * 1.82;
+      main.box(Math.min(x0, x1), 0.5, z - 0.25, Math.max(x0, x1), 0.75, z + 0.25, (ix, iy, iz) => jit(hex('#6e3b22'), ix, iy, iz, 0.05));
+      main.box(Math.min(x0, x1 - s * 0.25), 0.75, z - 0.25, Math.max(x0, x1 - s * 0.25), 0.875, z - 0.125, hex('#6e3b22'));
+      main.box(Math.min(x0, x1 - s * 0.25), 0.75, z + 0.125, Math.max(x0, x1 - s * 0.25), 0.875, z + 0.25, hex('#6e3b22'));
+      for (const wx of [x0 + s * 0.12, x1 - s * 0.12]) for (const wz of [z - 0.3, z + 0.3]) fine.spar([wx, 0.56, wz - 0.04], [wx, 0.56, wz + 0.04], 0.09, 0.09, H.iron);
+      fine.spar([s * 1.05, 0.74, z], [s * 2.42, 0.74, z], 0.11, 0.08, (t) => t > 0.93 ? H.ironL : (t < 0.05 ? H.ironL : H.iron));
+      fine.spar([s * 2.34, 0.74, z], [s * 2.42, 0.74, z], 0.115, 0.115, H.ironL);
+      fine.spar([s * 0.98, 0.74, z], [s * 1.05, 0.74, z], 0.06, 0.06, H.ironL);
+    }
+    // шпиль
+    if (!G) {
+    main.spar([0, 0.5, 3.4], [0, 1.25, 3.4], 0.42, 0.34, (t, ix, iy, iz) => ((ix + iz) & 1) ? H.wood : H.woodL);
+    main.spar([0, 1.25, 3.4], [0, 1.37, 3.4], 0.26, 0.26, H.iron);
+    for (const a of [0, Math.PI / 2]) fine.spar([Math.cos(a) * -0.95, 1.18, 3.4 + Math.sin(a) * -0.95], [Math.cos(a) * 0.95, 1.18, 3.4 + Math.sin(a) * 0.95], 0.045, 0.045, H.woodL);
+    // штурвал
+    main.box(-0.125, 1.5, -4.85, 0.125, 2.0, -4.62, H.wood);
+    const WC = [0, 2.45, -4.55];
+    for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2; for (const r of [0.44, 0.48]) fine.set(WC[0] + Math.cos(a) * r, WC[1] + Math.sin(a) * r, WC[2], H.woodL); }
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, c = Math.cos(a), s = Math.sin(a); fine.rope([WC[0] + c * 0.08, WC[1] + s * 0.08, WC[2]], [WC[0] + c * 0.62, WC[1] + s * 0.62, WC[2]], H.wood); }
+    fine.spar([0, 2.45, -4.63], [0, 2.45, -4.49], 0.1, 0.1, H.brass);
+    }
+    // бочки на мостике
+    for (let i = 0; i < 3; i++) {
+      const bz = -4.55 - i * 0.45, c = i === 2 ? hex('#7aa0b8') : hex('#8a5a34');
+      fine.cyl(-1.6, bz, 1.5, 2.0, t => 0.18 + 0.035 * Math.sin(t * Math.PI), (t, ix, iy, iz) => (Math.abs(t - 0.15) < 0.07 || Math.abs(t - 0.85) < 0.07) ? H.iron : jit(c, ix, 0, iz, 0.08));
+    }
+    // помпа
+    if (!G) main.box(-1.9, 0.5, -3.62, -1.65, 1.25, -3.38, H.wood); fine.rope([-1.78, 1.25, -3.6], [-1.78, 1.32, -2.9], H.iron); fine.spar([-1.55, 0.85, -3.5], [-1.4, 0.85, -3.5], 0.05, 0.05, H.iron);
+    // верстак с досками
+    main.box(1.53, 0.875, -3.95, 1.95, 1.0, -3.05, H.wood);
+    for (const [x, z] of [[1.6, -3.1], [1.88, -3.1], [1.6, -3.9], [1.88, -3.9]]) fine.box(x - 0.03, 0.5, z - 0.03, x + 0.03, 0.875, z + 0.03, H.wood);
+    for (let i = 0; i < 3; i++) fine.box(1.6, 1.0 + i * 0.0625, -3.9, 1.88, 1.06 + i * 0.0625, -3.1, (ix, iy, iz) => jit(hex('#d9b27a'), ix, iy, i, 0.05));
+    // ящик с инструментами на юте
+    main.box(1.56, 1.0, -4.37, 2.0, 1.375, -3.75, (ix, iy, iz) => iz % 3 === 0 ? H.iron : jit(hex('#7a4e2b'), ix, iy, iz, 0.05));
+    // лекарский сундук и тюк парусины
+    main.box(1.6, 0.5, -1.45, 1.95, 0.875, -0.95, (ix, iy, iz) => jit(hex('#6a4428'), ix, iy, iz, 0.05)); fine.box(1.56, 0.62, -1.24, 1.6, 0.75, -1.16, hex('#d03030')); fine.box(1.56, 0.66, -1.3, 1.6, 0.71, -1.1, hex('#d03030'));
+    main.box(-2.0, 0.5, -2.35, -1.62, 0.875, -1.85, (ix, iy, iz) => jit(hex('#e6dcc2'), ix, iy, iz, 0.05));
+    // решётка люка в трюм
+    for (let x = -0.5; x < 0.5; x += v) for (let z = -1.15; z < -0.15; z += v) {
+      const ix = Math.floor(x / v), iz = Math.floor(z / v), rim = Math.abs(x + v / 2) > 0.4 || Math.abs(z + v / 2 + 0.65) > 0.4;
+      main.set(x + 0.01, 0.55, z + 0.01, rim ? H.wood : ((ix + iz) & 1 ? H.port : H.woodL));
+    }
+    // якоря на крамболах (в игре свой якорь, его отдают)
+    if (!G) for (const s of [-1, 1]) {
+      const ax = s * 2.2, az = 4.6;
+      main.box(Math.min(s * 1.7, s * 2.4), 1.25, az - 0.125, Math.max(s * 1.7, s * 2.4), 1.375, az + 0.125, H.wood);
+      fine.spar([ax, 1.25, az], [ax, 0.15, az], 0.045, 0.045, hex('#34343a'));
+      fine.spar([ax, 1.12, az - 0.32], [ax, 1.12, az + 0.32], 0.05, 0.035, H.wood);
+      for (const d of [-1, 1]) { fine.spar([ax, 0.17, az], [ax, 0.32, az + d * 0.32], 0.04, 0.04, hex('#34343a')); fine.spar([ax, 0.32, az + d * 0.32], [ax, 0.42, az + d * 0.36], 0.05, 0.03, hex('#34343a')); }
+    }
+    // колокол на баке
+    for (const x of [-0.3, 0.3]) main.box(x - 0.06, 1.0, 5.0, x + 0.06, 1.75, 5.12, H.wood);
+    main.box(-0.375, 1.75, 4.98, 0.375, 1.875, 5.14, H.wood);
+    fine.cyl(0, 5.06, 1.42, 1.72, t => 0.16 - 0.09 * t, H.brass);
+    // труба камбуза
+    fine.box(0.9, 0.5, 3.1, 1.06, 1.35, 3.26, H.iron); fine.box(0.86, 1.35, 3.06, 1.1, 1.4, 3.3, H.ironL);
+    // кормовые фонари: железная рамка, светящееся стекло (материал 1 — светится)
+    function lantern(x, y, z, s, postY) {
+      const n = Math.round(s / fine.v);
+      for (let i = 0; i < n; i++) for (let j = 0; j < Math.round(n * 1.3); j++) for (let k = 0; k < n; k++) {
+        const edge = (i === 0 || i === n - 1) + (k === 0 || k === n - 1) + (j === 0 || j === Math.round(n * 1.3) - 1);
+        const px = x + (i - n / 2 + 0.5) * fine.v, py = y + j * fine.v, pz = z + (k - n / 2 + 0.5) * fine.v;
+        if (edge >= 2) fine.set(px, py, pz, H.iron); else if (edge === 1) fine.set(px, py, pz, H.lamp, 1);
+      }
+      for (let j = 0; j < 3; j++) { const w = (n / 2 - j - 0.5) * fine.v; fine.box(x - w - 0.03, y + n * 1.3 * fine.v + j * fine.v, z - w - 0.03, x + w + 0.03, y + n * 1.3 * fine.v + (j + 1) * fine.v, z + w + 0.03, H.gold); }
+      fine.box(x - 0.03, postY, z - 0.03, x + 0.03, y, z + 0.03, H.iron);
+    }
+    if (!G) { lantern(-1.2, 2.3, -6.0, 0.32, 2.0); lantern(1.2, 2.3, -6.0, 0.32, 2.0); lantern(0, 2.45, -5.85, 0.4, 1.5); }
+
+    // ---------- флаг: чёрный с черепом, развевается в шейдере ----------
+    const FLAG = [
+      '........................',
+      '..........WWWW..........',
+      '.........WWWWWW.........',
+      '.........W.WW.W.........',
+      '.........WWWWWW.........',
+      '..........WWWW..........',
+      '..........W.W.W.........',
+      '......WW........WW......',
+      '........WW....WW........',
+      '..........WWWW..........',
+      '........WW....WW........',
+      '......WW........WW......',
+      '........................',
+      '........................',
+    ];
+    FLAG.forEach((row, j) => [...row].forEach((ch, i) => flag.seti(i, FLAG.length - 1 - j, 0, ch === 'W' ? hex('#f2f2f2') : jit(hex('#151515'), i, j, 0, 0.1))));
+
+    return { main, fine, rope, sail, flag, flagAt: [0.05, 10.0, MZ], sailWeight: (x, y, z) => sailWeight(SAILS, x, y, z),
+      yardG, yardR, sailGs, jibG, MZ, YZ, SAILS: SAILS.map(S => ({ top: S.top, bot: S.bot, belly: S.belly })) };
+  }
+  // насколько точка паруса колышется: 0 у реи и шкаторин, 1 в середине пуза
+  function sailWeight(SAILS, x, y, z) {
+    if (z > 2.4) return 0;                                    // кливер не колышем
+    for (const S of SAILS) if (y >= S.bot - 0.2 && y <= S.top + 0.2) {
+      const vv = Math.max(0, Math.min(1, (S.top - y) / (S.top - S.bot))), hw = S.wTop + (S.wBot - S.wTop) * vv, u = Math.min(1, Math.abs(x) / hw);
+      return vv * (1 - u * u);
+    }
+    return 0;
+  }
+  function lerp3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  return { build, W, hullProf, PAL };
+})();
+if (typeof module !== 'undefined') module.exports = SHIPHD;
 'use strict';
 const T = THREE;
 const $ = id => document.getElementById(id);
@@ -641,7 +1139,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-5';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-6';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -1284,15 +1782,85 @@ function waveH(x, z, t = simT) {
 }
 const DEEP = new T.Color('#2d7ac0'), SHALLOW = new T.Color('#43c2d0'), FOAM = new T.Color('#eaf6ff'), DEEP_ST = new T.Color('#1f4f78');
 const wc = new T.Color(), deepNow = new T.Color();
+// ---------- мелкая вода вокруг своего корабля: клетки 0,5, пена у бортов, бурун у носа и след за кормой (как в демо) ----------
+// Считает видеокарта: высота волн — та же формула waveH, что у крупной воды и у физики корабля.
+const HW = { cell:0.5, half: S.quality > 0 ? 14 : 10 };
+const hwUni = { uT:{ value:0 }, uAmp:{ value:0.25 }, uDir:{ value:0 }, uShip:{ value:new T.Vector3() }, uK:{ value:1.6 }, uDeep:{ value:new T.Color('#2d7ac0') }, uSpd:{ value:0 } };
+const hwMesh = (() => {
+  const c = HW.cell, half = HW.half, pts = [];
+  for (let z = -half; z < half; z += c) for (let x = -half; x < half; x += c) pts.push(x + c/2, z + c/2);
+  const geo = box(c, 1.0, c).translate(0, -0.5, 0);
+  { const ix = Array.from(geo.index.array); ix.splice(18, 6); geo.setIndex(ix); geo.clearGroups(); }
+  const n = pts.length/2, aIn = new Float32Array(n*2);      // x: суша (1 — прятать), y: мелководье 0..3
+  geo.setAttribute('aIn', new T.InstancedBufferAttribute(aIn, 2));
+  const mat = new T.MeshLambertMaterial({ color:'#ffffff' });
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, hwUni);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+      uniform float uT, uAmp, uDir, uK, uSpd; uniform vec3 uShip, uDeep; attribute vec2 aIn; varying vec3 vWC;
+      float waveH(vec2 p){ vec2 c1 = vec2(sin(uDir), cos(uDir)), c2 = vec2(sin(uDir+0.7), cos(uDir+0.7)), c3 = vec2(sin(uDir-0.9), cos(uDir-0.9));
+        return uAmp*(0.55*sin(0.33*dot(p,c1) - 1.5*uT) + 0.3*sin(0.57*dot(p,c2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p,c3) - 2.9*uT + 0.4)); }
+      float prof(float t){ return t > 0.6 ? sqrt(max(0.0, 1.0 - pow((t-0.6)/0.42, 2.0))) : (t < 0.1 ? 0.78 + max(0.0,t)/0.1*0.22 : 1.0); }
+      float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
+      float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+        return mix(mix(hsh(i), hsh(i+vec2(1.0,0.0)), f.x), mix(hsh(i+vec2(0.0,1.0)), hsh(i+vec2(1.0,1.0)), f.x), f.y); }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 sp = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float h = floor(waveH(sp.xz)/0.05 + 0.5)*0.05;
+        // клетка в системе корабля (в кубиках модели, без масштаба)
+        vec2 rel = sp.xz - uShip.xy; float cs = cos(uShip.z), sn = sin(uShip.z);
+        vec2 lc = vec2(rel.x*cs - rel.y*sn, rel.x*sn + rel.y*cs) / uK;      // x — вбок, y — вдоль (к носу +)
+        float W = 2.15*prof((lc.y + 6.0)/12.0);
+        float inZ = step(-6.05, lc.y)*step(lc.y, 6.3);
+        float d = inZ > 0.5 ? abs(lc.x) - W : 9.0;
+        float hide = (d < -0.04 || aIn.x > 0.5) ? 1.0 : 0.0;
+        transformed.y += h - hide*80.0;
+        vec3 foam = vec3(0.918, 0.965, 1.0), shallow = vec3(0.263, 0.761, 0.816);
+        float par = mod(floor(sp.x/0.5 + 0.001) + floor(sp.z/0.5 + 0.001), 2.0);
+        vec3 c = mix(uDeep, shallow, aIn.y*0.22)*(0.93 + par*0.05 + h*0.25);
+        c = mix(c, foam, clamp((h - uAmp*0.62)/(uAmp*0.4), 0.0, 0.8));
+        float n = vnoise(sp.xz*2.3) + 0.5*vnoise(sp.xz*5.7 + vec2(uT*0.9, 0.0));
+        float sp01 = clamp(uSpd/2.5, 0.0, 1.0), f = 0.0;
+        f = max(f, smoothstep(0.42, 0.0, d)*step(0.55 + 0.25*(1.0 - sp01), n));                        // пена у бортов
+        f = max(f, smoothstep(0.85, 0.0, d)*smoothstep(3.0, 6.1, lc.y)*step(0.45, n)*sp01);              // бурун у носа
+        float za = 6.3 - lc.y;
+        if (za > 0.0 && d > 0.05) { float arm = 0.36*za; f = max(f, step(abs(abs(lc.x) - arm), 0.14 + 0.02*za)*exp(-za/13.0)*step(0.6, n)*sp01); }
+        float zb = -5.8 - lc.y;
+        if (zb > 0.0) { float wdt = 0.85 + zb*0.12; f = max(f, step(abs(lc.x), wdt)*exp(-zb/11.0)*step(0.5 + 0.35*smoothstep(0.0, 1.0, abs(lc.x)/wdt) - 0.25*exp(-zb/3.0), n)*sp01); }
+        if (aIn.y > 2.5) f = max(f, step(0.2, sin(uT*2.2 + sp.x*0.9 + sp.z*0.7))*0.8);              // прибой у берега
+        vWC = mix(c, foam, clamp(f, 0.0, 1.0)*0.92);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWC;').replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vWC;');
+  };
+  const m = new T.InstancedMesh(geo, mat, n);
+  for (let i = 0; i < n; i++) { dummy.position.set(pts[i*2], 0, pts[i*2+1]); dummy.rotation.set(0,0,0); dummy.scale.set(1,1,1); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); }
+  m.receiveShadow = true; m.frustumCulled = false; m.userData = { pts, aIn, cx:1e9, cz:1e9 };
+  scene.add(m); return m;
+})();
+function updateHDWater(cx, cz) {
+  const on = state !== 'menu' && !fpOn;
+  hwMesh.visible = on; if (!on) return false;
+  const c = HW.cell, sx = Math.round(cx/c)*c, sz = Math.round(cz/c)*c, U = hwMesh.userData;
+  hwMesh.position.set(sx, 0, sz);
+  if (Math.abs(sx - U.cx) > 1e-6 || Math.abs(sz - U.cz) > 1e-6) {      // сдвинулись на клетку: суша и мелководье под новыми клетками
+    U.cx = sx; U.cz = sz; const P = U.pts, A = U.aIn;
+    for (let i = 0; i < P.length/2; i++) { const x = Math.round(sx + P[i*2]), z = Math.round(sz + P[i*2+1]), ins = inW(x, z); A[i*2] = ins && land[LI(x, z)] ? 1 : 0; A[i*2+1] = ins ? shore[LI(x, z)] : 0; }
+    hwMesh.geometry.attributes.aIn.needsUpdate = true;
+  }
+  hwUni.uT.value = simT; hwUni.uAmp.value = wind.amp; hwUni.uDir.value = wind.waveDir; hwUni.uK.value = SHIP_K;
+  hwUni.uShip.value.set(ship.x, ship.z, ship.psi); hwUni.uSpd.value = Math.hypot(ship.u, ship.v);
+  hwUni.uDeep.value.copy(deepNow);
+  return true;
+}
 function updateWater(cx, cz) {
   const half = G >> 1, gx0 = Math.round(cx) - half, gz0 = Math.round(cz) - half;
-  const a = water.instanceMatrix.array, col = water.instanceColor.array;
   deepNow.copy(DEEP).lerp(DEEP_ST, Math.max(wind.storm, env.rain*0.5));
+  const hd = updateHDWater(ship.x, ship.z), hx = hwMesh.position.x, hz = hwMesh.position.z, hh = HW.half - 0.5;
+  const a = water.instanceMatrix.array, col = water.instanceColor.array;
   const amp = wind.amp, t = simT;
   for (let iz=0, i=0; iz<G; iz++) for (let ix=0; ix<G; ix++, i++) {
     const x = gx0 + ix, z = gz0 + iz, o = i*16;
     const inside = inW(x,z);
-    if (inside && land[LI(x,z)]) { a[o+13] = -50; continue; }
+    if ((inside && land[LI(x,z)]) || (hd && Math.abs(x - hx) < hh && Math.abs(z - hz) < hh)) { a[o+13] = -50; continue; }
     let h = waveH(x, z, t);
     h = Math.round(h / 0.1) * 0.1;
     a[o+12] = x; a[o+13] = h; a[o+14] = z;
@@ -1467,6 +2035,22 @@ function makeGun(g, side, z) {
   return { grp, pivot, mat, side, z };
 }
 
+// ---------- детальный корабль из демо: кубики 0,125 вместо 0,5, ванты, корма с галереей; строится один раз на все корабли ----------
+const HD = (() => {
+  if (typeof SHIPHD === 'undefined' || typeof VOX === 'undefined') return null;
+  try {
+    const B = SHIPHD.build({ game:true });
+    const geoOf = b => { const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.Float32BufferAttribute(b.pos, 3)); gg.setAttribute('normal', new T.Float32BufferAttribute(b.nor, 3)); gg.setAttribute('color', new T.Float32BufferAttribute(b.col, 3));
+      if (b.w) gg.setAttribute('aW', new T.Float32BufferAttribute(b.w, 1)); gg.setIndex(b.pos.length/3 > 65535 ? new T.Uint32BufferAttribute(b.idx, 1) : new T.Uint16BufferAttribute(b.idx, 1)); gg.computeBoundingSphere(); return gg; };
+    const meshed = (grid, op) => { const r = VOX.mesh(grid, op || {}); return Object.keys(r.buffers).map(k => ({ geo:geoOf(r.buffers[k]), glow:k === '1' })); };
+    return { B, body:[...meshed(B.main), ...meshed(B.fine), ...meshed(B.rope, { ao:0 })], yard:[...meshed(B.yardG), ...meshed(B.yardR, { ao:0 })],
+      sails:B.sailGs.map(gr => meshed(gr, { ao:0.35 })), jib:meshed(B.jibG, { ao:0.35 }) };
+  } catch (e) { console.warn('HD ship', e); return null; }
+})();
+function hdMeshes(list, mat, parent, shadow) {
+  return list.map(it => { const m = new T.Mesh(it.geo, it.glow ? hdGlowMat : mat); m.castShadow = shadow && !it.glow; m.receiveShadow = true; parent.add(m); return m; });
+}
+const hdGlowMat = new T.MeshBasicMaterial({ vertexColors:true });
 function buildShipModel(g, o) {
   const pal = o.pal;
   const v = 0.5, solid = new Map(), key = (x,y,z) => x+','+y+','+z;
@@ -1500,35 +2084,43 @@ function buildShipModel(g, o) {
     else col = (s.z & 1) ? pal.lowA : pal.lowB;
     items.push({ x:s.x*v, y:s.y*v + v/2, z:s.z*v, c:col });
   }
-  const hull = new T.InstancedMesh(box(v,v,v), lam(TX.wood), items.length);
-  items.forEach((it,i) => { dummy.position.set(it.x,it.y,it.z); dummy.rotation.set(0,0,0); dummy.scale.set(1,1,1); dummy.updateMatrix(); hull.setMatrixAt(i, dummy.matrix); hull.setColorAt(i, c.set(it.c)); });
-  hull.castShadow = true; hull.receiveShadow = true; hull.frustumCulled = false; g.add(hull);
+  let hull;
+  if (HD) {   // детальный корпус, мачта, марс, ванты, корма с окнами, верстак, бочки
+    hull = new T.Group(); g.add(hull);
+    hdMeshes(HD.body, new T.MeshLambertMaterial({ vertexColors:true, color:o.tint || '#ffffff' }), hull, true);
+  } else {
+    hull = new T.InstancedMesh(box(v,v,v), lam(TX.wood), items.length);
+    items.forEach((it,i) => { dummy.position.set(it.x,it.y,it.z); dummy.rotation.set(0,0,0); dummy.scale.set(1,1,1); dummy.updateMatrix(); hull.setMatrixAt(i, dummy.matrix); hull.setColorAt(i, c.set(it.c)); });
+    hull.castShadow = true; hull.receiveShadow = true; hull.frustumCulled = false; g.add(hull);
+  }
+  const hdOn = !!HD, hide = m => { if (hdOn) m.visible = false; return m; };
 
   const woodDark = lam(TX.wood,'#5a3a22'), iron = lam(null,'#2a2a2e');
   const mk = (geo, mat, x,y,z, parent=g) => { const m = new T.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = true; parent.add(m); return m; };
-  mk(box(0.42,10.2,0.42), woodDark, 0, 5.6, 0.5);                 // мачта
+  hide(mk(box(0.42,10.2,0.42), woodDark, 0, 5.6, 0.5));                 // мачта
   // воронье гнездо: площадка с бортиком на мачте и ванты-лестница
-  const nest = new T.Group(); nest.position.set(0, 0, 0.5); g.add(nest);
+  const nest = new T.Group(); nest.position.set(0, 0, 0.5); g.add(nest); if (hdOn) nest.visible = false;
   mk(box(1.5,0.3,1.5), woodDark, 0, 7.3, 0, nest);
   for (const [x,z,w,d] of [[0,0.72,1.5,0.1],[0,-0.72,1.5,0.1],[0.72,0,0.1,1.5],[-0.72,0,0.1,1.5]]) mk(box(w,0.5,d), woodDark, x, 7.7, z, nest);
   const ropeMatL = lam(null,'#b08a52');
   for (const s of [-1,1]) { const st = mk(box(0.06,6.2,0.06), ropeMatL, -0.34, 4.15, s*0.2, nest); st.castShadow = false; }
   for (let y=1.2; y<7.1; y+=0.42) { const r = mk(box(0.05,0.05,0.46), ropeMatL, -0.34, y, 0, nest); r.castShadow = false; }
   // нагели для брасов у бортов и для фала у мачты
-  for (const s of [-1,1]) mk(box(0.14,0.3,0.14), woodDark, s*1.85, 0.95, -0.8);
-  mk(box(0.12,0.3,0.12), woodDark, 0.33, 0.85, 0.5);
+  for (const s of [-1,1]) hide(mk(box(0.14,0.3,0.14), woodDark, s*1.85, 0.95, -0.8));
+  hide(mk(box(0.12,0.3,0.12), woodDark, 0.33, 0.85, 0.5));
   // метки постов на палубе
   if (o.player) STATIONS.forEach(s => s.mark = makeMark(s.x, s.z));
   if (o.player) {   // тюк парусины с иглой у правого борта
-    mk(box(0.42,0.34,0.5), lam(null,'#e6dcc2'), -1.82, deckY(-2.1) + 0.17, -2.1);
+    hide(mk(box(0.42,0.34,0.5), lam(null,'#e6dcc2'), -1.82, deckY(-2.1) + 0.17, -2.1));
     mk(box(0.03,0.03,0.3), lam(null,'#cfd4da'), -1.82, deckY(-2.1) + 0.36, -2.0);
-    mk(box(0.36,0.3,0.5), lam(TX.wood,'#6a4428'), 1.8, deckY(-1.2) + 0.15, -1.2);      // лекарский сундук с красным крестом
-    mk(box(0.02,0.16,0.05), lam(null,'#d03030'), 1.61, deckY(-1.2) + 0.2, -1.2); mk(box(0.02,0.05,0.16), lam(null,'#d03030'), 1.61, deckY(-1.2) + 0.2, -1.2);
+    hide(mk(box(0.36,0.3,0.5), lam(TX.wood,'#6a4428'), 1.8, deckY(-1.2) + 0.15, -1.2));      // лекарский сундук с красным крестом
+    hide(mk(box(0.02,0.16,0.05), lam(null,'#d03030'), 1.61, deckY(-1.2) + 0.2, -1.2)); hide(mk(box(0.02,0.05,0.16), lam(null,'#d03030'), 1.61, deckY(-1.2) + 0.2, -1.2));
   }
-  const bs = mk(box(0.28,0.28,4.2), woodDark, 0, 1.3, 7.6); bs.rotation.x = -0.32; // бушприт
+  const bs = hide(mk(box(0.28,0.28,4.2), woodDark, 0, 1.3, 7.6)); bs.rotation.x = -0.32; // бушприт
   const guns = o.guns.map(([side, z]) => makeGun(g, side, z));
   mk(box(0.3,0.4,0.3), lam(null,'#ffe28a',{ emissive:'#ffb300', emissiveIntensity:0.8 }), -1.2, 2.4, -6.0);
   mk(box(0.3,0.4,0.3), lam(null,'#ffe28a',{ emissive:'#ffb300', emissiveIntensity:0.8 }), 1.2, 2.4, -6.0);
+  if (hdOn) for (const x of [-1.2, 1.2]) mk(box(0.06, 0.4, 0.06), lam(null, '#2a2a2e'), x, 2.1, -6.0);
   // штурвал
   const wheel = new T.Group(); wheel.position.set(0, 2.45, -4.4); g.add(wheel);
   mk(box(0.2,0.9,0.2), woodDark, 0, 1.95, -4.5);
@@ -1542,16 +2134,29 @@ function buildShipModel(g, o) {
   mk(box(0.16,1.6,1.0), woodDark, 0, 0, -0.45, rudder);
   // рея и паруса (поворачиваются вокруг мачты)
   const yard = new T.Group(); yard.position.set(0, 0, 0.5); g.add(yard);
-  mk(box(6.8,0.22,0.22), woodDark, 0, 5.4, 0, yard);
-  mk(box(5.0,0.2,0.2), woodDark, 0, 8.8, 0, yard);
-  const sailMat = new T.MeshLambertMaterial({ map:TX.sail, side:T.DoubleSide, color:o.sail || '#ffffff' });
+  hide(mk(box(6.8,0.22,0.22), woodDark, 0, 5.4, 0, yard));
+  hide(mk(box(5.0,0.2,0.2), woodDark, 0, 8.8, 0, yard));
+  const sailMat = hdOn ? new T.MeshLambertMaterial({ vertexColors:true, side:T.DoubleSide, color:o.sail || '#ffffff' }) : new T.MeshLambertMaterial({ map:TX.sail, side:T.DoubleSide, color:o.sail || '#ffffff' });
+  let jib = null;
+  if (hdOn) {
+    const yh = new T.Group(); yh.position.z = -HD.B.MZ; yard.add(yh);
+    hdMeshes(HD.yard, new T.MeshLambertMaterial({ vertexColors:true, color:o.tint || '#ffffff' }), yh, S.quality > 0);
+    jib = new T.Group(); g.add(jib); hdMeshes(HD.jib, sailMat, jib, S.quality > 0);
+  }
   const mkSail = (w, h, y) => {
     const geo = new T.PlaneGeometry(w, h, 6, 5); geo.translate(0, -h/2, 0);
     const base = Float32Array.from(geo.attributes.position.array);
     const m = new T.Mesh(geo, sailMat); m.position.set(0, y, 0.12); m.castShadow = true; yard.add(m);
     return { m, geo, base, w, h };
   };
-  const sails = [mkSail(6.4, 3.7, 5.3), mkSail(4.7, 2.9, 8.7)];
+  // детальный парус: группа у реи — scale.y убирает парус к рее, scale.z — пузо от ветра (минус — ветер в лоб)
+  const mkSailHD = si => {
+    const S = HD.B.SAILS[si], z0 = HD.B.YZ + 0.1 - HD.B.MZ, m = new T.Group(); m.position.set(0, S.top, z0); yard.add(m);
+    const inner = new T.Group(); inner.position.set(0, -S.top, -(HD.B.YZ + 0.1)); m.add(inner);
+    hdMeshes(HD.sails[si], sailMat, inner, S.quality > 0);
+    return { m, hd:true, belly:S.belly };
+  };
+  const sails = hdOn ? [mkSailHD(0), mkSailHD(1)] : [mkSail(6.4, 3.7, 5.3), mkSail(4.7, 2.9, 8.7)];
   // флаг на топе мачты
   const flagGeo = new T.PlaneGeometry(1.5, 0.9, 5, 1); flagGeo.translate(0.75, 0, 0);
   const flagBase = Float32Array.from(flagGeo.attributes.position.array);
@@ -1566,10 +2171,10 @@ function buildShipModel(g, o) {
     mk(box(0.08,0.08,0.75), iron, 0, 0, 0.2, pumpH);
     mk(box(0.12,0.12,0.4), iron, 0.32, -0.55, 0); 
     // верстак плотника у левого борта и бочки с припасами
-    mk(box(0.42,0.08,0.9), woodDark, 1.74, 0.95, -3.5);
-    mk(box(0.08,0.45,0.08), woodDark, 1.6, 0.7, -3.1); mk(box(0.08,0.45,0.08), woodDark, 1.88, 0.7, -3.1);
-    mk(box(0.08,0.45,0.08), woodDark, 1.6, 0.7, -3.9); mk(box(0.08,0.45,0.08), woodDark, 1.88, 0.7, -3.9);
-    for (let i=0;i<3;i++) mk(box(0.3,0.05,0.8), lam(TX.wood, '#d9b27a'), 1.74, 1.02 + i*0.055, -3.5);
+    hide(mk(box(0.42,0.08,0.9), woodDark, 1.74, 0.95, -3.5));
+    hide(mk(box(0.08,0.45,0.08), woodDark, 1.6, 0.7, -3.1)); hide(mk(box(0.08,0.45,0.08), woodDark, 1.88, 0.7, -3.1));
+    hide(mk(box(0.08,0.45,0.08), woodDark, 1.6, 0.7, -3.9)); hide(mk(box(0.08,0.45,0.08), woodDark, 1.88, 0.7, -3.9));
+    for (let i=0;i<3;i++) hide(mk(box(0.3,0.05,0.8), lam(TX.wood, '#d9b27a'), 1.74, 1.02 + i*0.055, -3.5));
     // якорь на крамболе у правого борта бака
     { const ag = new T.Group(); ag.position.set(-1.95, 1.05, 4.6); g.add(ag); g.userData.anchorG = ag;
       const im = lam(null, '#34343a');
@@ -1577,11 +2182,11 @@ function buildShipModel(g, o) {
       mk(box(0.1, 0.22, 0.08), im, 0, -0.52, 0.27, ag); mk(box(0.1, 0.22, 0.08), im, 0, -0.52, -0.27, ag);
       mk(box(0.08, 0.08, 0.4), im, 0, 0.18, 0, ag); mk(box(0.45, 0.12, 0.12), woodDark, -1.75, 1.32, 4.6); }
     // ящик с инструментами на юте у левого борта: в нём лежит удочка, когда её купят
-    { const tb = mk(box(0.42,0.32,0.64), lam(TX.wood, '#7a4e2b'), 1.78, 1.16, -4.05); tb.receiveShadow = true;
-      mk(box(0.44,0.06,0.66), lam(TX.wood, '#5a3a22'), 1.78, 1.34, -4.05);
-      for (const z of [-4.3, -3.8]) mk(box(0.45,0.34,0.05), iron, 1.78, 1.17, z);
-      mk(box(0.06,0.08,0.12), lam(null,'#c9a24a'), 1.56, 1.22, -4.05); }
-    for (let i=0;i<3;i++) mk(new T.CylinderGeometry(0.21,0.21,0.5,8), lam(TX.wood, i === 2 ? '#7aa0b8' : '#8a5a34'), -1.6, 1.75, -4.55 - i*0.45);   // на мостике у правого борта, подальше от сходен
+    { const tb = hide(mk(box(0.42,0.32,0.64), lam(TX.wood, '#7a4e2b'), 1.78, 1.16, -4.05)); tb.receiveShadow = true;
+      hide(mk(box(0.44,0.06,0.66), lam(TX.wood, '#5a3a22'), 1.78, 1.34, -4.05));
+      for (const z of [-4.3, -3.8]) hide(mk(box(0.45,0.34,0.05), iron, 1.78, 1.17, z));
+      hide(mk(box(0.06,0.08,0.12), lam(null,'#c9a24a'), 1.56, 1.22, -4.05)); }
+    for (let i=0;i<3;i++) hide(mk(new T.CylinderGeometry(0.21,0.21,0.5,8), lam(TX.wood, i === 2 ? '#7aa0b8' : '#8a5a34'), -1.6, 1.75, -4.55 - i*0.45));   // на мостике у правого борта, подальше от сходен
   }
   for (let i=0; o.player && i<CELLS.length; i++) {          // ящик на каждой клетке палубы
     const c = CELLS[i], m = new T.Mesh(deckCrateGeo, crateMat('rum')); m.position.set(c.x, deckY(c.z) + 0.3, c.z);
@@ -1590,7 +2195,7 @@ function buildShipModel(g, o) {
   // кормовой фонарь: ночью горит (пираты ходят без огней)
   mk(box(0.1, 0.8, 0.1), woodDark, 0, 2.05, -5.85);
   const lantern = makeLantern(g, 0, 2.55, -5.85, 0.3);
-  return { hull, wheel, capstan, rudder, yard, sails, sailMat, flag, flagGeo, flagBase, crates, nest, guns, pumpH, lantern };
+  return { hull, wheel, capstan, rudder, yard, sails, sailMat, flag, flagGeo, flagBase, crates, nest, guns, pumpH, lantern, jib };
 }
 Object.assign(shipParts, buildShipModel(shipG, { player:true, pal:PAL_ME, guns:[[1,GUN_Z],[-1,GUN_Z],[1,-0.15],[-1,-0.15]] }));
 // ночью палубу освещают фонари: свет над палубой и у ближайшего причала (обе лампы есть всегда, днём яркость 0)
@@ -4286,7 +4891,7 @@ function playerSailHit() { ship.sail = Math.max(0, ship.sail - 8); toast('Ядр
 
 // ---------- Пиратский корабль ----------
 const foeG = new T.Group(); foeG.rotation.order = 'YXZ'; scene.add(foeG); foeG.visible = false;
-const foeParts = buildShipModel(foeG, { player:false, pal:PAL_FOE, sail:'#8f8a84', flag:TX.flagRed, guns:[[1,-1.2],[1,GUN_Z],[-1,-1.2],[-1,GUN_Z]] });
+const foeParts = buildShipModel(foeG, { player:false, pal:PAL_FOE, tint:'#8d8580', sail:'#8f8a84', flag:TX.flagRed, guns:[[1,-1.2],[1,GUN_Z],[-1,-1.2],[-1,GUN_Z]] });
 const foeGuns = foeParts.guns.map(() => ({ recoil:0, elev:0.3, rust:0.5, broken:false }));
 const foe = { on:false, x:0, z:0, psi:0, vx:0, vz:0, hull:100, sail:100, state:'hunt', reload:[0,0], sink:0, heel:0, roll:0, pitch:0,
   area:1, yard:0, desPsi:0, tgtSpd:0, stuck:0, F:{ x:0, z:0 }, salvo:[], portWarn:0 };
@@ -4681,10 +5286,12 @@ function shipsCollide() {
     }
   }
 }
-function billow(sails, area, bil) {
+function billow(sails, area, bil, jib) {
+  if (jib) { jib.visible = area > 0.05; }
   sails.forEach((s, si) => {
     const a = si === 0 ? clamp(area/0.6, 0, 1) : clamp((area - 0.6)/0.4, 0, 1);
     s.m.scale.y = Math.max(0.05, a);
+    if (s.hd) { s.m.scale.z = clamp(bil/0.55, -1.2, 1.2)*a + Math.sin(simT*6 + si)*0.03*a; s.m.visible = a > 0.04; return; }
     const pos = s.geo.attributes.position.array, b = s.base;
     for (let i=0;i<pos.length;i+=3) { const u = b[i]/s.w*2, vv = -b[i+1]/s.h; pos[i+2] = bil*(1 - u*u)*(0.35 + 0.65*vv)*a + Math.sin(simT*6 + u*4 + vv*3)*0.04*a; }
     s.geo.attributes.position.needsUpdate = true; s.geo.computeVertexNormals();
@@ -4709,7 +5316,7 @@ function updateFoeVisual(dt) {
   foe.yard += (clamp(angDiff(foe.psi, wind.th)*0.55, -1, 1) - foe.yard)*k;
   foeParts.yard.rotation.y = -foe.yard;
   { const t = foeParts.sailTint || 1; foeParts.sailMat.color.setRGB(Math.min(1, t*lerp(0.32, 0.56, foe.sail/100)), Math.min(1, t*lerp(0.3, 0.54, foe.sail/100)), Math.min(1, t*lerp(0.28, 0.52, foe.sail/100))); }
-  billow(foeParts.sails, foe.area, 0.55*wind.str);
+  billow(foeParts.sails, foe.area, 0.55*wind.str, foeParts.jib);
   foeParts.flag.rotation.y = foe.yard;
   foeGuns.forEach(g => g.recoil = Math.max(0, g.recoil - dt*1.6));
   gunVisual(foeParts.guns, foeGuns);
@@ -5138,7 +5745,7 @@ function updateAllyVisual(dt) {
   // паруса гнём только рядом с камерой; на телефоне — через кадр
   const near = Math.hypot(ally.x - camPos.x, ally.z - camPos.z) < 110;
   allyBillowK++;
-  if (near && (S.quality > 0 || allyBillowK % 2 === 0)) billow(allyParts.sails, ally.area, 0.55*wind.str);
+  if (near && (S.quality > 0 || allyBillowK % 2 === 0)) billow(allyParts.sails, ally.area, 0.55*wind.str, allyParts.jib);
   allyParts.flag.rotation.y = ally.yard;
   allyGuns.forEach(g => g.recoil = Math.max(0, g.recoil - dt*1.6));
   gunVisual(allyParts.guns, allyGuns);
@@ -7735,9 +8342,11 @@ function updateShipVisual(dt) {
   const bil = clamp(pn, -1, 1) * clamp(am/8, 0, 1.4) * 0.9;
   const torn = ship.sail / 100;
   shipParts.sailMat.color.setRGB(lerp(0.72, 1, torn), lerp(0.66, 1, torn), lerp(0.58, 1, torn));
+  if (shipParts.jib) shipParts.jib.visible = ship.area > 0.05;
   shipParts.sails.forEach((s, si) => {
     const a = si === 0 ? clamp(ship.area/0.6, 0, 1) : clamp((ship.area - 0.6)/0.4, 0, 1);
     s.m.scale.y = Math.max(0.05, a); s.m.visible = true;
+    if (s.hd) { s.m.scale.z = clamp(bil*1.1, -1.25, 1.25)*a + ((luff || torn < 0.35) ? Math.sin(simT*14 + si*2)*0.18*a*(luff ? 1 : 0.5) : 0); s.m.visible = a > 0.04; return; }
     const pos = s.geo.attributes.position.array, b = s.base;
     for (let i=0;i<pos.length;i+=3) {
       const u = b[i]/s.w*2, vv = -b[i+1]/s.h;
