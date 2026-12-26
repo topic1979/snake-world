@@ -1148,7 +1148,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-19';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-20';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -2574,6 +2574,7 @@ function attachWorld(i) { const w = shipLocal(ATTACH[i]); return { x:w.x, z:w.z,
 const _av = new T.Vector3(), _fv = new T.Vector3();
 
 function resetGame() {
+  WRECKS.forEach(w => { w.done = false; w.seen = false; }); crew.dive = null;
   const p = PORTS[0];
   const side = 1, c = p.local(MOOR_A, side*(PIER.W/2 + 2.22*SHIP_K + 0.35));
   Object.assign(ship, { x:c.x, z:c.z, psi:p.ang, u:0, v:0, r:0, rudder:0, yard:0, area:0, areaT:0, hull:100, sail:100,
@@ -3066,7 +3067,7 @@ function mooredState() {
   const par = Math.abs(Math.sin(angDiff(ship.psi, p.ang))) < 0.42;
   const slow = Math.hypot(ship.u, ship.v) < 0.5;
   const furled = ship.area < 0.08;
-  const close = gap < 1.6;
+  const close = gap < 2.0;
   return { p, ok: par && slow && furled && close, par, slow, furled, close, gap };
 }
 function craneReach(p) {
@@ -3668,6 +3669,7 @@ function drawMini() {
     g.fillStyle = '#1b1030'; g.fillRect(Math.round(X(foe.x))-2, Math.round(Z(foe.z))-2, 5, 5);
     g.fillStyle = blink ? '#ff3b3b' : '#ffffff'; g.fillRect(Math.round(X(foe.x))-1, Math.round(Z(foe.z))-1, 3, 3);
   }
+  for (const w of WRECKS) if (w.seen) { const wx = Math.round(X(w.x)), wz = Math.round(Z(w.z)); if (wx > 2 && wx < 125 && wz > 2 && wz < 125) { g.fillStyle = w.loot && !w.done ? '#d9b45a' : '#8a8478'; g.fillRect(wx, wz - 2, 1, 4); g.fillRect(wx - 2, wz, 5, 1); } }
   for (const m of ship.maps || []) if (!m.found) { g.fillStyle = blink ? '#ff3b3b' : '#7a1010'; const mx = Math.round(clamp(X(m.x), 3, 124)), mz = Math.round(clamp(Z(m.z), 3, 124)); for (let k=-2;k<=2;k++) { g.fillRect(mx + k, mz + k, 1, 1); g.fillRect(mx + k, mz - k, 1, 1); } }
   if (ally.on && ally.st !== 'sinking') { const ax = Math.round(clamp(X(ally.x), 2, 125)), az = Math.round(clamp(Z(ally.z), 2, 125)); g.fillStyle = '#1b1030'; g.fillRect(ax-2, az-2, 5, 5); g.fillStyle = '#8be04e'; g.fillRect(ax-1, az-1, 3, 3); }
   const f = shipFwd(), x = X(ship.x), z = Z(ship.z);
@@ -3992,6 +3994,7 @@ function interact() {
   if (s && crew.carry) { toastL('Руки заняты ящиком: поставь его на свободную клетку палубы, в трюм или отнеси на берег', 'warn', 2000); return; }
   if (s) { grab(s); return; }
   if (!crew.carry) { const c = cellAhead(false); if (c >= 0) { carryAct('takec', null, c); return; } }
+  if (wreckDive()) return;
   { const sp = railSpot(); if (sp) { fishHere(sp); return; } }
   const bp = boardPoint();
   if (bp) { doBoard(bp); return; }
@@ -4251,6 +4254,7 @@ function updateCrew(dt, frozen = false) {
   crew.U = U; crew.Rr = Rr; crew.UA = 0;
   const upEdge = U > 0 && !crew.prevUp, dnEdge = U < 0 && !crew.prevDn;
   crew.work = false;
+  if (crew.dive) { crew.moving = false; crew.prevUp = U > 0; crew.prevDn = U < 0; return; }
   if (crew.ally) { crew.work = !!(U || Rr); crew.moving = false; crew.prevUp = U > 0; crew.prevDn = U < 0; return; }   // на мостике брига: стрелки — руль и паруса
   // нажал стрелку, которой этот пост не пользуется, — отпускаешь снасть и идёшь
   // встать на пост и уйти с него — одной кнопкой действия (E, A на геймпаде, ДЕЙСТВИЕ на телефоне); стрелки с поста не уводят
@@ -7052,6 +7056,7 @@ function mateEvent(m, msg) {
     const st = m.st && m.st.by === m ? m.st : null;
     switch (msg.k) {
       case 'fire': { const g = msg.g | 0; if (st && st.gun === g) fireGun(GUNS[g], m); break; }
+      case 'wreck': if (!m.onLand) { const r = wreckLoot(msg.i | 0, m); if (r && r.got) toast('Матрос достал со дна: ' + r.got.join(', '), 'good', 3000); } break;
       case 'wild': if (m.onLand && ['boar','goat','wood','herb'].includes(msg.r)) wildReward(msg.r, m); break;
       case 'krAtk': if (!m.onFoe && !m.onLand && !m.onAlly) krStrike(m); break;
       case 'fishAt': { const x = clamp(Number(msg.x) || 0, -2.2, 2.2), z = clamp(Number(msg.z) || 0, -5.4, 4.7); if (!m.onLand && !m.onFoe && Math.hypot(x - (m.tx ?? 99), z - (m.tz ?? 99)) < 1.2) placeFishSlot({ x, z, face:(Math.sign(x) || 1)*Math.PI/2 }, m); break; }
@@ -7156,7 +7161,7 @@ function sendSnap() {
     fg:foe.on ? foeGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     pi:foe.on ? pirates.map(p => [r2(p.x), r2(p.z), r2(p.face), p.hp, p.alive ? 1 : 0, r2(p.atk), p.moving ? 1 : 0, r2(p.wind || 0)]) : 0,
     ba:balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner === 'me' ? 1 : b.owner === 'ally' ? 2 : 0]),
-    kr:krWire(), es:escWire(), al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
+    kr:krWire(), es:escWire(), wr:wrWire(), al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     bo:[boat.out ? 1 : 0, r3(boat.ang), r2(boat.prog), boat.rowing ? 1 : 0],
     po:PORTS.map(p => { const c = p.crane; return [r2(c.yaw), r2(c.trol), r2(c.drop), c.carried.visible && c.task ? c.task.good : '', p.price, c.task ? 1 : 0, c.queue.length, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).map(g => GKEY.indexOf(g)).join('')]; }),
     bv:BUILD, sl:r2(ship.sailLoad || 0), fs:FISH_SLOTS().map(q => [q.act ? 1 : 0, r2(q.x), r2(q.z), FISH_ST.indexOf(q.fst || 'idle'), r2(q.ft || 0), r2(q.prog || 0), r2(q.tens || 0), r2(q.surge || 0)]), jb:jobWire(), tm:mapWire(), sb:ship.shore ? [r2(ship.shore.x), r2(ship.shore.z)] : 0, an:ship.anchor ? 1 : 0, ad:ship.anchorDown ? 1 : 0,
@@ -7368,7 +7373,7 @@ function applySnap(S0) {
     if (throwSt && throwSt.cand.bl.foe) throwSt = null;
   }
   applyAllyWire(S0.al, S0.ag, now);
-  applyKrWire(S0.kr);
+  applyKrWire(S0.kr); applyWrWire(S0.wr);
   applyEscWire(S0.es);
   // ядра: новые — выстрел, пропавшие раньше воды — попадание
   const seen = new Set();
@@ -8635,6 +8640,7 @@ function applyMapWire(a) {
 }
 // крест на большой карте
 function drawMapMarks(g, s) {
+  for (const w of WRECKS) { if (!w.seen) continue; const x = Math.round(w.x*s), z = Math.round(w.z*s); g.fillStyle = w.done || !w.loot ? '#6b6458' : '#b08a3a'; g.fillRect(x - 1, z - 6, 2, 10); g.fillRect(x - 5, z - 3, 10, 2); g.fillStyle = '#5a4a34'; g.fillText(w.done ? 'ОБЛОМКИ' : '«' + w.name + '»', x, z + 14); }
   for (const m of ship.maps || []) {
     if (m.found) continue;
     const x = Math.round(m.x*s), z = Math.round(m.z*s);
@@ -8702,7 +8708,7 @@ function saveGame(why) {
     wind:{ th:r3(wind.th), base:r2(wind.base) },
     ports:PORTS.map(p => [p.seen ? 1 : 0, p.price, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).slice()]), market:Math.round(MARKET.t),
     fog:fogPack(), seq:[jobSeq, mapSeq],
-    bots:bots.map(b => b.role.id), hints:Object.keys(hintFlags), ally:allySave(),
+    bots:bots.map(b => b.role.id), hints:Object.keys(hintFlags), ally:allySave(), wr:wrWire(), wrs:WRECKS.map(w => w.seen ? 1 : 0).join(''),
     me:{ hp:crew.hp, lvl:crew.lvl, xp:crew.xp, leg:crew.leg, arm:crew.arm, eye:crew.eye || '', bleed:crew.bleed ? 1 : 0, stump:crew.stump ? 1 : 0, tq:Math.round(crew.tq) },
     place:(() => { const ms = mooredState(); if (ms.p) return ms.p.name; const np = PORTS.slice().sort((a, b) => Math.hypot(a.o.x - ship.x, a.o.z - ship.z) - Math.hypot(b.o.x - ship.x, b.o.z - ship.z))[0]; return 'МОРЕ У ' + np.name; })(),
   };
@@ -8764,6 +8770,7 @@ function loadGame() {
     if (Array.isArray(s.hints)) s.hints.forEach(k => hintFlags[k] = true);
     if (sc !== 1 && s.ally && typeof s.ally === 'object') { s.ally.x = Number(s.ally.x)*sc; s.ally.z = Number(s.ally.z)*sc; }
     allyLoad(s.ally);
+    applyWrWire(s.wr); if (typeof s.wrs === 'string') WRECKS.forEach((w, k) => { if (s.wrs[k] === '1') w.seen = true; });
     if (s.me) { crew.lvl = Math.round(num(s.me.lvl, 1, 1, 20)); crew.xp = Math.round(num(s.me.xp, 0, 0, 9999)); const L = ['', 'lost', 'peg'], A = ['', 'lost', 'hook']; Object.assign(crew, { hp:Math.round(num(s.me.hp, 10, 1, 20)), leg:L.includes(s.me.leg) ? s.me.leg : '', arm:A.includes(s.me.arm) ? s.me.arm : '', eye:s.me.eye === 'lost' ? 'lost' : '', bleed:!!s.me.bleed, stump:!!s.me.stump, tq:num(s.me.tq, 0, 0, 150), bleedT:0 }); }
     camPos.x = ship.x; camPos.z = ship.z;
     lastMoored = mooredState().p;
@@ -9447,6 +9454,132 @@ function sellHerbs() {
   const n = ship.herbs | 0, g = n*HERB_PRICE; ship.herbs = 0; gold += g; sfx('coin');
   toast('Травник купил ' + n + ' пучк' + (n === 1 ? 'ок' : n < 5 ? 'а' : 'ов') + ' редких трав: +' + g + ' золота', 'good', 3000);
 }
+// ================= Затонувшие суда =================
+// У рифов и скал лежат разбитые корабли: одни сели на камни и завалились на борт, у других из воды торчат только мачты.
+// Вокруг плавают доски и бочки. На части обломков есть добыча — над ними блестит сундук.
+// Подойди на малом ходу, встань у борта и нажми E: матрос ныряет к обломкам и приносит золото, детали пушки, доски, иногда карту клада.
+const WRECK_NAMES = ['Санта-Лусия', 'Морская дева', 'Чёрный лебедь', 'Фортуна', 'Альбатрос', 'Королева Анна', 'Санта-Клара', 'Серебряная лань', 'Пеликан', 'Утренняя звезда', 'Сан-Хосе', 'Беглянка', 'Золотая лань', 'Надежда', 'Буревестник', 'Сирена'];
+var WRECKS = [];
+(function placeWrecks() {
+  const rnd = wildRng(4242), rocks = ISL.map((is, i) => i).filter(i => ISL[i].rock && !PORT_ISL.has(i));
+  for (let k = rocks.length - 1; k > 0; k--) { const j = Math.floor(rnd()*(k + 1)); [rocks[k], rocks[j]] = [rocks[j], rocks[k]]; }
+  for (const i of rocks) {
+    if (WRECKS.length >= 16) break;
+    const is = ISL[i];
+    for (let t = 0; t < 10; t++) {
+      const a = rnd()*6.283, d = is.r + 4 + rnd()*3, x = is.x + Math.cos(a)*d, z = is.z + Math.sin(a)*d;
+      if (!freeWater(x, z) || landAround(x, z, 3.5) || PORTS.some(p => Math.hypot(p.o.x - x, p.o.z - z) < 90) || WRECKS.some(w => Math.hypot(w.x - x, w.z - z) < 140)) continue;
+      const n = WRECKS.length, deep = n % 3 === 2;
+      WRECKS.push({ i:n, x, z, name:WRECK_NAMES[n % WRECK_NAMES.length], psi:a + Math.PI/2 + (rnd() - 0.5)*0.8, deep,
+        roll:(rnd() < 0.5 ? -1 : 1)*(deep ? 0.12 + rnd()*0.1 : 0.42 + rnd()*0.18), pitch:deep ? 0.05 : -(0.14 + rnd()*0.1),
+        loot:rnd() < 0.65 ? { gold:Math.round(40 + rnd()*80), parts:rnd() < 0.4 ? 1 : 0, planks:Math.floor(rnd()*4), map:rnd() < 0.25 } : null, done:false, seen:false });
+      break;
+    }
+  }
+})();
+const PAL_WRECK = { deckA:'#6f6552', deckB:'#655c4a', port:'#0b0a08', band:'#4d5a48', top:'#3a352b', lowA:'#2e3a2c', lowB:'#283326', rail:'#2a241b' };
+const WR_N = 2, wreckSlots = [];
+for (let s = 0; s < WR_N; s++) {
+  const g = new T.Group(); g.rotation.order = 'YXZ'; g.scale.setScalar(SHIP_K); scene.add(g); g.visible = false;
+  const parts = buildShipModel(g, { player:false, pal:PAL_WRECK, tint:'#59604f', sail:'#6f6a60', flag:TX.flag, guns:[[1,-1.2],[-1,GUN_Z]] });
+  [parts.flag, parts.lantern, parts.jib, ...(parts.sails || [])].forEach(o => { const m = o && (o.isObject3D ? o : o.m || o.mesh || o.g); if (m && m.isObject3D) m.visible = false; });
+  if (parts.yard) parts.yard.rotation.z = 0.28;                                 // сорванный рей висит наискось
+  // лохмотья паруса на рее и водоросли по корпусу
+  const rag = new T.MeshLambertMaterial({ color:'#7d776b', side:T.DoubleSide }), weed = new T.MeshLambertMaterial({ color:'#3f6b3a' });
+  const rags = new T.Group(); (parts.yard || g).add(rags); rags.position.set(0, HD ? HD.B.SAILS[0].top - 0.1 : 5, HD ? HD.B.YZ + 0.15 - HD.B.MZ : 0.2);
+  [[-1.4, -0.7, 0.9], [-0.3, -1.1, 0.7], [0.9, -0.55, 0.8], [1.6, -0.9, 0.5]].forEach(([x, y, w]) => { const m = new T.Mesh(box(w, -y*1.6, 0.03), rag); m.position.set(x, y*0.8, 0.05); rags.add(m); });
+  for (let k = 0; k < 14; k++) { const m = new T.Mesh(box(0.12, 0.18 + (k % 3)*0.08, 0.12), weed); m.position.set((k % 2 ? 1 : -1)*(1.9 + (k % 3)*0.05), -0.2 - (k % 4)*0.15, -5 + k*0.75); g.add(m); }
+  // доски, бочки и сундук рядом на воде
+  const deb = new T.Group(); scene.add(deb); deb.visible = false;
+  const plankM = lam(TX.wood, '#7a5a3a'), barM = lam(TX.wood, '#6b4a2c'), ironM = lam(null, '#2e2e32'), goldM = new T.MeshLambertMaterial({ color:'#ffd24a', emissive:'#c98a10', emissiveIntensity:0.6 });
+  const bits = [];
+  for (let k = 0; k < 6; k++) { const m = new T.Mesh(box(1.6 - (k % 3)*0.3, 0.12, 0.32), plankM); deb.add(m); bits.push({ m, a:k*1.05 + 0.3, d:9 + (k % 3)*3.5, y:0.05, rot:k }); }
+  for (let k = 0; k < 3; k++) { const m = new T.Group(); m.add(new T.Mesh(new T.CylinderGeometry(0.32, 0.32, 0.8, 10), barM)); const h1 = new T.Mesh(new T.CylinderGeometry(0.335, 0.335, 0.07, 10), ironM); h1.position.y = 0.25; m.add(h1); const h2 = h1.clone(); h2.position.y = -0.25; m.add(h2); m.rotation.z = Math.PI/2; deb.add(m); bits.push({ m, a:k*2.1 + 1, d:11 + k*2.5, y:0.12, rot:k + 2 }); }
+  const chest = new T.Group(); chest.add(new T.Mesh(box(0.7, 0.42, 0.48), lam(TX.wood, '#6e4422'))); { const lid = new T.Mesh(box(0.72, 0.14, 0.5), lam(TX.wood, '#5a361a')); lid.position.y = 0.27; chest.add(lid); const band = new T.Mesh(box(0.73, 0.46, 0.06), ironM); chest.add(band); const lock = new T.Mesh(box(0.12, 0.12, 0.04), goldM); lock.position.set(0, 0.1, 0.27); chest.add(lock); const coins = new T.Mesh(box(0.5, 0.06, 0.3), goldM); coins.position.y = 0.36; chest.add(coins); }
+  deb.add(chest);
+  wreckSlots.push({ g, parts, deb, bits, chest, w:null });
+}
+const wrecks = { scanT:0, told:false, sparkT:0 };
+function wreckNear(r) {
+  let best = null, bd = r;
+  for (const w of WRECKS) { const d = Math.hypot(w.x - ship.x, w.z - ship.z); if (d < bd) { bd = d; best = w; } }
+  return best;
+}
+// E у борта рядом с обломками: нырнуть
+function wreckDive() {
+  if (crew.onLand || crew.onFoe || crew.st || crew.ally || crew.carry || crew.dive || state !== 'play') return false;
+  const w = wreckNear(24); if (!w || w.done) return false;
+  if (!railSpot()) return false;
+  if (Math.abs(ship.u) > 1.6) { toastL('Слишком быстро идём: сбавь ход у обломков «' + w.name + '», тогда можно нырнуть', 'warn', 2200); return true; }
+  if (wind.storm > 0.55) { toastL('В шторм к обломкам не нырнуть: утянет волной', 'warn', 2000); return true; }
+  if ((foe.on && foe.hostile && foe.state !== 'sinking' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < 70) || kraken.on || escOn()) { toastL('Нырять под огнём нельзя: сначала разберись с врагом', 'warn', 2000); return true; }
+  crew.dive = { t:0, w, x:crew.x, z:crew.z };
+  sfx('splash'); const wp = sailor.g.getWorldPosition(_g2);
+  for (let k = 0; k < 14; k++) spawn(wp.x, 0.2, wp.z, R(-1.5, 1.5), R(1.5, 3.5), R(-1.5, 1.5), R(0.5, 0.9), '#e8f4ff', false, 0.7);
+  toastL('Ныряешь к обломкам «' + w.name + '»…', '', 2500);
+  return true;
+}
+function wreckLoot(i, who) {
+  const w = WRECKS[i]; if (!w || w.done) return null;
+  w.done = true; bigMapCache = '';
+  if (!w.loot) return { empty:true };
+  const L = w.loot, got = [];
+  gold += L.gold; got.push(L.gold + ' золота');
+  if (L.parts && (ship.gunParts | 0) < 9) { ship.gunParts = (ship.gunParts | 0) + 1; got.push('деталь пушки'); }
+  if (L.planks) { ship.planks = Math.min(SUP.planks + 4, ship.planks + L.planks); got.push('доски +' + L.planks); }
+  if (L.map) { const m = giveMap('обломки «' + w.name + '»'); if (m) got.push('карта клада'); }
+  giveXP(who || crew, 6, 'обломки');
+  return { got };
+}
+function wreckEnd() {
+  const d = crew.dive; crew.dive = null; if (!d) return;
+  sfx('splash');
+  if (net.client) { netEv({ k:'wreck', i:d.w.i }); toastL('Вынырнул с обломков «' + d.w.name + '»: добычу отдаёшь капитану', 'good', 2600); d.w.done = true; return; }
+  const r = wreckLoot(d.w.i, crew);
+  if (!r) toastL('Обломки «' + d.w.name + '» уже обшарены', '', 2000);
+  else if (r.empty) toastL('Обломки «' + d.w.name + '» пусты: кто-то побывал тут раньше', '', 2400);
+  else { sfx('coin'); toast('Со дна у «' + d.w.name + '»: ' + r.got.join(', '), 'good', 3600); }
+}
+function updateWrecks(dt) {
+  const inGame = state === 'play' || state === 'pause';
+  if ((wrecks.scanT -= dt) < 0) {
+    wrecks.scanT = 0.8;
+    const near = inGame ? WRECKS.map(w => ({ w, d:Math.hypot(w.x - ship.x, w.z - ship.z) })).filter(o => o.d < (TOUCH && !TAB ? 200 : 320)).sort((a, b) => a.d - b.d).slice(0, WR_N).map(o => o.w) : [];
+    for (const s of wreckSlots) if (s.w && !near.includes(s.w)) { s.w = null; s.g.visible = false; s.deb.visible = false; }
+    for (const w of near) {
+      if (wreckSlots.some(s => s.w === w)) continue;
+      const s = wreckSlots.find(q => !q.w); if (!s) break;
+      s.w = w; s.g.visible = true; s.deb.visible = true;
+      s.g.position.set(w.x, w.deep ? -3.2*SHIP_K : -1.05*SHIP_K, w.z); s.g.rotation.set(w.pitch, w.psi, w.roll);
+    }
+    for (const w of near) if (!w.seen && Math.hypot(w.x - ship.x, w.z - ship.z) < 110) { w.seen = true; bigMapCache = ''; }
+  }
+  if (!inGame) return;
+  for (const s of wreckSlots) {
+    if (!s.w) continue;
+    const w = s.w;
+    s.bits.forEach((b, k) => { const a = w.psi + b.a + Math.sin(simT*0.05 + k)*0.08, x = w.x + Math.cos(a)*b.d, z = w.z + Math.sin(a)*b.d, h = waveH(x, z);
+      b.m.position.set(x, h + b.y, z); b.m.rotation.y = b.rot + Math.sin(simT*0.3 + k)*0.3; if (b.m.isMesh) b.m.rotation.z = Math.sin(simT*1.3 + k)*0.08; });
+    const lootLeft = w.loot && !w.done;
+    s.chest.visible = lootLeft;
+    if (lootLeft) {
+      const a = w.psi - 0.9, x = w.x + Math.cos(a)*12, z = w.z + Math.sin(a)*12, h = waveH(x, z);
+      s.chest.position.set(x, h + 0.08, z); s.chest.rotation.set(Math.sin(simT*1.1)*0.1, simT*0.2, Math.sin(simT*0.9)*0.1);
+      if (Math.random() < dt*3) spawn(x + R(-0.3, 0.3), h + 0.6, z + R(-0.3, 0.3), 0, R(0.3, 0.7), 0, R(0.4, 0.8), '#fff2a8', true, 0.4);
+    }
+    if (Math.random() < dt*0.6) spawn(w.x + R(-4, 4), 0.15, w.z + R(-6, 6), 0, R(0.2, 0.5), 0, R(0.8, 1.4), '#f4fbff', true, 0.6);   // пена у обломков
+  }
+  const wn = wreckNear(60);
+  if (wn && !wrecks.told && state === 'play' && !crew.onLand) { wrecks.told = true; battleHint('wreck', '<b>Затонувший корабль «' + wn.name + '».</b> Подойди на малом ходу, встань у борта и нажми {E}: матрос нырнёт к обломкам. Блестит сундук — значит, там есть добыча'); }
+  if (crew.dive) {
+    const d = crew.dive; d.t += dt;
+    crew.x = d.x; crew.z = d.z;
+    if (Math.random() < dt*8) spawn(d.w.x + R(-3, 3), 0.1, d.w.z + R(-3, 3), 0, R(0.4, 1), 0, R(0.4, 0.8), '#dff3ff', true, 0.35);   // пузыри
+    if (d.t > 4.5 || state !== 'play' || crew.onLand) wreckEnd();
+  }
+}
+function wrWire() { return WRECKS.map(w => w.done ? 1 : 0).join(''); }
+function applyWrWire(s) { if (typeof s !== 'string') return; for (let k = 0; k < WRECKS.length; k++) if (s[k] === '1' && !WRECKS[k].done) { WRECKS[k].done = true; bigMapCache = ''; } }
 function simTick(dt, now, live, running) {
   if (running) {
     simT += dt;
@@ -9502,6 +9635,7 @@ function frameRest(dt, now, live, running) {
   updateKraken(running ? dt*(ffOn ? FF_K : 1) : 0);
   updateEscorts(running ? dt*(ffOn ? FF_K : 1) : 0);
   updateWild(running ? dt : 0);
+  updateWrecks(running ? dt : 0);
   for (const pg of PEOPLE) { const sc = pg.parent === shipG || pg.parent === foeG || pg.parent === allyG ? pg.userData.base/SHIP_K : pg.userData.base; if (pg.scale.x !== sc) pg.scale.setScalar(sc); }
   drawRopes(); drawAnchor(); updateCellMarks(); updateWarnIcons(); drawFishLine(); updateGalleyFx(); drawParryMarks();
   // камера: следит за матросом; у пушки встаёт позади него и смотрит туда, куда смотрит ствол
@@ -9577,7 +9711,7 @@ function frameRest(dt, now, live, running) {
     fpCam.lookAt(_fe.x + lhx*Math.cos(pitch)*10, _fe.y + Math.sin(pitch)*10, _fe.z + lhz*Math.cos(pitch)*10);
     ftx = _fe.x + br.hx*14; ftz = _fe.z + br.hz*14;    // волны, тени и тучи — вокруг того, куда смотрим
   }
-  sailor.g.visible = !fpOn && !crew.ally;
+  sailor.g.visible = !fpOn && !crew.ally && !crew.dive;
   if (shipParts.wheel.userData.mat) setFade(shipParts.wheel.userData.mat, helmFp ? 0.45 : 1);     // штурвал не закрывает море рулевому
   viewCam = fpOn ? fpCam : camera;
   const followK = fpOn ? 1 : Math.min(1, dt*(crew.moving ? 5 : 3));
