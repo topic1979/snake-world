@@ -1148,7 +1148,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-13';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-14';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -3933,6 +3933,7 @@ function interact() {
     if (!near && bp) doBoard(bp); else attack();
     return;
   }
+  if (!crew.st && krAttack()) return;
   if (crew.st) { leaveStation(); return; }
   const s = nearStation();
   if (s && s.id === 'tavern') { if (tavernSpot) goAshore(); else boatAshore(); return; }
@@ -4489,6 +4490,7 @@ function updateBalls(dt) {
     else if (Math.random() < dt*25) spawn(b.x, b.y, b.z, 0, 0.2, 0, 0.5, '#bdbdbd', 2, 0.55);
     let res = null, toAlly = false;
     if (net.client) res = null;
+    else if (b.owner !== 'foe' && krBallHit(b)) { balls.splice(i,1); continue; }
     else if ((b.owner === 'me' || b.owner === 'ally') && foe.on && foe.state !== 'sinking') res = hullTest(b, foe.x, foe.z, foe.psi, foeG.position.y, foe.area, SHIP_K);
     else if (b.owner === 'foe') {
       if (state === 'play') res = hullTest(b, ship.x, ship.z, ship.psi, shipG.position.y, ship.area, SHIP_K);
@@ -6996,6 +6998,7 @@ function mateEvent(m, msg) {
     const st = m.st && m.st.by === m ? m.st : null;
     switch (msg.k) {
       case 'fire': { const g = msg.g | 0; if (st && st.gun === g) fireGun(GUNS[g], m); break; }
+      case 'krAtk': if (!m.onFoe && !m.onLand && !m.onAlly) krStrike(m); break;
       case 'fishAt': { const x = clamp(Number(msg.x) || 0, -2.2, 2.2), z = clamp(Number(msg.z) || 0, -5.4, 4.7); if (!m.onLand && !m.onFoe && Math.hypot(x - (m.tx ?? 99), z - (m.tz ?? 99)) < 1.2) placeFishSlot({ x, z, face:(Math.sign(x) || 1)*Math.PI/2 }, m); break; }
       case 'pump': if (st && st.id === 'pump') pumpStroke(); break;
       case 'med': if (st && st.id === 'medic' && ship.bandages > 0) ship.bandages--; break;
@@ -7098,7 +7101,7 @@ function sendSnap() {
     fg:foe.on ? foeGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     pi:foe.on ? pirates.map(p => [r2(p.x), r2(p.z), r2(p.face), p.hp, p.alive ? 1 : 0, r2(p.atk), p.moving ? 1 : 0, r2(p.wind || 0)]) : 0,
     ba:balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner === 'me' ? 1 : b.owner === 'ally' ? 2 : 0]),
-    al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
+    kr:krWire(), al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     bo:[boat.out ? 1 : 0, r3(boat.ang), r2(boat.prog), boat.rowing ? 1 : 0],
     po:PORTS.map(p => { const c = p.crane; return [r2(c.yaw), r2(c.trol), r2(c.drop), c.carried.visible && c.task ? c.task.good : '', p.price, c.task ? 1 : 0, c.queue.length, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).map(g => GKEY.indexOf(g)).join('')]; }),
     bv:BUILD, sl:r2(ship.sailLoad || 0), fs:FISH_SLOTS().map(q => [q.act ? 1 : 0, r2(q.x), r2(q.z), FISH_ST.indexOf(q.fst || 'idle'), r2(q.ft || 0), r2(q.prog || 0), r2(q.tens || 0), r2(q.surge || 0)]), jb:jobWire(), tm:mapWire(), sb:ship.shore ? [r2(ship.shore.x), r2(ship.shore.z)] : 0, an:ship.anchor ? 1 : 0, ad:ship.anchorDown ? 1 : 0,
@@ -7310,6 +7313,7 @@ function applySnap(S0) {
     if (throwSt && throwSt.cand.bl.foe) throwSt = null;
   }
   applyAllyWire(S0.al, S0.ag, now);
+  applyKrWire(S0.kr);
   // ядра: новые — выстрел, пропавшие раньше воды — попадание
   const seen = new Set();
   for (const b of S0.ba) {
@@ -8802,6 +8806,7 @@ function ffBlock() {
   if (mooredState().p || ropes[0] || ropes[1]) return 'корабль у причала';
   if (crew.onLand || crew.boat) return 'ты не на корабле';
   if (foe.on && foe.state !== 'sinking' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < (foe.known ? 160 : 100)) return 'рядом чужой корабль';
+  if (kraken.on) return 'кракен держит корабль';
   if (wind.warn || wind.squall > 0 || wind.storm > 0.2) return 'шквал';
   if (ship.water > 20 || ship.sinking > 0) return 'в трюме вода';
   for (let a = 0; a < 6.28; a += 0.4) for (const d of [15, 35, 60]) if (lvlAt(ship.x + Math.sin(a)*d, ship.z + Math.cos(a)*d) > 0) return 'рядом земля';
@@ -8951,6 +8956,162 @@ function updateFauna(dt) {
     if (W.dive > 14) { W.on = false; fauna.whaleNext = simT + R(150, 280); }
   }
 }
+// ================= Кракен: в сильный шторм в открытом море хватает корабль щупальцами =================
+// Щупальца перегибаются через борт, давят корпус и тормозят корабль; их рубят саблей (E у щупальца),
+// голову бьют из пушек с того борта. Отбились — кракен уходит в глубину, команде опыт и золото.
+const KR_C = '#7b2e52', KR_D = '#521c37', KR_S = '#e8b9b0', KR_SP = '#a65478', KR_N = 12, KR_SEG = 0.45;
+const KR_Z = [3.4, 1.2, -1.0, -3.2, 2.2, -2.1], KR_FAR = [false, false, false, false, true, true];
+const kraken = { on:false, side:1, t:0, hp:40, hpMax:40, next:150, phase:'', slamT:4, roll:0, tent:[], bar:null };
+const krG = new T.Group(); shipG.add(krG); krG.visible = false;
+const krHead = new T.Group(); krG.add(krHead);
+{ const L = [];
+  // мантия: круглая, слоями сужается кверху и чуть заваливается назад, от корабля
+  for (const [y,h,w,dx,c] of [[-1.0,0.8,3.4,0,KR_D],[0.2,1.6,3.6,0,KR_C],[1.25,0.5,3.55,0.03,KR_C],[1.75,0.5,3.45,0.08,KR_C],[2.25,0.5,3.25,0.15,KR_C],[2.7,0.4,3.0,0.22,KR_C],[3.1,0.4,2.65,0.3,KR_C],[3.45,0.3,2.25,0.38,'#6e2849'],[3.75,0.3,1.8,0.46,'#62233f'],[4.0,0.2,1.3,0.54,KR_D],[4.18,0.16,0.8,0.6,KR_D]])
+    L.push([w,h,w*0.94,c, dx,y,0], [w - 0.3,h,w*0.94 + 0.16,c, dx,y,0], [w + 0.16,h,w*0.94 - 0.3,c, dx,y,0]);   // скруглённые углы
+  L.push([3.62,0.1,3.4, KR_D, 0,1.0,0], [3.1,0.1,2.95, KR_D, 0.15,2.4,0]);
+  { let q = 7; const rnd = () => (q = (q*16807) % 2147483647) / 2147483647;                                   // бородавки и прожилки по всей мантии
+    for (const [y,w,dx] of [[0.0,3.6,0],[0.8,3.6,0],[1.5,3.5,0.05],[2.0,3.4,0.1],[2.5,3.2,0.17],[2.9,2.95,0.25],[3.3,2.6,0.33],[3.6,2.2,0.42]])
+      for (let k = 0; k < 4; k++) { const f = rnd(), sd = rnd() < 0.5 ? 1 : -1, c = rnd() < 0.5 ? KR_SP : '#8f3d63', sz = 0.16 + rnd()*0.2;
+        if (f < 0.55) L.push([0.1, sz, sz, c, dx + w/2 + 0.02, y + rnd()*0.3, (rnd() - 0.5)*w*0.8]);
+        else L.push([sz, sz, 0.1, c, dx + (rnd() - 0.3)*w*0.6, y + rnd()*0.3, sd*(w*0.47 + 0.02)]); }
+    for (const z of [-1.2, -0.4, 0.4, 1.2]) L.push([0.06, 3.2, 0.12, '#5a1f3b', 1.83, 1.0, z]); }                                         // складки
+  for (const z of [-0.85, 0.85]) L.push([0.12,0.75,0.8, '#e9c84a', -1.82,1.0,z], [0.14,0.62,0.16, '#0d0a0a', -1.84,1.0,z], [0.32,0.25,1.0, KR_D, -1.74,1.5,z], [0.2,0.12,0.9, KR_D, -1.8,0.58,z], [0.13,0.12,0.12, '#fff6d0', -1.85,1.2,z + 0.2]);
+  for (const [y,z] of [[0.0,-0.2],[1.9,0.6],[-0.2,1.1],[2.4,-0.9],[-0.5,-1.1]]) L.push([0.1,0.28,0.28, KR_SP, -1.8,y,z]);
+  for (const [x,y,z] of [[1.82,0.5,0.6],[1.82,1.4,-0.7],[1.7,2.2,0.1],[1.3,3.0,0.7],[0.9,3.6,-0.4],[0.3,2.8,1.55],[-0.2,0.9,1.82],[0.5,0.3,-1.82],[0.6,2.2,-1.5]]) L.push([Math.abs(x) > 1 ? 0.1 : 0.32, 0.3, Math.abs(z) > 1.4 ? 0.1 : 0.32, KR_SP, x,y,z]);   // пятна
+  for (const z of [-0.9, -0.3, 0.3, 0.9]) L.push([0.38,1.0,0.38, KR_C, -1.65,-1.0,z], [0.06,0.12,0.2, KR_S, -1.85,-0.8,z], [0.06,0.12,0.2, KR_S, -1.85,-1.15,z]);
+  const m = new T.Mesh(mergedBoxes(L), FAUNA_MAT); krHead.add(m); }
+const KR_GEO = Array.from({ length:KR_N }, (_, i) => {
+  const w = 0.44*(1 - i/KR_N*0.78), L = [[w, KR_SEG*1.04, w, i % 2 ? KR_C : '#83345a', 0,KR_SEG/2,0], [w*0.55, KR_SEG, 0.03, KR_D, 0,KR_SEG/2, w/2 + 0.01]];
+  for (const y of [0.28, 0.72]) L.push([0.04, w*0.42, w*0.5, KR_S, -w/2 - 0.015, KR_SEG*y, 0], [0.045, w*0.16, w*0.18, '#b97a78', -w/2 - 0.02, KR_SEG*y, 0]);   // присоски на внутренней стороне
+  if (i === KR_N - 1) L.push([w*0.7, KR_SEG*0.5, w*0.7, KR_D, 0, KR_SEG*1.15, 0]);
+  return mergedBoxes(L);
+});
+for (let k = 0; k < KR_Z.length; k++) {
+  const base = new T.Group(); krG.add(base); const segs = []; let par = base;
+  for (let i = 0; i < KR_N; i++) { const s = new T.Group(); s.position.y = i ? KR_SEG : 0; par.add(s); const m = new T.Mesh(KR_GEO[i], FAUNA_MAT); m.castShadow = S.quality > 0; s.add(m); segs.push(s); par = s; }
+  kraken.tent.push({ k, base, segs, st:'off', hp:4, t:0, z:KR_Z[k], far:KR_FAR[k], ph:R(0, 6) });
+}
+function krGrip(tn) { const bs = kraken.side*(tn.far ? -1 : 1); return { x:bs*1.15, z:tn.z }; }      // где щупальце лежит на палубе: туда бить саблей
+function krAlive() { return kraken.tent.filter(tn => tn.st === 'grip' || tn.st === 'rise'); }
+function krBarText() { return kraken.on && kraken.phase === 'fight' ? 'КРАКЕН ' + Math.max(0, Math.round(kraken.hp/kraken.hpMax*100)) + '%' : ''; }
+function startKraken(side) {
+  Object.assign(kraken, { on:true, side, t:0, hp:kraken.hpMax, phase:'warn', slamT:5 }); if (ffOn) toggleFF(false);
+  kraken.tent.forEach(tn => { tn.st = 'off'; tn.hp = 4; tn.t = 0; });
+  toast('Вода под кораблём потемнела… Из глубины поднимается КРАКЕН!', 'bad', 3600); sfx('boom'); shake = Math.max(shake, 0.6);
+  battleHint('kraken', '<b>Кракен!</b> Щупальца давят корпус. Подойди к щупальцу на палубе, {E} — рубить саблей. Голову бей из пушек с того борта, где он всплыл');
+}
+function krEnd(won) {
+  kraken.phase = 'leave'; kraken.t = 0; kraken.next = simT + R(420, 720);
+  kraken.tent.forEach(tn => { if (tn.st !== 'off') { tn.st = 'cut'; tn.t = 0; } });
+  if (net.client) return;
+  if (won) { gold += 60; teamXP(60, 'кракен'); toast('Кракен отпустил корабль и ушёл в глубину! +60 золота', 'good', 3600); sfx('coin'); }
+  else toast('Кракен отпустил корабль и скрылся', 'warn', 3000);
+}
+// удар саблей по щупальцу (у капитана; гость присылает 'krAtk')
+function krStrike(who) {
+  if (!kraken.on || kraken.phase !== 'fight') return false;
+  const at = posOf(who); let best = null, bd = 1.45 + (who === crew ? 0 : 0.35);
+  for (const tn of kraken.tent) if (tn.st === 'grip') { const g = krGrip(tn), d = Math.hypot(g.x - at.x, g.z - at.z); if (d < bd) { bd = d; best = tn; } }
+  if (!best) return false;
+  best.hp -= bladeDmg(lvlOf(who)); kraken.hp -= 2; sfx('tear');
+  const g = krGrip(best), w = shipG.localToWorld(_g1.set(g.x, 1.6, g.z));
+  for (let i = 0; i < 10; i++) spawn(w.x, w.y, w.z, R(-2,2), R(1,3), R(-2,2), R(0.3,0.6), i % 2 ? '#3a1730' : '#7b2e52', false, R(0.5,0.9));
+  if (best.hp <= 0) { best.st = 'cut'; best.t = 0; kraken.hp -= 4; giveXP(who, 6, 'щупальце'); if (who === crew) toastL('Щупальце отрублено!', 'good', 1400); else netPub({ t:'toast', to:who.id, x:'Щупальце отрублено!', k:'good', ms:1400 }); }
+  if (kraken.hp <= 0) krEnd(true);
+  return true;
+}
+function krAttack() {
+  if (!kraken.on || kraken.phase !== 'fight' || crew.carry) return false;
+  const near = kraken.tent.some(tn => tn.st === 'grip' && Math.hypot(krGrip(tn).x - crew.x, krGrip(tn).z - crew.z) < 1.45);
+  if (!near) return false;
+  if (crew.atkCd > 0) return true;
+  crew.atkCd = 0.38; crew.swing = 1; sfx('swish');
+  if (net.client) netEv({ k:'krAtk' }); else krStrike(crew);
+  return true;
+}
+// ядро попало в голову кракена (проверка у капитана)
+function krBallHit(b) {
+  if (!kraken.on || kraken.phase !== 'fight') return false;
+  krHead.getWorldPosition(_g1); _g1.y += 1.0*SHIP_K;
+  if (Math.hypot(b.x - _g1.x, (b.y - _g1.y)*0.8, b.z - _g1.z) > 2.9*SHIP_K) return false;
+  kraken.hp -= 9; shake = Math.max(shake, 0.3); sfx('crash');
+  for (let i = 0; i < 18; i++) spawn(b.x, b.y, b.z, R(-3,3), R(1,4), R(-3,3), R(0.5,1), i % 3 ? '#2a1024' : '#7b2e52', false, R(0.7,1.3));
+  toastL('Ядро попало в кракена!', 'good', 1200);
+  if (kraken.hp <= 0) krEnd(true);
+  return true;
+}
+function updateKraken(dt) {
+  const inGame = state === 'play' || state === 'pause' || state === 'sinking';
+  if (!inGame) { kraken.on = false; krG.visible = false; return; }
+  // появление: только у капитана, в сильный шторм, вдали от берега и без боя с пиратом
+  if (!net.client && !kraken.on && state === 'play' && simT > kraken.next && (wind.storm || 0) > 0.55 && !(foe.on && foe.state !== 'flee') && !crew.onLand && !crew.ally
+      && !landAround(ship.x, ship.z, 80) && Math.random() < dt/25) startKraken(Math.random() < 0.5 ? 1 : -1);
+  krG.visible = kraken.on;
+  if (!kraken.on) return;
+  const K = kraken; K.t += dt;
+  krHead.scale.x = K.side;
+  let hy = -1.9;
+  if (K.phase === 'warn') {
+    hy = -6.5 + Math.min(1, K.t/4)*4.6;
+    if (Math.random() < dt*20) { const a = R(0, 6.28), r = R(3, 7); const w = shipG.localToWorld(_g1.set(K.side*r*0.7 + Math.cos(a), 0, Math.sin(a)*r)); spawn(w.x, waveH(w.x, w.z) + 0.1, w.z, 0, R(0.5,1.5), 0, R(0.5,1), '#2a3d4a', false, R(0.8,1.5)); }
+    if (K.t > 4) { K.phase = 'fight'; K.t = 0; K.tent.forEach((tn, i) => { tn.st = 'rise'; tn.t = -i*0.35; tn.hp = 4; }); }
+  } else if (K.phase === 'fight') {
+    hy = -1.9 + Math.sin(K.t*0.8)*0.15;
+    if (Math.random() < dt*6) { const a = R(0, 6.28); const w = shipG.localToWorld(_g1.set(K.side*6.3 + Math.cos(a)*1.9, 0, Math.sin(a)*1.9)); splash(w.x, w.z, 4); }   // пена вокруг головы
+    if (!net.client) {
+      const g = K.tent.filter(tn => tn.st === 'grip').length;
+      ship.hull = Math.max(0, ship.hull - g*0.28*dt);                              // щупальца давят корпус
+      ship.u *= 1 - Math.min(0.9, g*0.22*dt); ship.v *= 1 - Math.min(0.9, g*0.15*dt);   // и держат корабль
+      if (ship.hull <= 0 && state === 'play') { ship.sinkMsg = 'Кракен утащил корабль на дно.'; sink(); }
+      if ((K.slamT -= dt) < 0 && g) {                                                // удар щупальцем по палубе
+        K.slamT = R(4.5, 7.5); const gr = K.tent.filter(tn => tn.st === 'grip'), tn = gr[Math.floor(Math.random()*gr.length)], p = krGrip(tn);
+        tn.slam = 1; ship.hull = Math.max(0, ship.hull - 2); shake = Math.max(shake, 0.45); sfx('crash');
+        const w = shipG.localToWorld(_g1.set(p.x*0.4, 1.3, p.z));
+        for (let i = 0; i < 12; i++) spawn(w.x, w.y, w.z, R(-3,3), R(1,4), R(-3,3), R(0.5,1), i % 3 ? '#7a4e2b' : '#c49a62', false, R(0.6,1.1));
+        if (!crew.onFoe && !crew.ally && !crew.onLand && Math.abs(crew.z - p.z) < 1.3 && Math.abs(crew.x - p.x*0.4) < 1.6) hurt(1);
+        for (const m of net.mates.values()) if (!m.onFoe && !m.onAlly && !m.onLand && Math.abs((m.tz ?? 99) - p.z) < 1.3 && Math.abs((m.tx ?? 99) - p.x*0.4) < 1.6) netPub({ t:'hurt', to:m.id, n:1 });
+      }
+      if (K.t > 85 || (wind.storm || 0) < 0.3) krEnd(false);
+      else if (!krAlive().length && K.t > 3) {                                       // все щупальца отрублены: отрастают, но кракен слабеет
+        K.tent.forEach(tn => { if (tn.st === 'cut' && tn.t > 9) { tn.st = 'rise'; tn.t = 0; tn.hp = 4; } });
+      }
+    }
+    K.tent.forEach(tn => { if (!net.client && tn.st === 'cut' && tn.t > 12) { tn.st = 'rise'; tn.t = 0; tn.hp = 4; } });
+  } else if (K.phase === 'leave') {
+    hy = -1.9 - K.t*1.2;
+    if (K.t > 6) { K.on = false; krG.visible = false; return; }
+  }
+  krHead.position.set(K.side*6.3, hy, 0);
+  krHead.rotation.set(0, 0, K.side*0.2 + Math.sin(K.t*0.6)*0.04);      // голова наклонена к кораблю
+  // щупальца: поднимаются из воды, перегибаются через борт, лежат на палубе; отрубленное падает в воду
+  for (const tn of K.tent) {
+    tn.t += dt; tn.slam = Math.max(0, (tn.slam || 0) - dt*1.5);
+    if (tn.st === 'rise' && tn.t > 1.6) tn.st = 'grip';
+    const bs = K.side*(tn.far ? -1 : 1);
+    tn.base.scale.x = bs; tn.base.visible = tn.st !== 'off';
+    if (!tn.base.visible) continue;
+    let k = 1, by = -0.6;
+    if (tn.st === 'rise') { k = clamp(tn.t/1.6, 0, 1); by = -3 + k*2.4; }
+    if (tn.st === 'cut') { k = Math.max(0, 1 - tn.t*0.8); by = -0.6 - tn.t*2.2; if (tn.t > 2.5) { tn.base.visible = false; continue; } }
+    tn.base.position.set(bs*3.05, by, tn.z);
+    for (let i = 0; i < KR_N; i++) {
+      const grip = i < 5 ? 0.08 : 0.33, wav = Math.sin(simT*2.2 + tn.ph + i*0.5)*(i < 5 ? 0.03 : 0.07) + (tn.slam ? -tn.slam*0.25*(i > 6 ? 1 : 0) : 0);
+      tn.segs[i].rotation.z = (k*grip + (1 - k)*0.02 + wav*(tn.st === 'cut' ? 2 : 1));
+      tn.segs[i].rotation.x = tn.far ? Math.sin(simT*1.4 + tn.ph)*0.04 : 0;
+    }
+  }
+  // полоска здоровья кракена
+  if (!K.bar) { K.bar = document.createElement('div'); K.bar.id = 'krBar'; K.bar.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);padding:3px 10px;border-radius:9px;background:rgba(40,10,30,.72);color:#ffd2e6;font:700 12px system-ui;z-index:30;pointer-events:none;letter-spacing:.06em'; document.body.appendChild(K.bar); }
+  const tx = krBarText(); K.bar.style.display = tx ? '' : 'none'; if (tx && K.bar.textContent !== tx) K.bar.textContent = tx;
+}
+function krWire() { return kraken.on ? [kraken.side, Math.round(kraken.hp), ['warn','fight','leave'].indexOf(kraken.phase), Math.round(kraken.t*10)/10, kraken.tent.map(tn => ['off','rise','grip','cut'].indexOf(tn.st)).join('')] : 0; }
+function applyKrWire(w) {
+  if (!w) { if (kraken.on) { kraken.on = false; krG.visible = false; if (kraken.bar) kraken.bar.style.display = 'none'; } return; }
+  if (!kraken.on) { kraken.on = true; toast('Из глубины поднимается КРАКЕН!', 'bad', 3000); sfx('boom'); }
+  kraken.side = w[0] === -1 ? -1 : 1; kraken.hp = numIn(w[1], -99, 999, 40);
+  const ph = ['warn','fight','leave'][w[2] | 0] || 'fight'; if (ph !== kraken.phase) { kraken.phase = ph; kraken.t = numIn(w[3], 0, 999, 0); }
+  String(w[4] || '').split('').forEach((c, i) => { const tn = kraken.tent[i]; if (!tn) return; const st = ['off','rise','grip','cut'][c | 0] || 'off'; if (st !== tn.st) { tn.st = st; tn.t = 0; } });
+}
 function simTick(dt, now, live, running) {
   if (running) {
     simT += dt;
@@ -9003,6 +9164,7 @@ function frameRest(dt, now, live, running) {
   updateBalls(running ? dt : 0);
   updateParts(running ? dt : 0);
   updateFauna(running ? dt*(ffOn ? FF_K : 1) : 0);
+  updateKraken(running ? dt*(ffOn ? FF_K : 1) : 0);
   for (const pg of PEOPLE) { const sc = pg.parent === shipG || pg.parent === foeG || pg.parent === allyG ? pg.userData.base/SHIP_K : pg.userData.base; if (pg.scale.x !== sc) pg.scale.setScalar(sc); }
   drawRopes(); drawAnchor(); updateCellMarks(); updateWarnIcons(); drawFishLine(); updateGalleyFx(); drawParryMarks();
   // камера: следит за матросом; у пушки встаёт позади него и смотрит туда, куда смотрит ствол
