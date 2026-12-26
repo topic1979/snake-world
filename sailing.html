@@ -1148,7 +1148,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-18';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-19';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -4116,6 +4116,7 @@ function landPrompt(E) {
   return '<b>' + E + '</b> КУПИТЬ ' + GOODS[p.sells].name + ' ' + priceBuy(p);
 }
 function landInteract() {
+  if (wildAct()) return;
   const sp = landSpot();
   if (!sp) { toastL(crew.carry ? 'Ящик продают на складе у крана или кладут в трюм' : 'Тут ничего нет. Склад — у крана на причале, корабль — у причала', '', 1800); return; }
   if (sp.k === 'ship' || sp.k === 'boat') { digT = 0; goAboard(); return; }
@@ -6462,6 +6463,7 @@ function pistolKey() {
     if (crew.prel > 0) return;
     crew.prel = 0.001; toastL('Заряжаешь пистоль: порох, пуля, шомпол. Стой на месте', '', 2200); return;
   }
+  if (wildShoot()) return;
   const t = pistolTarget(crew);
   if (!t && !foe.on) { toastL('Пистоль заряжен. Стреляют в бою, когда пират ближе ' + PISTOL_RANGE + ' м', '', 2000); return; }
   crew.pistol = 'empty'; crew.swing = 1; sfx('click');
@@ -7050,6 +7052,7 @@ function mateEvent(m, msg) {
     const st = m.st && m.st.by === m ? m.st : null;
     switch (msg.k) {
       case 'fire': { const g = msg.g | 0; if (st && st.gun === g) fireGun(GUNS[g], m); break; }
+      case 'wild': if (m.onLand && ['boar','goat','wood','herb'].includes(msg.r)) wildReward(msg.r, m); break;
       case 'krAtk': if (!m.onFoe && !m.onLand && !m.onAlly) krStrike(m); break;
       case 'fishAt': { const x = clamp(Number(msg.x) || 0, -2.2, 2.2), z = clamp(Number(msg.z) || 0, -5.4, 4.7); if (!m.onLand && !m.onFoe && Math.hypot(x - (m.tx ?? 99), z - (m.tz ?? 99)) < 1.2) placeFishSlot({ x, z, face:(Math.sign(x) || 1)*Math.PI/2 }, m); break; }
       case 'pump': if (st && st.id === 'pump') pumpStroke(); break;
@@ -9287,6 +9290,163 @@ function applyEscWire(w) {
     e.hull = numIn(q[3], 0, 100, 100); e.state = ['hunt','flee','sinking'][q[4] | 0] || 'hunt'; e.sink = numIn(q[5], 0, 9, 0); e.parts.flag.visible = !!q[6];
   });
 }
+// ================= Дикие острова: охота, хворост, редкие травы =================
+// На диком острове (шлюпкой с корабля на якоре) пасутся кабаны и козы, лежит хворост, растут светящиеся травы.
+// Зверя бьют саблей (E рядом) или пистолем (Q): мясо идёт в ЕДУ. Хворост — в ДОСКИ. Травы лечат и дорого уходят травнику в порту.
+// Кабан, если его ранить, кидается на охотника. Собранное и добытое отрастает через несколько минут. Звери у каждого игрока свои.
+const BOAR_BODY = [[0.42,0.38,0.8, '#4a3426', 0,0.42,0], [0.16,0.1,0.7, '#2c1f17', 0,0.66,-0.02], [0.1,0.08,0.3, '#2c1f17', 0,0.72,0.15], [0.36,0.08,0.66, '#5e4532', 0,0.24,0],
+  [0.32,0.3,0.32, '#4a3426', 0,0.46,0.5], [0.18,0.14,0.14, '#c99a86', 0,0.38,0.7], [0.12,0.04,0.012, '#3a2620', 0,0.39,0.776], [0.03,0.09,0.03, '#efe6d0', 0.09,0.36,0.69, -0.3,0,0], [0.03,0.09,0.03, '#efe6d0', -0.09,0.36,0.69, -0.3,0,0],
+  [0.045,0.045,0.02, '#111111', 0.12,0.53,0.66], [0.045,0.045,0.02, '#111111', -0.12,0.53,0.66], [0.08,0.1,0.04, '#3a281d', 0.13,0.64,0.42, 0,0,0.4], [0.08,0.1,0.04, '#3a281d', -0.13,0.64,0.42, 0,0,-0.4],
+  [0.04,0.15,0.04, '#2c1f17', 0,0.47,-0.43, 0.5,0,0], [0.43,0.06,0.2, '#3e2b1f', 0,0.5,0.2], [0.43,0.06,0.2, '#3e2b1f', 0,0.44,-0.2]];
+const BOAR_LEG = [[0.1,0.22,0.1, '#3a281d', 0,-0.11,0], [0.11,0.05,0.12, '#1d1510', 0,-0.235,0.01]];
+const GOAT_BODY = [[0.32,0.32,0.66, '#e8e2d6', 0,0.55,0], [0.33,0.12,0.4, '#cfc6b4', 0,0.47,-0.05], [0.2,0.24,0.26, '#e8e2d6', 0,0.8,0.42], [0.14,0.12,0.13, '#d8cfbd', 0,0.74,0.57],
+  [0.04,0.16,0.04, '#7a6a52', 0.06,0.97,0.36, -0.6,0,0], [0.04,0.16,0.04, '#7a6a52', -0.06,0.97,0.36, -0.6,0,0], [0.04,0.04,0.1, '#7a6a52', 0.06,1.03,0.27], [0.04,0.04,0.1, '#7a6a52', -0.06,1.03,0.27],
+  [0.06,0.13,0.04, '#bfb5a0', 0,0.62,0.57], [0.04,0.04,0.02, '#3a2a10', 0.075,0.84,0.55], [0.04,0.04,0.02, '#3a2a10', -0.075,0.84,0.55], [0.03,0.02,0.012, '#3a2a10', 0,0.73,0.64],
+  [0.1,0.04,0.06, '#d8cfbd', 0.14,0.84,0.38, 0,0,-0.3], [0.1,0.04,0.06, '#d8cfbd', -0.14,0.84,0.38, 0,0,0.3], [0.06,0.1,0.05, '#e8e2d6', 0,0.7,-0.34, -0.6,0,0]];
+const GOAT_LEG = [[0.07,0.36,0.07, '#e0d8c8', 0,-0.18,0], [0.075,0.05,0.08, '#3a3028', 0,-0.37,0.005]];
+const WOOD_PILE = [[0.9,0.13,0.13, '#7a5432', 0,0.07,-0.12, 0,0.15,0], [0.9,0.13,0.13, '#6b4a2c', 0.05,0.07,0.12, 0,-0.1,0], [0.85,0.12,0.12, '#8a6038', 0,0.19,0, 0,0.05,0],
+  [0.02,0.12,0.12, '#d9b27a', 0.46,0.07,-0.05], [0.02,0.12,0.12, '#d9b27a', -0.44,0.19,0], [0.14,0.28,0.3, '#b49a6a', 0.15,0.14,0], [0.5,0.08,0.06, '#5a3d22', -0.1,0.27,0.08, 0,0.6,0.3]];
+const HERB_BUSH = [[0.34,0.16,0.34, '#2f6f2e', 0,0.08,0], [0.22,0.14,0.22, '#3f8a3a', 0,0.2,0], [0.04,0.2,0.04, '#4f9a3f', 0.1,0.24,0.06], [0.04,0.24,0.04, '#4f9a3f', -0.08,0.26,-0.04], [0.04,0.18,0.04, '#4f9a3f', 0.02,0.26,-0.1]];
+const HERB_FLOWERS = [[0.08,0.08,0.08, '#d9a2ff', 0.1,0.36,0.06], [0.08,0.08,0.08, '#d9a2ff', -0.08,0.4,-0.04], [0.07,0.07,0.07, '#f0c8ff', 0.02,0.37,-0.1], [0.05,0.05,0.05, '#fff2a8', 0.1,0.41,0.06]];
+const WILD_GEO = { boar:mergedBoxes(BOAR_BODY), boarLeg:mergedBoxes(BOAR_LEG), goat:mergedBoxes(GOAT_BODY), goatLeg:mergedBoxes(GOAT_LEG), wood:mergedBoxes(WOOD_PILE), herb:mergedBoxes(HERB_BUSH), flowers:mergedBoxes(HERB_FLOWERS) };
+const HERB_GLOW = new T.MeshLambertMaterial({ vertexColors:true, emissive:'#b05cff', emissiveIntensity:0.55 });
+const WILD_HP = { boar:4, goat:2 }, WILD_REGEN = 360, HERB_PRICE = 15;
+const wild = { isl:-1, list:[], scanT:0, told:false };
+function wildRng(seed) { let q = (seed*9301 + 49297) % 233280 || 1; return () => (q = (q*16807) % 2147483647) / 2147483647; }
+function wildSpots(is, n, rnd) {
+  const out = [];
+  for (let k = 0; k < n*30 && out.length < n; k++) {
+    const a = rnd()*6.283, r = Math.sqrt(rnd())*is.r*0.85, x = Math.round(is.x + Math.cos(a)*r), z = Math.round(is.z + Math.sin(a)*r);
+    if (!inW(x, z) || rocky[LI(x, z)] || lvlAt(x, z) < 1 || out.some(o => Math.hypot(o.x - x, o.z - z) < 2.5)) continue;
+    out.push({ x, z });
+  }
+  return out;
+}
+function buildWild(e) {
+  const g = new T.Group(); scene.add(g); e.g = g; e.legs = [];
+  if (e.kind === 'boar' || e.kind === 'goat') {
+    const b = new T.Mesh(WILD_GEO[e.kind], FAUNA_MAT); b.castShadow = true; g.add(b);
+    const ly = e.kind === 'boar' ? 0.26 : 0.4, lz = e.kind === 'boar' ? 0.25 : 0.22;
+    for (const [x, z] of [[0.14, lz], [-0.14, lz], [0.14, -lz], [-0.14, -lz]]) { const p = new T.Group(); p.position.set(e.kind === 'boar' ? x : x*0.8, ly, z); g.add(p); const m = new T.Mesh(WILD_GEO[e.kind + 'Leg'], FAUNA_MAT); m.castShadow = true; p.add(m); e.legs.push(p); }
+    g.scale.setScalar(e.kind === 'boar' ? 1.15 : 1.0);
+  } else if (e.kind === 'wood') { const m = new T.Mesh(WILD_GEO.wood, FAUNA_MAT); m.castShadow = true; g.add(m); g.rotation.y = e.face; }
+  else { g.add(new T.Mesh(WILD_GEO.herb, FAUNA_MAT)); g.add(new T.Mesh(WILD_GEO.flowers, HERB_GLOW)); }
+}
+function wildActivate(i) {
+  wildDeactivate();
+  const is = ISL[i]; wild.isl = i;
+  if (!is.wild) {
+    const rnd = wildRng(i + 7), big = is.r >= 9;
+    const kinds = [...Array(big ? 3 : 2).fill('boar'), ...Array(big ? 3 : 2).fill('goat'), ...Array(big ? 4 : 3).fill('wood'), ...Array(big ? 3 : 2).fill('herb')];
+    const sp = wildSpots(is, kinds.length, rnd);
+    is.wild = sp.map((p, k) => ({ kind:kinds[k], hx:p.x, hz:p.z, gone:0 }));
+  }
+  for (const w of is.wild) {
+    if (w.gone && simT < w.gone + WILD_REGEN) continue;
+    w.gone = 0;
+    const e = { w, kind:w.kind, x:w.hx, z:w.hz, face:R(0, 6.28), hp:WILD_HP[w.kind] || 1, mode:'idle', t:R(0, 3), atk:0, walk:0, hurt:0, die:0 };
+    buildWild(e); wild.list.push(e);
+  }
+}
+function wildDeactivate() { for (const e of wild.list) scene.remove(e.g); wild.list = []; wild.isl = -1; }
+function wildNear(r) {
+  let best = null, bd = r;
+  for (const e of wild.list) { if (e.die) continue; const d = Math.hypot(e.x - crew.x, e.z - crew.z); if (d < bd) { bd = d; best = e; } }
+  return best;
+}
+// добыча идёт в общие припасы у капитана
+function wildReward(kind, who) {
+  if (net.client) { netEv({ k:'wild', r:kind }); return; }
+  if (kind === 'boar') ship.food = Math.min(SUP.food, ship.food + 7);
+  else if (kind === 'goat') ship.food = Math.min(SUP.food, ship.food + 4);
+  else if (kind === 'wood') ship.planks = Math.min(SUP.planks + 4, ship.planks + 2);
+  else if (kind === 'herb') ship.herbs = Math.min(20, (ship.herbs | 0) + 1);
+  if (kind === 'boar' || kind === 'goat') giveXP(who || crew, kind === 'boar' ? 5 : 3, 'охота');
+}
+function wildKill(e, how) {
+  e.die = 0.001; e.w.gone = simT; sfx('thud');
+  for (let i = 0; i < 8; i++) spawn(e.x, (e.y || 0.5) + 0.4, e.z, R(-1.5,1.5), R(1,2.5), R(-1.5,1.5), R(0.3,0.6), i % 2 ? '#8a2a2a' : '#5e4532', false, 0.5);
+  wildReward(e.kind, crew);
+  toastL((e.kind === 'boar' ? 'Кабан добыт' : 'Коза добыта') + (how === 'pistol' ? ' метким выстрелом' : '') + ': мясо в припасы, ЕДА +' + (e.kind === 'boar' ? 7 : 4), 'good', 2200);
+}
+// E рядом: рубить зверя, собрать хворост или травы
+function wildAct() {
+  if (!crew.onLand || !wild.list.length) return false;
+  const e = wildNear(1.5); if (!e) return false;
+  if (crew.carry) { toastL('Руки заняты ящиком', 'warn', 1400); return true; }
+  if (e.kind === 'wood' || e.kind === 'herb') {
+    e.die = 0.001; e.w.gone = simT; sfx('clunk'); wildReward(e.kind, crew);
+    if (e.kind === 'wood') toastL('Хворост и сухие брёвна в шлюпку: ДОСКИ +2', 'good', 2000);
+    else { crew.hp = Math.min(hpMaxOf(crew), crew.hp + 2); toastL('Редкая трава: здоровье +2, остальное возьмёт травник в порту по ' + HERB_PRICE + ' золота', 'good', 2600); }
+    return true;
+  }
+  if (crew.atkCd > 0) return true;
+  crew.atkCd = 0.4; crew.swing = 1; sfx('swish');
+  e.hp -= bladeDmg(crew.lvl); e.hurt = 0.3; e.mode = e.kind === 'boar' ? 'charge' : 'flee'; e.t = 0;
+  if (e.hp <= 0) wildKill(e, 'blade');
+  return true;
+}
+// Q с заряженным пистолем на диком острове: выстрел в ближайшего зверя
+function wildShoot() {
+  if (!crew.onLand || crew.pistol !== 'loaded') return false;
+  const e = wild.list.filter(q => !q.die && (q.kind === 'boar' || q.kind === 'goat')).sort((a, b) => Math.hypot(a.x - crew.x, a.z - crew.z) - Math.hypot(b.x - crew.x, b.z - crew.z))[0];
+  if (!e || Math.hypot(e.x - crew.x, e.z - crew.z) > 9) return false;
+  crew.pistol = 'empty'; crew.swing = 1; sfx('boom'); crew.faceT = Math.atan2(e.x - crew.x, e.z - crew.z);
+  const wp = sailor.g.getWorldPosition(_g2); for (let i = 0; i < 6; i++) spawn(wp.x, wp.y + 0.8, wp.z, R(-0.5,0.5), R(0.3,0.8), R(-0.5,0.5), R(0.4,0.8), '#d8d8d8', 2, 0.6);
+  if (Math.random() < (crew.pdamp || env.rain > 0.4 ? 0.5 : 0.85)) { e.hp -= 3; if (e.hp <= 0) wildKill(e, 'pistol'); else { e.mode = e.kind === 'boar' ? 'charge' : 'flee'; toastL('Ранил! Добей саблей', '', 1500); } }
+  else { e.mode = 'flee'; toastL('Промах: зверь убегает', 'warn', 1500); }
+  return true;
+}
+function updateWild(dt) {
+  const inGame = state === 'play' || state === 'pause';
+  if (!inGame) { if (wild.isl >= 0) wildDeactivate(); return; }
+  if ((wild.scanT -= dt) < 0) {
+    wild.scanT = 1;
+    const px = crew.onLand ? crew.x : ship.x, pz = crew.onLand ? crew.z : ship.z;
+    let bi = -1, bd = 1e9;
+    for (const i of WILD_ISL) { const is = ISL[i], d = Math.hypot(is.x - px, is.z - pz) - is.r; if (d < bd) { bd = d; bi = i; } }
+    if (bi >= 0 && bd < 45 && bi !== wild.isl) wildActivate(bi);
+    else if (wild.isl >= 0 && (bi !== wild.isl || bd > 70)) wildDeactivate();
+  }
+  if (crew.onLand && wild.list.length && !wild.told) { wild.told = true; battleHint('wild', '<b>Дикий остров.</b> Кабаны и козы: подойди и {E} — рубить, или <b>Q</b> — пистоль. Хворост и светящиеся травы — {E} рядом, собрать'); }
+  for (let k = wild.list.length - 1; k >= 0; k--) {
+    const e = wild.list[k];
+    const y = landY(e.x, e.z) ?? e.y ?? 0.5; e.y = y;
+    if (e.die) { e.die += dt; e.g.rotation.z = Math.min(1.5, e.die*4)*(e.kind === 'wood' || e.kind === 'herb' ? 0 : 1); e.g.scale.multiplyScalar(e.kind === 'wood' || e.kind === 'herb' ? Math.max(0.01, 1 - dt*4)/1 : 1); if (e.die > 1.2) { scene.remove(e.g); wild.list.splice(k, 1); } else e.g.position.set(e.x, y, e.z); continue; }
+    if (e.kind === 'herb') { e.g.position.set(e.x, y, e.z); e.g.rotation.y += dt*0.3; if (Math.random() < dt*1.2) spawn(e.x + R(-0.2,0.2), y + 0.45, e.z + R(-0.2,0.2), 0, R(0.2,0.5), 0, R(0.6,1.1), '#e6b8ff', true, 0.35); continue; }
+    if (e.kind === 'wood') { e.g.position.set(e.x, y, e.z); continue; }
+    // звери
+    e.t -= dt; e.atk = Math.max(0, e.atk - dt); e.hurt = Math.max(0, e.hurt - dt);
+    const dx = crew.x - e.x, dz = crew.z - e.z, d = Math.hypot(dx, dz), near = crew.onLand && d < 6;
+    if (e.mode !== 'charge' && near && (e.kind === 'goat' || d < 2.5)) e.mode = e.kind === 'goat' ? 'flee' : e.mode;
+    let sp = 0, dir = e.face;
+    if (e.mode === 'flee') { dir = Math.atan2(-dx, -dz) + Math.sin(simT + e.x)*0.4; sp = e.kind === 'goat' ? 3.2 : 2.6; if (!near && e.t < -4) e.mode = 'idle'; }
+    else if (e.mode === 'charge') {
+      if (!crew.onLand || d > 12) e.mode = 'idle';
+      else { dir = Math.atan2(dx, dz); sp = d > 0.85 ? 2.8 : 0; if (d < 0.95 && e.atk <= 0) { e.atk = 1.3; hurt(1); sfx('thud'); toastL('Кабан бьёт клыками!', 'bad', 1200); } }
+    } else {
+      if (e.t < 0) { e.t = R(2, 5); e.walking = Math.random() < 0.55; e.face += R(-1.5, 1.5); }
+      if (e.walking) sp = e.kind === 'goat' ? 0.7 : 0.55;
+      dir = e.face;
+      if (Math.hypot(e.x - e.w.hx, e.z - e.w.hz) > 6) dir = Math.atan2(e.w.hx - e.x, e.w.hz - e.z);     // не уходят далеко от своего места
+    }
+    e.face += clamp(angDiff(e.face, dir), -dt*5, dt*5);
+    if (sp > 0) {
+      const nx = e.x + Math.sin(e.face)*sp*dt, nz = e.z + Math.cos(e.face)*sp*dt, ny = landY(nx, nz);
+      if (ny !== null && lvlAt(nx, nz) > 0 && Math.abs(ny - y) < 0.6 && !pierAt(nx, nz)) { e.x = nx; e.z = nz; } else { e.face += R(1, 2.5); e.t = 0.5; }
+      e.walk += dt*sp*6;
+    }
+    const sw = sp > 0 ? Math.sin(e.walk)*0.6 : 0;
+    e.legs.forEach((l, i) => l.rotation.x = (i === 0 || i === 3 ? sw : -sw));
+    e.g.position.set(e.x, y + (e.hurt > 0 ? 0.05 : 0), e.z); e.g.rotation.set(0, e.face, 0);
+  }
+}
+// у капитана: травнику в порту — редкие травы за золото
+function sellHerbs() {
+  if (net.client || !(ship.herbs > 0)) return;
+  const n = ship.herbs | 0, g = n*HERB_PRICE; ship.herbs = 0; gold += g; sfx('coin');
+  toast('Травник купил ' + n + ' пучк' + (n === 1 ? 'ок' : n < 5 ? 'а' : 'ов') + ' редких трав: +' + g + ' золота', 'good', 3000);
+}
 function simTick(dt, now, live, running) {
   if (running) {
     simT += dt;
@@ -9302,7 +9462,7 @@ function simTick(dt, now, live, running) {
     if (live) {
       const ms = mooredState();
       updateSupplies(dt, !!(ms.ok && ms.p));
-      if (ms.ok && ms.p && lastMoored !== ms.p) { lastMoored = ms.p; if (!net.client) voyageXP(ms.p); const sv = !net.client && saveGame('moor'); toastL('Пришвартован в порту ' + ms.p.name + (sv ? ' · игра сохранена' : ''), 'good', 2500); sfx('bell'); }
+      if (ms.ok && ms.p && lastMoored !== ms.p) { lastMoored = ms.p; sellHerbs(); if (!net.client) voyageXP(ms.p); const sv = !net.client && saveGame('moor'); toastL('Пришвартован в порту ' + ms.p.name + (sv ? ' · игра сохранена' : ''), 'good', 2500); sfx('bell'); }
       if (!ms.ok) lastMoored = null;
       // цель: с грузом — порт, который его покупает; с пустым трюмом — где стоим или ближайший порт
       if (!ship.cargo.length) goalPort = ms.p ? PORTS.indexOf(ms.p) : PORTS.reduce((bi, p, i) => p.seen && Math.hypot(ship.x-p.o.x, ship.z-p.o.z) < Math.hypot(ship.x-PORTS[bi].o.x, ship.z-PORTS[bi].o.z) ? i : bi, 0);
@@ -9341,6 +9501,7 @@ function frameRest(dt, now, live, running) {
   updateFauna(running ? dt*(ffOn ? FF_K : 1) : 0);
   updateKraken(running ? dt*(ffOn ? FF_K : 1) : 0);
   updateEscorts(running ? dt*(ffOn ? FF_K : 1) : 0);
+  updateWild(running ? dt : 0);
   for (const pg of PEOPLE) { const sc = pg.parent === shipG || pg.parent === foeG || pg.parent === allyG ? pg.userData.base/SHIP_K : pg.userData.base; if (pg.scale.x !== sc) pg.scale.setScalar(sc); }
   drawRopes(); drawAnchor(); updateCellMarks(); updateWarnIcons(); drawFishLine(); updateGalleyFx(); drawParryMarks();
   // камера: следит за матросом; у пушки встаёт позади него и смотрит туда, куда смотрит ствол
