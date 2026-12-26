@@ -641,7 +641,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-4';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-5';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -766,8 +766,8 @@ for (const p of PORTS) {
     const rx = x - p.o.x, rz = z - p.o.z;
     if (Math.abs(rx) > 48 || Math.abs(rz) > 48) continue;
     const a = rx*d.x + rz*d.z, b = rx*perp.x + rz*perp.z;
-    if ((a > 2.5 || (a > -1.5 && Math.abs(b) > 3.2)) && a < PIER.L + 16 && Math.abs(b) < 16 + Math.max(0, a - 6)*0.5) land[LI(x,z)] = 0;   // гавань расширяется к морю: у большого острова берег не жмёт к причалу
-    else if (a > -2 && a <= 2.5 && Math.abs(b) < 2.6) land[LI(x,z)] = Math.max(1, Math.min(land[LI(x,z)], 2));
+    if ((a > 2.5 || (a > -1.5 && Math.abs(b) > 1.6)) && a < PIER.L + 16 && Math.abs(b) < 16 + Math.max(0, a - 6)*0.5) land[LI(x,z)] = 0;   // гавань расширяется к морю: у большого острова берег не жмёт к причалу
+    else if (a > -2 && a <= 2.5 && Math.abs(b) < 1.5) land[LI(x,z)] = Math.max(1, Math.min(land[LI(x,z)], 2));
   }
   p.local = (a,b) => ({ x: p.o.x + d.x*a + perp.x*b, z: p.o.z + d.z*a + perp.z*b });
   const bw = PIER.W/2 - 0.35;
@@ -832,7 +832,7 @@ scene.fog = new T.Fog('#b9c4cc', 1e4, 2e4);          // туман и дымка
 const camera = new T.OrthographicCamera(-1,1,1,-1,-300,500);
 const fpCam = new T.PerspectiveCamera(60, 1, 0.1, 700);   // вид от первого лица у пушки
 let viewCam = camera, fpOn = false, helmFpWas = false;
-let viewSize = TOUCH ? 20 : 26, viewMul = 1;
+let viewSize = TOUCH ? 23 : 30, viewMul = 1;
 function applyCam() {
   const a = innerWidth / innerHeight, vs = viewSize*viewMul;
   camera.left = -vs*a/2; camera.right = vs*a/2; camera.top = vs/2; camera.bottom = -vs/2;
@@ -1394,7 +1394,10 @@ function updateParts(dt) {
 // ================= Корабль =================
 const shipG = new T.Group(); shipG.rotation.order = 'YXZ'; scene.add(shipG);
 // наш корабль чуть крупнее (матросам просторнее), сами матросы на нём своего роста: их модели масштабируются обратно
-const SHIP_K = 1.18; shipG.scale.setScalar(SHIP_K);
+const SHIP_K = 1.6; shipG.scale.setScalar(SHIP_K);
+const KR = 1.18/SHIP_K;
+const MOOR_A = 11.2 + (SHIP_K - 1.18)*6;   // где вдоль причала стоит середина корабля: крупный корпус не задевает корень причала
+const ROPE_MIN = 2.4 + (SHIP_K - 1.18)*4;   // самый короткий выбранный канат: у крупного корабля борт дальше от кнехта          // корабль крупнее, матросы того же роста: на палубе они меньше и идут через неё дольше
 const PEOPLE = [];
 const SH = { bow:{ r:0, y:1.05, f:5.7 }, stern:{ r:0, y:2.05, f:-5.6 }, hold:{ r:0, y:0.95, f:-2.1 } };
 const HULL_PTS = [[0,6.3],[-1.1,5.0],[1.1,5.0],[-1.9,3.0],[1.9,3.0],[-2.15,0],[2.15,0],[-2.1,-3],[2.1,-3],[-1.8,-5.4],[1.8,-5.4],[0,-6.0]];
@@ -1680,7 +1683,7 @@ const _av = new T.Vector3();
 
 function resetGame() {
   const p = PORTS[0];
-  const side = 1, c = p.local(11.2, side*(PIER.W/2 + 2.62));
+  const side = 1, c = p.local(MOOR_A, side*(PIER.W/2 + 2.22*SHIP_K + 0.35));
   Object.assign(ship, { x:c.x, z:c.z, psi:p.ang, u:0, v:0, r:0, rudder:0, yard:0, area:0, areaT:0, hull:100, sail:100,
     heel:0, roll:0, pitch:0, y:0, cargo:[], sinking:0, thrust:0, F:{Ff:0,Fr:0,pn:0}, winch:false, water:0, ammo:10, sinkMsg:'', morale:60,
     food:20, fresh:20, limes:4, planks:4, lines:2, ropeWear:[0,0], reef:0, canvas:2, tallow:2, powderDamp:0, fish:0, hot:0, bandages:3, rods:1, gunParts:0, pierTouch:-9, scrapeT:-9, surgeWarn:-99, scurvy:0, starve:0, seaT:0, supWarn:{},
@@ -1788,16 +1791,16 @@ function physicsStep(dt) {
     if (rp.bl.foe) { if (!foe.on || foe.state === 'sinking') { ropes[i] = null; continue; } foeAnchorUpdate(rp.bl); }
     const w = shipLocal(ATTACH[i]);
     const dx = rp.bl.x - w.x, dz = rp.bl.z - w.z, d = Math.hypot(dx, dz) || 0.001;
-    if (input.winch && rp.L > 2.4) rp.L = Math.max(2.4, rp.L - 1.1*dt);
+    if (input.winch && rp.L > ROPE_MIN) rp.L = Math.max(ROPE_MIN, rp.L - 1.1*dt);
     if (input.slack) rp.L = Math.min(16, rp.L + 1.4*dt);
-    if (input.hand === i && rp.L > 2.4) rp.L = Math.max(2.4, rp.L - 0.4*dt);
+    if (input.hand === i && rp.L > ROPE_MIN) rp.L = Math.max(ROPE_MIN, rp.L - 0.4*dt);
     const ext = d - rp.L, rate = (d - (rp.prevD || d)) / dt; rp.prevD = d;
     let Tn = 0;
     // длинный канат тянется сильнее и мягче гасит рывки; на коротком рывок бьёт по кнехту
     const ke = rp.bl.foe ? 1 : clamp(3/rp.L, 0.3, 1);
     if (ext > 0) Tn = (7*ext + Math.max(0, rate)*2.2)*ke;
     // рывки волны у причала: короткий тугой канат принимает их на себя, потравленный — гасит
-    if (!rp.bl.foe && ship.surgeA > 0.4 && ext > -0.4) Tn += ship.surgeA*2*clamp(1.6 - (rp.L - 2.4)/1.2, 0.1, 1.6)*(0.55 + 0.45*Math.sin(simT*1.31 + i*1.7));
+    if (!rp.bl.foe && ship.surgeA > 0.4 && ext > -0.4) Tn += ship.surgeA*2*clamp(1.6 - (rp.L - ROPE_MIN)/1.2, 0.1, 1.6)*(0.55 + 0.45*Math.sin(simT*1.31 + i*1.7));
     rp.T = lerp(rp.T, Tn, 0.3);
     if (Tn > 0) {
       const fx = Tn*dx/d, fz = Tn*dz/d, f = shipFwd(), r = shipRight();
@@ -1811,7 +1814,7 @@ function physicsStep(dt) {
     if (rp.T > brk) { ropes[i] = null; ropeSnapped(i); }
     else if (rp.T > brk*0.65 && Math.random() < dt*3) sfx('creak');
     // перетянул шпилем, когда борт уже у причала: борт трётся о сваи
-    if (ropes[i] && input.winch && !rp.bl.foe && simT - ship.pierTouch < 0.25 && rp.L <= 2.45) { pierScrape(dt); ship.ropeWear[i] = Math.min(100, (ship.ropeWear[i] || 0) + dt*3); }
+    if (ropes[i] && input.winch && !rp.bl.foe && simT - ship.pierTouch < 0.25 && rp.L <= ROPE_MIN + 0.05) { pierScrape(dt); ship.ropeWear[i] = Math.min(100, (ship.ropeWear[i] || 0) + dt*3); }
   }
   { const sg = mooredSurge(dt); Ff += sg.Ff; Fr += sg.Fr; tau += sg.tau; }
   { const acc = { Ff:0, Fr:0, tau:0 }; boatForce(dt, acc); Ff += acc.Ff; Fr += acc.Fr; tau += acc.tau; }
@@ -1994,7 +1997,7 @@ function mooredSurge(dt) {
     out.Fr += kw*wl*(wv.x*r.x + wv.z*r.z); out.Ff += kw*0.4*wl*(wv.x*f.x + wv.z*f.z);
   }
   out.tau = A*0.12*Math.sin(simT*0.74 + 2.1);
-  if (A > 1.2 && simT - ship.surgeWarn > 25 && tied.some(rp => rp.L < 3.4)) {
+  if (A > 1.2 && simT - ship.surgeWarn > 25 && tied.some(rp => rp.L < ROPE_MIN + 1)) {
     ship.surgeWarn = simT;
     toast('Шторм рвёт корабль у причала! Потрави канаты на ШПИЛЕ (↓), чтобы не лопнули', 'warn', 3200);
   }
@@ -2158,7 +2161,7 @@ function mooredAt() {
 function mooredState() {
   const p = mooredAt(); if (!p) return { p:null };
   const rx = ship.x - p.o.x, rz = ship.z - p.o.z, b = Math.abs(rx*p.perp.x + rz*p.perp.z);
-  const gap = b - PIER.W/2 - 2.2;
+  const gap = b - PIER.W/2 - 1.86*SHIP_K;
   const par = Math.abs(Math.sin(angDiff(ship.psi, p.ang))) < 0.42;
   const slow = Math.hypot(ship.u, ship.v) < 0.5;
   const furled = ship.area < 0.08;
@@ -3310,18 +3313,18 @@ function updateLand(dt) {
 // o — матрос или пират; crates — учитывать ящики на нашей палубе
 function deckCollide(o = crew, crates = !crew.onFoe) {
   o.z = clamp(o.z, -5.7, 5.7);
-  let lim = Math.max(0, deckHalf(o.z) - 0.42);
+  let lim = Math.max(0, deckHalf(o.z) - 0.42*KR);
   o.x = clamp(o.x, -lim, lim);
   for (const ob of OBST) {
     if (ob.need && !(ship.up && ship.up[ob.need] > 1)) continue;
-    const dx = o.x - ob.x, dz = o.z - ob.z, d = Math.hypot(dx, dz), m = ob.r + 0.2;
+    const dx = o.x - ob.x, dz = o.z - ob.z, d = Math.hypot(dx, dz), m = ob.r + 0.2*KR;
     if (d < m) { if (d > 1e-4) { o.x = ob.x + dx/d*m; o.z = ob.z + dz/d*m; } else o.x += m; }
   }
   const n = ship.cargo.length;
   if (n && crates) {                         // ящики на палубе: преграда только там, где ящик стоит
     const occ = ship.cargo.filter(c => c.cell >= 0).map(c => CELLS[c.cell]).filter(Boolean);
     for (let pass = 0; pass < 2; pass++) for (const oc of occ) {
-      const cx = oc.x, cz = oc.z, H = 0.3 + 0.22;
+      const cx = oc.x, cz = oc.z, H = 0.3 + 0.22*KR;
       const x0 = cx - H, x1 = cx + H, z0 = cz - H, z1 = cz + H;
       if (o.x > x0 && o.x < x1 && o.z > z0 && o.z < z1) {
         const pen = [o.x - x0, x1 - o.x, o.z - z0, z1 - o.z], m = Math.min(...pen);
@@ -3329,7 +3332,7 @@ function deckCollide(o = crew, crates = !crew.onFoe) {
       }
     }
   }
-  lim = Math.max(0, deckHalf(o.z) - 0.42);
+  lim = Math.max(0, deckHalf(o.z) - 0.42*KR);
   o.x = clamp(o.x, -lim, lim);
 }
 function updateCrew(dt, frozen = false) {
@@ -3402,7 +3405,7 @@ function updateCrew(dt, frozen = false) {
       const wx = -Math.sin(cy)*aU + Math.cos(cy)*aR, wz = -Math.cos(cy)*aU - Math.sin(cy)*aR;
       const psi = crew.onFoe ? foe.psi : ship.psi;
       const wl = Math.hypot(wx, wz) || 1, c = Math.cos(psi), sn = Math.sin(psi);
-      const sp = (crew.onFoe ? 2.5 : 2.8) * (crew.hp <= 3 ? 0.7 : 1) * spd * (crew.carry ? 0.72 : 1) * (ship.hot > 0 ? 1.08 : 1) * legK();
+      const sp = (crew.onFoe ? 2.5 : crew.onLand ? 2.8 : 2.8*KR*1.12) * (crew.hp <= 3 ? 0.7 : 1) * spd * (crew.carry ? 0.72 : 1) * (ship.hot > 0 ? 1.08 : 1) * legK();
       if (crew.onLand) { const mx = wx/wl*sp*dt, mz = wz/wl*sp*dt; if (!gangWalk(mx, mz)) landStep(crew, mx, mz); crew.faceT = Math.atan2(wx, wz); crew.moving = true; }
       else {
         const lx = (wx*c - wz*sn)/wl, lz = (wx*sn + wz*c)/wl;
@@ -6594,7 +6597,7 @@ function botWork(dt) {
       const dx = tx - b.x, dz = tz - b.z, d = Math.hypot(dx, dz);
       b.moving = false;
       if (d > 0.14) {
-        const sp = Math.min(2.4*dt, d); b.x += dx/d*sp; b.z += dz/d*sp; b.faceT = Math.atan2(dx, dz); b.moving = true; b.walk += dt*10;
+        const sp = Math.min(2.4*KR*1.12*dt, d); b.x += dx/d*sp; b.z += dz/d*sp; b.faceT = Math.atan2(dx, dz); b.moving = true; b.walk += dt*10;
         deckCollide(b, true);
         b.walkT += dt; if (b.walkT > 6) { b.x = tx; b.z = tz; b.walkT = 0; }        // застрял за мачтой — просто дошёл
       } else if (free && want) {
@@ -7655,9 +7658,9 @@ function loadGame() {
     // канаты: на те же кнехты, что были
     ropes[0] = ropes[1] = null;
     if (sc !== 1 && Array.isArray(s.ropes)) {   // стоял у причала в старом мире — ставим к тому же причалу в новом
-      const r0 = s.ropes.find(r => r && BOLLARDS[r[0] | 0]); if (r0) { const bl = BOLLARDS[r0[0] | 0], p = bl.port, side = bl.b < 0 ? -1 : 1, c = p.local(11.2, side*(PIER.W/2 + 2.62)); ship.x = c.x; ship.z = c.z; ship.psi = p.ang; s.ropes = s.ropes.map(r => r && [r[0], 0]); }
+      const r0 = s.ropes.find(r => r && BOLLARDS[r[0] | 0]); if (r0) { const bl = BOLLARDS[r0[0] | 0], p = bl.port, side = bl.b < 0 ? -1 : 1, c = p.local(MOOR_A, side*(PIER.W/2 + 2.22*SHIP_K + 0.35)); ship.x = c.x; ship.z = c.z; ship.psi = p.ang; s.ropes = s.ropes.map(r => r && [r[0], 0]); }
     }
-    (Array.isArray(s.ropes) ? s.ropes : []).forEach((r, i) => { if (i > 1 || !r) return; const bl = BOLLARDS[r[0] | 0]; if (!bl) return; const w = shipLocal(ATTACH[i]); ropes[i] = { bl, L:clamp(Number(r[1]) || Math.hypot(bl.x - w.x, bl.z - w.z), 2.4, 16), T:0, prevD:0 }; });
+    (Array.isArray(s.ropes) ? s.ropes : []).forEach((r, i) => { if (i > 1 || !r) return; const bl = BOLLARDS[r[0] | 0]; if (!bl) return; const w = shipLocal(ATTACH[i]); ropes[i] = { bl, L:clamp(Number(r[1]) || Math.hypot(bl.x - w.x, bl.z - w.z), ROPE_MIN, 18), T:0, prevD:0 }; });
     // время, погода, ветер
     if (s.env) { env.T = num(s.env.T, 0, 0, 1e9); env.tod = num(s.env.tod, 9, 0, 24) % 24; env.wx = WX.includes(s.env.wx) ? s.env.wx : 'clear'; env.wxT = num(s.env.wxT, 150, 1, 400); env.rain = num(s.env.rain, 0, 0, 1); env.fog = num(s.env.fog, 0, 0, 1); env.night = dayK() < 0.45; }
     if (s.wind) { wind.th = wind.thT = wind.waveDir = num(s.wind.th, wind.th, -1e3, 1e3); wind.base = num(s.wind.base, 0.7, 0.45, 0.95); }
