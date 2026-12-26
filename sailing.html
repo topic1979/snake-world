@@ -1140,7 +1140,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-8';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-9';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -2330,8 +2330,37 @@ const portLamp = new T.PointLight('#ffb347', 0, 16, 1.6); portLamp.position.set(
 // мелкие детали собираем в одну сетку с цветами вершин: деталей больше, а вызовов отрисовки столько же
 const PPL_MAT = new T.MeshLambertMaterial({ vertexColors:true });
 const PPL_GEO = new Map();
+let PPL_X = null;
+function PPL_EXTRA() {
+  if (PPL_X) return PPL_X;
+  const navy = '#1f2a4a', gold = '#d9b24c', hat = '#1b1722', W = '#f1ede4', blood = '#a83030';
+  const C = [
+    [0.26,0.13,0.25, hat, 0,1.07,0], [0.4,0.03,0.38, hat, 0,1.0,0],                                            // треуголка: тулья и поля
+    [0.38,0.1,0.03, hat, 0,1.05,-0.19], [0.03,0.1,0.3, hat, 0.17,1.05,0.04, 0,0.4,0], [0.03,0.1,0.3, hat, -0.17,1.05,0.04, 0,-0.4,0],   // загнутые края
+    [0.38,0.02,0.035, gold, 0,1.105,-0.19], [0.03,0.02,0.3, gold, 0.17,1.105,0.04, 0,0.4,0], [0.03,0.02,0.3, gold, -0.17,1.105,0.04, 0,-0.4,0],
+    [0.364,0.37,0.025, navy, 0,0.575,-0.112], [0.025,0.37,0.222, navy, 0.181,0.575,0], [0.025,0.37,0.222, navy, -0.181,0.575,0],   // кафтан
+    [0.12,0.37,0.022, navy, 0.112,0.575,0.112], [0.12,0.37,0.022, navy, -0.112,0.575,0.112],
+    [0.03,0.37,0.025, gold, 0.055,0.575,0.118], [0.03,0.37,0.025, gold, -0.055,0.575,0.118],                       // золотой кант
+    [0.14,0.27,0.022, navy, 0.105,0.275,0.115], [0.14,0.27,0.022, navy, -0.105,0.275,0.115], [0.37,0.27,0.03, navy, 0,0.275,-0.115],   // полы
+    [0.03,0.27,0.2, navy, 0.183,0.275,0], [0.03,0.27,0.2, navy, -0.183,0.275,0],
+    [0.11,0.045,0.15, gold, 0.205,0.76,0], [0.11,0.045,0.15, gold, -0.205,0.76,0],                                // эполеты
+    [0.38,0.075,0.235, '#8a1f1f', 0,0.43,0],                                                                       // кушак
+    [0.05,0.05,0.26, gold, 0.215,0.4,0.03, 0.35,0,0], [0.062,0.062,0.05, '#3a2a1a', 0.215,0.39,0.14, 0.35,0,0], [0.058,0.058,0.03, '#3a2a1a', 0.215,0.43,-0.07, 0.35,0,0],   // подзорная труба на поясе
+  ];
+  for (const y of [0.5,0.58,0.66]) C.push([0.035,0.035,0.02, gold, 0.085,y,0.126], [0.035,0.035,0.02, gold, -0.085,y,0.126]);   // пуговицы
+  PPL_X = {
+    cap: mergedBoxes(C),
+    cuff: mergedBoxes([[0.135,0.09,0.145, navy, 0,-0.27,0], [0.14,0.022,0.15, gold, 0,-0.235,0]]),
+    patch: mergedBoxes([[0.085,0.075,0.02, '#0e0c10', -0.06,0.9,0.131], [0.262,0.022,0.262, '#0e0c10', 0,0.93,0, 0,0,0.22]]),
+    headWrap: mergedBoxes([[0.262,0.07,0.262, W, 0,0.955,0], [0.05,0.035,0.01, blood, 0.06,0.96,0.132], [0.06,0.09,0.03, W, -0.03,0.92,-0.14]]),
+    armWrap: mergedBoxes([[0.118,0.08,0.128, W, 0,0,0], [0.03,0.03,0.01, blood, 0.02,0.01,0.065]]),
+    legWrap: mergedBoxes([[0.158,0.08,0.168, W, 0,0,0], [0.035,0.03,0.01, blood, 0.03,0.01,0.085]]),
+  };
+  return PPL_X;
+}
 function buildSailor(parent = shipG, look = {}) {
   const L = Object.assign({ shirt:'#efe6d2', pants:'#2b3a55', band:'#c0392b', skin:'#e0ac7a', belt:'#3b2a1a', hair:'#3a2716', boot:'#2a1c12' }, look);
+  if (L.bare) L.shirt = L.skin;                                    // без рубахи: голый торс
   const g = new T.Group(); parent.add(g); g.userData.base = 1; PEOPLE.push(g);
   const part = (w,h,d,col,x,y,z,parent=g) => { const m = new T.Mesh(box(w,h,d), lam(null,col)); m.position.set(x,y,z); m.castShadow = true; parent.add(m); return m; };
   const add = (geo, mat, x,y,z, parent) => { const m = new T.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = true; parent.add(m); return m; };
@@ -2339,11 +2368,11 @@ function buildSailor(parent = shipG, look = {}) {
   const legL = limb(0.14,0.4,0.15,L.pants, 0.09,0.4,0), legR = limb(0.14,0.4,0.15,L.pants, -0.09,0.4,0);
   const shirt = part(0.34,0.34,0.2,L.shirt, 0,0.57,0);           // рубаха
   // голова, пояс, бандана, лицо — одной сеткой (свой набор цветов на каждый вид матроса)
-  const key = [L.skin, L.band, L.belt, L.hair, L.beard ? 1 : 0, L.boot].join();
+  const key = [L.skin, L.band, L.belt, L.hair, L.beard ? 1 : 0, L.boot, L.stripes || '', L.bare ? 1 : 0].join();
   if (!PPL_GEO.has(key)) {
     const B = [
       [0.36,0.07,0.22, L.belt, 0,0.43,0], [0.07,0.055,0.02, '#c9a24a', 0,0.43,0.116],          // пояс и пряжка
-      [0.34,0.06,0.21, L.band, 0,0.66,0.001],                                                // полоса на рубахе
+      ...(L.stripes || L.bare ? [] : [[0.34,0.06,0.21, L.band, 0,0.66,0.001]]),               // полоса на рубахе
       [0.11,0.07,0.012, L.skin, 0,0.705,0.101], [0.05,0.04,0.012, L.skin, 0,0.665,0.101],      // ворот
       [0.25,0.25,0.25, L.skin, 0,0.87,0],                                                    // голова
       [0.05,0.065,0.05, L.skin, 0,0.855,0.145], [0.03,0.03,0.04, '#b37a52', 0,0.835,0.15],       // нос
@@ -2351,28 +2380,39 @@ function buildSailor(parent = shipG, look = {}) {
       [0.08,0.018,0.02, '#7a3b2c', 0,0.79,0.126],                                            // рот
       [0.07,0.02,0.02, L.hair, 0.06,0.945,0.126], [0.07,0.02,0.02, L.hair, -0.06,0.945,0.126],   // брови
       [0.27,0.12,0.06, L.hair, 0,0.9,-0.115], [0.03,0.1,0.18, L.hair, 0.13,0.91,-0.02], [0.03,0.1,0.18, L.hair, -0.13,0.91,-0.02],   // волосы
-      [0.27,0.08,0.27, L.band, 0,1.02,0], [0.08,0.06,0.05, L.band, 0,0.99,-0.155], [0.05,0.11,0.03, L.band, 0.03,0.92,-0.17],          // бандана с узлом
       [0.035,0.05,0.03, '#2a2016', 0.127,0.86,0.02], [0.035,0.05,0.03, '#2a2016', -0.127,0.86,0.02],                                    // уши
     ];
+    if (L.stripes) for (const y of [0.45,0.52,0.59,0.66]) B.push([0.346,0.035,0.206, L.stripes, 0,y,0]);       // тельняшка
+    if (L.bare) B.push([0.12,0.03,0.01, '#c98e66', 0.07,0.64,0.101], [0.12,0.03,0.01, '#c98e66', -0.07,0.64,0.101], [0.02,0.12,0.01, '#c98e66', 0,0.53,0.101]);   // грудь и пресс
     if (L.beard) B.push([0.25,0.1,0.05, L.hair, 0,0.765,0.12], [0.1,0.08,0.05, L.hair, 0,0.7,0.12], [0.02,0.035,0.02, '#e2c25a', -0.14,0.82,0.02]);
-    PPL_GEO.set(key, { body: mergedBoxes(B), boot: mergedBoxes([[0.16,0.1,0.22, L.boot, 0,0,0.025], [0.165,0.025,0.225, '#151008', 0,-0.045,0.025]]) });
+    PPL_GEO.set(key, { body: mergedBoxes(B),
+      band: mergedBoxes([[0.27,0.08,0.27, L.band, 0,1.02,0], [0.08,0.06,0.05, L.band, 0,0.99,-0.155], [0.05,0.11,0.03, L.band, 0.03,0.92,-0.17]]),   // бандана с узлом
+      boot: mergedBoxes([[0.16,0.1,0.22, L.boot, 0,0,0.025], [0.165,0.025,0.225, '#151008', 0,-0.045,0.025]]) });
   }
   const GEO = PPL_GEO.get(key);
   add(GEO.body, PPL_MAT, 0,0,0, g);
+  const bandana = add(GEO.band, PPL_MAT, 0,0,0, g);
   for (const lg of [legL, legR]) add(GEO.boot, PPL_MAT, 0,-0.355,0, lg);                         // сапоги
+  const X = PPL_EXTRA();
+  const cap = add(X.cap, PPL_MAT, 0,0,0, g); cap.visible = false;                                   // капитан: треуголка, кафтан, подзорная труба
+  const patch = add(X.patch, PPL_MAT, 0,0,0, g); patch.visible = false;                             // повязка на выбитый глаз
+  const headWrap = add(X.headWrap, PPL_MAT, 0,0,0, g); headWrap.visible = false;                   // бинт на голове
+  const legWrap = add(X.legWrap, PPL_MAT, 0,-0.2,0, legL); legWrap.visible = false;
   const armL = limb(0.1,0.34,0.11,L.skin, 0.225,0.72,0), armR = limb(0.1,0.34,0.11,L.skin, -0.225,0.72,0);
   const sleeve = box(0.12,0.15,0.13), hand = box(0.1,0.08,0.115);
-  for (const ar of [armL, armR]) { add(sleeve, shirt.material, 0,-0.07,0, ar); add(hand, ar.children[0].material, 0,-0.36,0.005, ar); }   // рукав и кисть
+  const cuffs = [];
+  for (const ar of [armL, armR]) { add(sleeve, shirt.material, 0,-0.07,0, ar); add(hand, ar.children[0].material, 0,-0.36,0.005, ar); const c = add(X.cuff, PPL_MAT, 0,0,0, ar); c.visible = false; cuffs.push(c); }   // рукав, кисть, обшлаг кафтана
+  const armWrap = add(X.armWrap, PPL_MAT, 0,-0.2,0, armL); armWrap.visible = false;
   // сабля в правой руке (видна в бою)
   const sword = part(0.04,0.5,0.06,'#d8dde3', 0,-0.55,0.03, armR); part(0.14,0.04,0.1,'#c9a24a', 0,-0.32,0.03, armR);
   sword.visible = true;
   const hilt = armR.children[armR.children.length-1]; 
   const box1 = part(0.5,0.5,0.5,'#c68a5a', 0,1.32,0.02); box1.visible = false;     // ящик, который несут на руках
-  return { g, legL, legR, armL, armR, shirt, sword, hilt, box:box1 };
+  return { g, legL, legR, armL, armR, shirt, sword, hilt, box:box1, bandana, cap, cuffs, patch, headWrap, armWrap, legWrap };
 }
 const sailor = buildSailor();
 const crew = { x:0, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, walk:0, capA:Math.PI, moving:false, prevUp:false, prevDn:false,
-  hp:10, lvl:1, xp:0, onFoe:false, atkCd:0, swing:0, hurtT:0, regen:0, onLand:false, carry:null, bleed:false, bleedT:0, stump:false, tq:0, leg:'', arm:'', pistol:'loaded', prel:0, pdamp:false };
+  hp:10, lvl:1, xp:0, onFoe:false, atkCd:0, swing:0, hurtT:0, regen:0, onLand:false, carry:null, bleed:false, bleedT:0, stump:false, tq:0, leg:'', arm:'', eye:'', pistol:'loaded', prel:0, pdamp:false };
 
 // ================= Состояние игры =================
 const ship = {};
@@ -2446,7 +2486,7 @@ function resetGame() {
   resetBots();
   net.ep++;
   removeAlly();
-  Object.assign(crew, { x:0.9, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, capA:Math.PI, moving:false, ally:false, hp:10, lvl:1, xp:0, bleed:false, bleedT:0, stump:false, tq:0, leg:'', arm:'', pistol:'loaded', prel:0, pdamp:false });
+  Object.assign(crew, { x:0.9, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, capA:Math.PI, moving:false, ally:false, hp:10, lvl:1, xp:0, bleed:false, bleedT:0, stump:false, tq:0, leg:'', arm:'', eye:'', pistol:'loaded', prel:0, pdamp:false });
   drunkT = 0;
   viewMul = 1; applyCam();
   resetFog(); reveal(ship.x, ship.z, 40);
@@ -4179,6 +4219,7 @@ function updateCrew(dt, frozen = false) {
 }
 const _sp = new T.Vector3();
 function updateSailor(dt) {
+  setCaptain(sailor, !net.client);           // свой матрос у капитана (и в одиночной игре) — капитан
   const m = sailor, k = Math.min(1, dt*14);
   m.g.position.set(crew.x, crew.y, crew.z); m.g.rotation.y = crew.face;
   const sw = Math.sin(crew.walk), id = crew.st ? crew.st.id : '';
@@ -4996,15 +5037,18 @@ function woundRoll(n, cause, lv) {
 }
 function loseLimb(cause) {
   const opts = []; if (!crew.leg) opts.push('leg'); if (!crew.arm) opts.push('arm');
+  if (!crew.eye && (cause === 'blade' || cause === 'splinter')) opts.push('eye');
   if (!opts.length) { crew.bleed = true; return; }
   const w = opts[Math.floor(Math.random()*opts.length)];
+  if (w === 'eye') { crew.eye = 'lost'; crew.bleed = true; crew.bleedT = 0; shake = Math.max(shake, 0.5);
+    toastL((cause === 'blade' ? 'Пиратская сабля выбила' : 'Щепкой выбило') + ' глаз! Теперь повязка. Целиться труднее: пистоль бьёт реже. Перевяжись у ЛЕКАРСКОГО СУНДУКА', 'bad', 4200); return; }
   crew[w] = 'lost'; crew.stump = true; crew.bleed = true; crew.tq = 0; crew.bleedT = 0; shake = Math.max(shake, 0.6);
   toastL((cause === 'burst' ? 'Разрывом пушки' : cause === 'snap' ? 'Лопнувшим канатом' : cause === 'blade' ? 'Пиратской саблей' : 'Ядром') + ' оторвало ' + (w === 'leg' ? 'ногу' : 'руку') + '! Скорее жгут у ЛЕКАРСКОГО СУНДУКА, потом прижечь рану у КАМБУЗА', 'bad', 5000);
 }
-const limbCode = c => (c.leg === 'lost' ? 1 : c.leg === 'peg' ? 2 : 0) + 3*(c.arm === 'lost' ? 1 : c.arm === 'hook' ? 2 : 0);
+const limbCode = c => (c.leg === 'lost' ? 1 : c.leg === 'peg' ? 2 : 0) + 3*(c.arm === 'lost' ? 1 : c.arm === 'hook' ? 2 : 0) + 9*(c.eye === 'lost' ? 1 : 0) + 18*(c.bleed || c.stump || c.hp <= hpMaxOf(c)*0.5 ? 1 : 0);
 // без руки работа на постах медленнее, с крюком почти как прежде
 function workK(who) {
-  const a = who === crew ? limbCode(crew) : who && !who.bot ? (who.lb | 0) : 0, arm = Math.floor(a/3);
+  const a = who === crew ? limbCode(crew) : who && !who.bot ? (who.lb | 0) : 0, arm = Math.floor(a/3) % 3;
   return (arm === 1 ? 0.6 : arm === 2 ? 0.85 : 1) * (lvlOf(who) >= 7 ? 1.1 : 1);
 }
 const legK = () => crew.leg === 'lost' ? 0.55 : crew.leg === 'peg' ? 0.85 : 1;
@@ -5071,7 +5115,8 @@ const PEG_MAT = lam(TX.wood, '#7a5432'), HOOK_MAT = lam(null, '#a9b0b8');
 function applyLimbLook(mod, code) {
   if (!mod || mod.lbCode === code) return;
   mod.lbCode = code;
-  const leg = code % 3, arm = Math.floor(code/3), lm = mod.legR.children[0], am = mod.armL.children[0];
+  const leg = code % 3, arm = Math.floor(code/3) % 3, eye = Math.floor(code/9) % 2, wr = Math.floor(code/18) % 2, lm = mod.legR.children[0], am = mod.armL.children[0];
+  if (mod.patch) { mod.patch.visible = !!eye; mod.headWrap.visible = !!wr && !mod.cap.visible; mod.armWrap.visible = !!wr && arm === 0; mod.legWrap.visible = !!wr; }
   if (!mod.legMat) { mod.legMat = lm.material; mod.armMat = am.material; }
   mod.legR.visible = leg !== 1; lm.material = leg === 2 ? PEG_MAT : mod.legMat; lm.scale.set(leg === 2 ? 0.45 : 1, 1, leg === 2 ? 0.45 : 1);
   mod.armL.visible = arm !== 1; am.material = arm === 2 ? HOOK_MAT : mod.armMat; am.scale.set(arm === 2 ? 0.4 : 1, 1, arm === 2 ? 0.4 : 1);
@@ -6079,9 +6124,28 @@ function allyLoad(a) {
 }
 
 // ---------- Абордаж: прыжок, сабля, пираты ----------
+// капитан: треуголка, кафтан с эполетами, подзорная труба; бандану прячем
+function setCaptain(mod, on) {
+  if (!mod || !mod.cap || mod.cap.visible === on) return;
+  mod.cap.visible = on; mod.cuffs.forEach(c => c.visible = on); mod.bandana.visible = !on; if (on) mod.headWrap.visible = false; mod.lbCode = -1;
+}
+// матросы разные: тельняшки, банданы разных цветов, кто-то без рубахи (вид выбирается по имени матроса, одинаково у всех игроков)
+const BOT_LOOKS = [
+  { shirt:'#f3f1ea', stripes:'#2a3f74', band:'#c0392b' }, { bare:true, band:'#2f6fb3', pants:'#5a4632' },
+  { shirt:'#ece6d4', stripes:'#9b2d2d', band:'#2b2b2b' }, { shirt:'#9aa3ad', band:'#d4a017' },
+  { bare:true, band:'#8e44ad', skin:'#b07b52', hair:'#1c140e' }, { shirt:'#f3f1ea', stripes:'#1d1d1d', band:'#27ae60', skin:'#8d5a3b', hair:'#140e0a' },
+];
+function botLook(id) { let h = 0; for (const ch of String(id || '')) h = (h*31 + ch.charCodeAt(0)) | 0; return BOT_LOOKS[Math.abs(h) % BOT_LOOKS.length]; }
+const PIRATE_LOOKS = [
+  {}, { stripes:'#8a1f1f', shirt:'#1e1e24', band:'#8a1f1f' }, { bare:true, band:'#141414', pants:'#3a2a1a' },
+  { shirt:'#5a4632', band:'#6b1f1f', hair:'#2a1a10' }, { stripes:'#e6e0cc', shirt:'#26262c', band:'#141414' }, { bare:true, band:'#5a2020', skin:'#a86f48' },
+];
+// у пиратов свои старые увечья: повязка на глазу, крюк, деревянная нога
+const PIRATE_SCARS = [9, 6, 2];
+function pirateModel(i) { const m = buildSailor(foeG, Object.assign({}, PIRATE_LOOK, PIRATE_LOOKS[i % PIRATE_LOOKS.length])); applyLimbLook(m, PIRATE_SCARS[i % PIRATE_SCARS.length]); return m; }
 const PIRATE_LOOK = { shirt:'#3c3c44', pants:'#5a2020', band:'#141414', skin:'#c98e5e', belt:'#1a1208', hair:'#1c140e', beard:true };
 const PIRATE_HOME = [{ x:0, z:-4.6 }, { x:0.95, z:1.9 }, { x:-0.95, z:-1.2 }];
-const pirates = PIRATE_HOME.map(h => ({ m:buildSailor(foeG, PIRATE_LOOK), home:h, x:h.x, z:h.z, face:0, hp:3, alive:true, cd:0, walk:0, die:0, atk:0, moving:false }));
+const pirates = PIRATE_HOME.map((h, i) => ({ m:pirateModel(i), home:h, x:h.x, z:h.z, face:0, hp:3, alive:true, cd:0, walk:0, die:0, atk:0, moving:false }));
 pirates.forEach(p => p.m.sword.visible = p.m.hilt.visible = true);
 function resetPirate(p) {
   Object.assign(p, { x:p.home.x, z:p.home.z, face:0, hp:2 + Math.ceil((foe.lvl || 1)/2), alive:true, cd:R(0.4,1), walk:0, die:0, atk:0, moving:false });
@@ -6214,7 +6278,7 @@ function pistolKey() {
 function pistolHit(who, p) {
   if (!p || !p.alive) return;
   const t = pistolTarget(who); if (!t || t.p !== p) { if (!t) return; }
-  const d = t ? t.d : PISTOL_RANGE, chance = d < 3 ? 0.85 : Math.max(0.4, 0.85 - (d - 3)*0.11);
+  const d = t ? t.d : PISTOL_RANGE, chance = (d < 3 ? 0.85 : Math.max(0.4, 0.85 - (d - 3)*0.11)) * ((who === crew ? crew.eye === 'lost' : Math.floor((who.lb | 0)/9) % 2) ? 0.75 : 1);
   const say = (x, k) => who === crew ? toastL(x, k, 1500) : netPub({ t:'toast', to:who.id, x, k, ms:1500 });
   if (Math.random() >= chance) { say('Пуля мимо!', 'warn'); return; }
   p.hp -= 3 + Math.floor(lvlOf(who)/7); p.wind = 0; sfx('clang');
@@ -6772,7 +6836,7 @@ function matePos(m, msg, now) {
   m.onAlly = !!msg.al && allyLive();
   m.tav = !!msg.tv; m.onFoe = !!msg.o; m.climb = numIn(msg.cl, 0, 1); m.work = !!msg.w; m.moving = !!msg.m;
   m.U = Math.sign(numIn(msg.U, -1, 1)); m.Rr = Math.sign(numIn(msg.R, -1, 1)); m.UA = numIn(msg.ua, -1, 1); m.tp = now;
-  m.swing = Math.max(m.swing, numIn(msg.sw, 0, 1)); m.capA = numIn(msg.ca, -1e4, 1e4, m.capA); m.hp = Math.round(numIn(msg.hp, 0, 20, 10)); m.lv = numIn(msg.lv, 1, 20, 1) | 0; m.lb = numIn(msg.lb, 0, 8) | 0; m.su = !!msg.su;
+  m.swing = Math.max(m.swing, numIn(msg.sw, 0, 1)); m.capA = numIn(msg.ca, -1e4, 1e4, m.capA); m.hp = Math.round(numIn(msg.hp, 0, 20, 10)); m.lv = numIn(msg.lv, 1, 20, 1) | 0; m.lb = numIn(msg.lb, 0, 35) | 0; m.su = !!msg.su;
   const want = typeof msg.s === 'string' ? msg.s.slice(0, 12) : '';
   if (want !== (m.st ? stKey(m.st) : '') || (m.st && m.st.by !== m)) {
     if (m.st && m.st.by === m) m.st.by = null;
@@ -7140,7 +7204,7 @@ function applySnap(S0) {
     const id = c[0]; if (id === net.id) return; ids.add(id);
     let m = net.mates.get(id);
     if (!m) { m = { id, model:null, tag:null, walk:0, x:c[3], z:c[4], y:c[5], face:c[6], swing:0 }; net.mates.set(id, m); }
-    Object.assign(m, { bot:!!c[15], nick:c[15] ? String(c[1]).slice(0, 16) : cleanNick(c[1]), ci:c[2] | 0, tx:c[3], tz:c[4], ty:c[5], tf:c[6], sk:c[7] || '', onFoe:!!c[8], climb:c[9], work:!!c[10], moving:!!c[11], capA:c[13], hp:c[14], cap:idx === 0, onLand:!!c[16], carry:GKEY[c[17]] || null, onAlly:!!c[18], lb:numIn(c[19], 0, 8) | 0 });
+    Object.assign(m, { bot:!!c[15], nick:c[15] ? String(c[1]).slice(0, 16) : cleanNick(c[1]), ci:c[2] | 0, tx:c[3], tz:c[4], ty:c[5], tf:c[6], sk:c[7] || '', onFoe:!!c[8], climb:c[9], work:!!c[10], moving:!!c[11], capA:c[13], hp:c[14], cap:idx === 0, onLand:!!c[16], carry:GKEY[c[17]] || null, onAlly:!!c[18], lb:numIn(c[19], 0, 35) | 0 });
     if (c[12] > m.swing + 0.2) m.swing = c[12];
   });
   for (const [id, m] of [...net.mates]) if (!ids.has(id)) { dropMateVis(m); net.mates.delete(id); }
@@ -7242,7 +7306,7 @@ function netFrame(dt, now) {
   const menu = isMenuState() || state === 'menu';
   for (const m of net.mates.values()) {
     if (!m.model) {
-      m.model = buildSailor(shipG, m.bot ? { shirt:BOT_COL, band:'#5a6270' } : { shirt:CREW_COLS[m.ci] || '#cccccc' }); m.model.ci = m.ci;
+      m.model = buildSailor(shipG, m.bot ? botLook(m.id) : { shirt:CREW_COLS[m.ci] || '#cccccc' }); m.model.ci = m.ci;
       m.tag = document.createElement('div'); m.tag.className = 'nameTag'; document.body.appendChild(m.tag);
       m.x = m.tx; m.z = m.tz; m.y = m.ty; m.face = m.tf;
     }
@@ -7251,6 +7315,7 @@ function netFrame(dt, now) {
     if (m.model.g.parent !== par) { par.add(m.model.g); m.x = m.tx; m.z = m.tz; m.y = m.ty; }
     m.model.box.visible = !!m.carry; if (m.carry) m.model.box.material = crateMat(m.carry);
     if (!m.bot) applyLimbLook(m.model, m.lb | 0);
+    setCaptain(m.model, net.client && !m.bot && m.ci === 0);
     const k = Math.min(1, dt*12);
     m.x += (m.tx - m.x)*k; m.z += (m.tz - m.z)*k; m.y += (m.ty - m.y)*k; m.face += angDiff(m.face, m.tf)*k;
     if (m.moving || (m.work && m.sk === 'capstan')) m.walk += dt*10;
@@ -7335,7 +7400,7 @@ function hireBot(rid, quiet) {
   const role = BOT_ROLES.find(r => r.id === rid); if (!role) return;
   const b = { bot:true, id:'b-' + rid, role, nick:'БОТ ' + role.tag, ci:-1, x:R(-0.6,0.6), z:R(-2.6,-1.6), y:0.5, face:0, faceT:0, st:null,
     work:false, moving:false, climb:0, walk:0, capA:Math.PI, hp:10, swing:0, onFoe:false, hdg:ship.psi, pumpT:0, fireCd:0, aimT:0, yardT:0, walkT:0, sk:'' };
-  b.model = buildSailor(shipG, { shirt:BOT_COL, band:'#5a6270' }); b.model.sword.visible = b.model.hilt.visible = false;
+  b.model = buildSailor(shipG, botLook(b.id)); b.model.sword.visible = b.model.hilt.visible = false;
   b.tag = document.createElement('div'); b.tag.className = 'nameTag bot'; b.tag.textContent = b.nick; document.body.appendChild(b.tag);
   bots.push(b);
   if (!quiet) toast('Бот встал на роль: ' + role.name, 'good', 1800);
@@ -8433,7 +8498,7 @@ function saveGame(why) {
     ports:PORTS.map(p => [p.seen ? 1 : 0, p.price, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).slice()]), market:Math.round(MARKET.t),
     fog:fogPack(), seq:[jobSeq, mapSeq],
     bots:bots.map(b => b.role.id), hints:Object.keys(hintFlags), ally:allySave(),
-    me:{ hp:crew.hp, lvl:crew.lvl, xp:crew.xp, leg:crew.leg, arm:crew.arm, bleed:crew.bleed ? 1 : 0, stump:crew.stump ? 1 : 0, tq:Math.round(crew.tq) },
+    me:{ hp:crew.hp, lvl:crew.lvl, xp:crew.xp, leg:crew.leg, arm:crew.arm, eye:crew.eye || '', bleed:crew.bleed ? 1 : 0, stump:crew.stump ? 1 : 0, tq:Math.round(crew.tq) },
     place:(() => { const ms = mooredState(); if (ms.p) return ms.p.name; const np = PORTS.slice().sort((a, b) => Math.hypot(a.o.x - ship.x, a.o.z - ship.z) - Math.hypot(b.o.x - ship.x, b.o.z - ship.z))[0]; return 'МОРЕ У ' + np.name; })(),
   };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { return false; }
@@ -8494,7 +8559,7 @@ function loadGame() {
     if (Array.isArray(s.hints)) s.hints.forEach(k => hintFlags[k] = true);
     if (sc !== 1 && s.ally && typeof s.ally === 'object') { s.ally.x = Number(s.ally.x)*sc; s.ally.z = Number(s.ally.z)*sc; }
     allyLoad(s.ally);
-    if (s.me) { crew.lvl = Math.round(num(s.me.lvl, 1, 1, 20)); crew.xp = Math.round(num(s.me.xp, 0, 0, 9999)); const L = ['', 'lost', 'peg'], A = ['', 'lost', 'hook']; Object.assign(crew, { hp:Math.round(num(s.me.hp, 10, 1, 20)), leg:L.includes(s.me.leg) ? s.me.leg : '', arm:A.includes(s.me.arm) ? s.me.arm : '', bleed:!!s.me.bleed, stump:!!s.me.stump, tq:num(s.me.tq, 0, 0, 150), bleedT:0 }); }
+    if (s.me) { crew.lvl = Math.round(num(s.me.lvl, 1, 1, 20)); crew.xp = Math.round(num(s.me.xp, 0, 0, 9999)); const L = ['', 'lost', 'peg'], A = ['', 'lost', 'hook']; Object.assign(crew, { hp:Math.round(num(s.me.hp, 10, 1, 20)), leg:L.includes(s.me.leg) ? s.me.leg : '', arm:A.includes(s.me.arm) ? s.me.arm : '', eye:s.me.eye === 'lost' ? 'lost' : '', bleed:!!s.me.bleed, stump:!!s.me.stump, tq:num(s.me.tq, 0, 0, 150), bleedT:0 }); }
     camPos.x = ship.x; camPos.z = ship.z;
     lastMoored = mooredState().p;
     saveT = 0; lastSaveAt = simT;
