@@ -1148,7 +1148,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-12';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-13';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -3667,6 +3667,8 @@ function sfx(type) {
   else if (type === 'hammer') osc('triangle', 520, 280, 0.07, 0.3);
   else if (type === 'pump') osc('sine', 210, 120, 0.25, 0.22);
   else if (type === 'click') osc('square', 640, 520, 0.05, 0.12);
+  else if (type === 'gull') { osc('sawtooth', 1500, 950, 0.28, 0.035); }
+  else if (type === 'blow') noise('lowpass', 500, 1.4, 0.25);
   else if (type === 'thunder') noise('lowpass', 140, 2.4, 0.9);
 }
 function updateAudio() {
@@ -8822,6 +8824,133 @@ function frame(now) {
   for (let rep = 0; rep < reps; rep++) simTick(dt, now, live, running);
   frameRest(dt, now, live, running);
 }
+// ================= Живность моря: чайки, дельфины, киты (только для красоты, у каждого игрока своя) =================
+const FAUNA_MAT = new T.MeshLambertMaterial({ vertexColors:true });
+const mirX = list => list.map(b => { const c = b.slice(); c[4] = -c[4]; if (c.length > 7) { c[8] = -(c[8] || 0); c[9] = -(c[9] || 0); } return c; });
+const fMesh = (list, parent, shadow) => { const m = new T.Mesh(mergedBoxes(list), FAUNA_MAT); m.castShadow = !!shadow; parent.add(m); return m; };
+// --- чайка: белое тело, серая спина и крылья с чёрными кончиками, жёлтый клюв с красным пятном
+const GULL_BODY = [[0.16,0.15,0.42, '#f6f6f2', 0,0,0], [0.15,0.04,0.38, '#dfe3e6', 0,-0.07,0], [0.165,0.03,0.3, '#9aa3ab', 0,0.075,-0.02],
+  [0.13,0.13,0.15, '#f8f8f5', 0,0.06,0.25], [0.04,0.04,0.12, '#f2c230', 0,0.045,0.37], [0.042,0.02,0.025, '#d23a2a', 0,0.035,0.41],
+  [0.135,0.025,0.025, '#141414', 0,0.085,0.285], [0.14,0.04,0.14, '#c9ced3', 0,0.01,-0.26], [0.14,0.041,0.05, '#2a2a2a', 0,0.01,-0.345],
+  [0.04,0.03,0.08, '#e8913a', 0.04,-0.085,-0.12], [0.04,0.03,0.08, '#e8913a', -0.04,-0.085,-0.12]];
+const GULL_IN = [[0.32,0.03,0.2, '#9aa3ab', 0.16,0,0], [0.32,0.032,0.035, '#f3f3f3', 0.16,0,0.09]];
+const GULL_OUT = [[0.3,0.025,0.16, '#9aa3ab', 0.15,0,-0.02], [0.13,0.026,0.13, '#1e1e1e', 0.36,0,-0.03], [0.04,0.028,0.035, '#ffffff', 0.38,0,-0.02], [0.3,0.027,0.03, '#f3f3f3', 0.15,0,0.06]];
+function buildGull() {
+  const g = new T.Group(); g.scale.setScalar(1.35); scene.add(g); fMesh(GULL_BODY, g, S.quality > 0);
+  const wing = s => { const w = new T.Group(); w.position.set(0.07*s, 0.05, 0.02); g.add(w); fMesh(s > 0 ? GULL_IN : mirX(GULL_IN), w, S.quality > 0);
+    const o = new T.Group(); o.position.set(0.32*s, 0, 0); w.add(o); fMesh(s > 0 ? GULL_OUT : mirX(GULL_OUT), o, S.quality > 0); return { w, o }; };
+  return { g, R:wing(1), L:wing(-1) };
+}
+// --- дельфин: серо-голубая спина, светлое брюхо, клюв, спинной плавник; хвост с лопастями машет
+const DG = '#6e8597', DD = '#4f6475', DB = '#d5dde3';
+const DOLPH_BODY = [[0.5,0.44,0.9, DG, 0,0,0.05], [0.42,0.06,0.9, DG, 0,0.25,0.05], [0.44,0.4,0.4, DG, 0,0,0.68], [0.36,0.05,0.4, DG, 0,0.22,0.68],
+  [0.34,0.32,0.26, DG, 0,0.02,1.0], [0.26,0.06,0.22, DG, 0,0.2,0.98], [0.15,0.11,0.3, DG, 0,-0.07,1.25], [0.13,0.05,0.28, DB, 0,-0.12,1.25], [0.15,0.012,0.22, '#2d3640', 0,-0.095,1.27],
+  [0.4,0.38,0.35, DG, 0,0,-0.55], [0.32,0.05,0.35, DG, 0,0.21,-0.55], [0.42,0.08,1.6, DB, 0,-0.21,0.25], [0.51,0.1,0.8, '#9fb2c1', 0,-0.1,0.3], [0.32,0.05,1.3, DD, 0,0.29,0.1],
+  [0.06,0.18,0.34, DD, 0,0.36,-0.02], [0.06,0.16,0.24, DD, 0,0.5,-0.12], [0.06,0.12,0.14, DD, 0,0.61,-0.24],
+  [0.012,0.05,0.05, '#111820', 0.175,0.05,1.03], [0.012,0.05,0.05, '#111820', -0.175,0.05,1.03],
+  [0.34,0.04,0.18, DD, 0.32,-0.14,0.55, 0,0.4,-0.35], [0.34,0.04,0.18, DD, -0.32,-0.14,0.55, 0,-0.4,0.35]];
+const DOLPH_TAIL = [[0.3,0.28,0.4, DG, 0,0,-0.2], [0.3,0.07,0.4, DB, 0,-0.11,-0.2], [0.2,0.18,0.35, DG, 0,0,-0.55], [0.06,0.26,0.3, DG, 0,0,-0.55],
+  [0.36,0.04,0.2, DD, 0,0,-0.8], [0.28,0.04,0.18, DD, 0.26,0,-0.88], [0.28,0.04,0.18, DD, -0.26,0,-0.88], [0.14,0.04,0.12, DD, 0.43,0,-0.98], [0.14,0.04,0.12, DD, -0.43,0,-0.98]];
+function buildDolphin() {
+  const g = new T.Group(); scene.add(g); fMesh(DOLPH_BODY, g); const t = new T.Group(); t.position.set(0, 0, -0.72); g.add(t); fMesh(DOLPH_TAIL, t); return { g, tail:t };
+}
+// --- горбатый кит: тёмная спина, светлое брюхо в бороздах, шишки на голове, длинные белые плавники, хвост с белой изнанкой
+const WD = '#36424f', WB = '#c4c9cd';
+const WHALE_BODY = (() => {
+  const L = [[3.0,2.4,7, WD, 0,0,0], [2.5,0.35,6.6, WD, 0,1.37,0], [1.7,0.3,5.4, WD, 0,1.68,-0.2], [0.7,0.2,3.6, WD, 0,1.92,-0.6],
+    [0.5,0.45,1.0, WD, 0,2.1,-2.3], [0.4,0.25,0.5, WD, 0,2.35,-2.6],                                            // маленький спинной плавник на горбу
+    [2.6,1.8,3.2, WD, 0,0,4.9], [2.0,0.3,3.0, WD, 0,1.05,4.9], [1.6,1.2,0.6, WD, 0,-0.1,6.7], [2.4,1.9,1.6, WD, 0,0,-4.1],
+    [2.4,0.6,3.6, WB, 0,-1.1,4.6], [2.8,0.4,6.6, WB, 0,-1.25,0], [0.12,0.2,0.2, '#0c0c0c', 1.31,-0.2,4.1], [0.12,0.2,0.2, '#0c0c0c', -1.31,-0.2,4.1],
+    [0.5,0.1,0.3, '#141b22', 0,1.22,3.6], [0.3,0.06,0.2, '#0a0f14', 0,1.26,3.6]];                                 // дыхало
+  for (let i = -2; i <= 2; i++) L.push([0.06,0.62,3.6, '#9aa2a8', i*0.45,-1.12,4.6], [0.06,0.42,6.4, '#9aa2a8', i*0.5,-1.27,0]);   // борозды на брюхе
+  for (const [x,z] of [[0.5,6.0],[-0.5,5.7],[0.2,5.1],[-0.3,4.5],[0.6,4.7],[-0.6,5.3],[0,6.3]]) L.push([0.26,0.18,0.26, '#222b34', x,1.25,z]);   // шишки на морде
+  for (const [x,y,z] of [[1.3,1.3,1.2],[-1.3,1.25,-1.5],[0.8,1.6,-0.8],[-0.7,1.55,2.4],[1.0,1.15,5.5]]) L.push([0.2,0.2,0.2, '#d8d4c8', x,y,z]);   // ракушки
+  for (const [x,y,z] of [[1.51,0.4,0.5],[-1.51,0.2,-1.2],[1.51,-0.3,2.2],[-1.51,0.6,1.8]]) L.push([0.03,0.5,0.9, '#3d4955', x,y,z]);   // пятна на боках
+  for (const s of [1, -1]) L.push([4.2,0.18,0.9, '#d9dde0', s*2.9,-0.9,3.0, 0,s*0.5,-s*0.35], [4.0,0.06,0.8, WD, s*2.85,-0.76,3.05, 0,s*0.5,-s*0.35]);   // длинные грудные плавники
+  return L;
+})();
+const WHALE_TAIL = [[2.0,1.8,2.6, WD, 0,0,-1.3], [1.2,1.0,2.4, WD, 0,0,-3.6], [6.0,0.18,1.6, WD, 0,0.05,-5.2], [6.0,0.1,1.5, '#e8eaec', 0,-0.1,-5.2], [1.4,0.28,1.0, WD, 2.4,0,-5.9], [1.4,0.28,1.0, WD, -2.4,0,-5.9], [1.3,0.1,0.9, '#e8eaec', 2.4,-0.16,-5.9], [1.3,0.1,0.9, '#e8eaec', -2.4,-0.16,-5.9]];
+function buildWhale() { const g = new T.Group(); scene.add(g); fMesh(WHALE_BODY, g); const t = new T.Group(); t.position.set(0, 0, -3.5); g.add(t); fMesh(WHALE_TAIL, t); return { g, tail:t }; }
+
+const GULLS = Array.from({ length:6 }, (_, i) => Object.assign(buildGull(), { i, x:0, y:60, z:0, a:R(0,6.28), r:R(9,17), w:R(0.28,0.45)*(i % 2 ? 1 : -1), h:R(13,21), on:false, flap:R(0,3), px:0, pz:0, yaw:0, k:0 }));
+const DOLPHS = Array.from({ length:4 }, (_, i) => Object.assign(buildDolphin(), { i, x:0, y:-5, z:0, wet:true, yaw:0 }));
+const WHALE = Object.assign(buildWhale(), { on:false, x:0, z:0, y:-8, psi:0, t:0, dive:0, blow:0 });
+const fauna = { podOn:false, podT:0, podSide:1, podNext:25, whaleNext:70, cryT:6 };
+GULLS.forEach(q => q.g.visible = false); DOLPHS.forEach(d => d.g.visible = false); WHALE.g.visible = false;
+function landAround(x, z, r) { for (let a = 0; a < 6.28; a += 0.785) if (lvlAt(x + Math.cos(a)*r, z + Math.sin(a)*r) > 0) return true; return lvlAt(x, z) > 0; }
+const wh0 = d => waveH(d.x, d.z);
+function faunaTexts() { return { gulls:GULLS.filter(q => q.on).length, pod:fauna.podOn, whale:WHALE.on }; }
+function updateFauna(dt) {
+  const inGame = state === 'play' || state === 'pause' || state === 'sinking';
+  if (!inGame) { GULLS.forEach(q => { q.g.visible = false; q.y = 60; }); DOLPHS.forEach(d => d.g.visible = false); WHALE.g.visible = false; fauna.podOn = WHALE.on = false; return; }
+  const day = dayK(), storm = wind.storm || 0, coast = landAround(ship.x, ship.z, 90);
+  // --- чайки: днём кружат над кораблём, у берега их больше; ночью и в сильный шторм улетают
+  const want = day < 0.3 || storm > 0.7 ? 0 : coast ? 6 : storm > 0.35 ? 2 : 3;
+  for (const q of GULLS) {
+    const on = q.on = q.i < want; q.a += q.w*dt; q.flap -= dt;
+    const tgtH = on ? q.h + Math.sin(simT*0.4 + q.i)*1.5 : 70;
+    q.y += (tgtH - q.y)*Math.min(1, dt*(on ? 0.6 : 0.35));
+    q.px = q.x; q.pz = q.z;
+    q.x = ship.x + Math.sin(q.a)*q.r + Math.sin(simT*0.13 + q.i)*3; q.z = ship.z + Math.cos(q.a)*q.r + Math.cos(simT*0.11 + q.i*2)*3;
+    q.g.visible = q.y < 55;
+    if (!q.g.visible) continue;
+    const dx = q.x - q.px, dz = q.z - q.pz; if (dx*dx + dz*dz > 1e-6) q.yaw = Math.atan2(dx, dz);
+    q.g.position.set(q.x, q.y, q.z); q.g.rotation.set(0, q.yaw, 0); q.g.rotateZ(q.w > 0 ? -0.32 : 0.32);
+    if (q.flap < -1.2) q.flap = R(1.5, 4);                                         // то машет, то парит
+    const flapping = q.flap > 0 || q.y < tgtH - 1.5, f = flapping ? Math.sin(simT*9 + q.i)*0.55 : 0.08 + Math.sin(simT*1.3 + q.i)*0.05;
+    q.R.w.rotation.z = f; q.L.w.rotation.z = -f; q.R.o.rotation.z = flapping ? f*0.6 : -0.12; q.L.o.rotation.z = flapping ? -f*0.6 : 0.12;
+  }
+  if (want && state === 'play' && (fauna.cryT -= dt) < 0) { fauna.cryT = R(6, 16); sfx('gull'); }
+  // --- дельфины: стайка иногда догоняет корабль, играет у форштевня и выпрыгивает из воды
+  const spd = Math.hypot(ship.u, ship.v), f = shipFwd(), rr = shipRight();
+  if (!fauna.podOn && simT > fauna.podNext && spd > 1.5 && !coast && state === 'play') {
+    fauna.podOn = true; fauna.podT = 0; fauna.podSide = Math.random() < 0.5 ? 1 : -1;
+    DOLPHS.forEach((d, i) => { d.x = ship.x - f.x*(28 + i*3) + rr.x*fauna.podSide*(6 + i*2); d.z = ship.z - f.z*(28 + i*3) + rr.z*fauna.podSide*(6 + i*2); d.y = -1.5; d.wet = true; d.g.visible = true; });
+  }
+  if (fauna.podOn) {
+    fauna.podT += dt; const leaving = fauna.podT > 38 || coast;
+    for (const d of DOLPHS) {
+      const s = fauna.podSide*(d.i % 2 ? -1 : 1), fo = leaving ? -60 : 12 + d.i*2.4 + Math.sin(simT*0.3 + d.i)*2, lat = leaving ? 45*fauna.podSide : s*(4.6 + d.i*1.3);   // у форштевня, в метрах
+      const tx = ship.x + f.x*fo + rr.x*lat, tz = ship.z + f.z*fo + rr.z*lat;
+      const vx = f.x*ship.u + rr.x*ship.v + (tx - d.x)*0.7, vz = f.z*ship.u + rr.z*ship.v + (tz - d.z)*0.7, sp = Math.hypot(vx, vz);
+      const k = Math.min(1, 9/Math.max(sp, 0.01)); d.x += vx*k*dt; d.z += vz*k*dt;
+      if (!leaving && Math.hypot(d.x - ship.x, d.z - ship.z) > 70) { d.x = ship.x - f.x*30 + rr.x*s*8; d.z = ship.z - f.z*30 + rr.z*s*8; d.y = wh0(d) - 2; }   // отстал — догоняет под водой
+      if (sp > 0.3) d.yaw = Math.atan2(vx, vz);
+      const ph = (simT*0.42 + d.i*0.29) % 1, wh = waveH(d.x, d.z), leap = !leaving && ph < 0.26 ? Math.sin(ph/0.26*Math.PI) : 0;
+      const ny = leaving ? wh - 2.5 : leap > 0 ? wh - 0.35 + leap*1.7 : wh - 0.42 + Math.sin(simT*2 + d.i)*0.12, vy = (ny - d.y)/Math.max(dt, 1e-3);
+      const out = ny > wh; if (out !== !d.wet) { splash(d.x, d.z, 9); d.wet = !out; }
+      d.y = ny; d.g.position.set(d.x, d.y, d.z); d.g.rotation.set(0, d.yaw, 0); d.g.rotateX(-clamp(Math.atan2(vy, Math.max(sp, 2)), -0.8, 0.8));
+      d.tail.rotation.x = Math.sin(simT*(leap > 0 ? 3 : 7) + d.i)*0.32;
+    }
+    if (leaving && fauna.podT > 46) { fauna.podOn = false; fauna.podNext = simT + R(60, 130); DOLPHS.forEach(d => d.g.visible = false); }
+  }
+  // --- кит: изредка всплывает в открытом море в стороне от курса, пускает фонтан, потом ныряет, показав хвост
+  if (!WHALE.on && simT > fauna.whaleNext && state === 'play') {
+    const side = Math.random() < 0.5 ? 1 : -1, d = R(34, 48), fw = R(15, 35);
+    const x = ship.x + rr.x*side*d + f.x*fw, z = ship.z + rr.z*side*d + f.z*fw;
+    if (!landAround(x, z, 30)) Object.assign(WHALE, { on:true, x, z, y:-6, psi:ship.psi + R(-0.4, 0.4), t:0, dive:0, blow:4 });
+    else fauna.whaleNext = simT + 20;
+  }
+  WHALE.g.visible = WHALE.on;
+  if (WHALE.on) {
+    const W = WHALE; W.t += dt;
+    if (!W.dive && (W.t > 38 || Math.hypot(W.x - ship.x, W.z - ship.z) < 16)) W.dive = 0.001;
+    W.x += Math.sin(W.psi)*1.8*dt; W.z += Math.cos(W.psi)*1.8*dt; W.psi += Math.sin(W.t*0.15)*0.02*dt;
+    const wh = waveH(W.x, W.z);
+    let pitch = 0, ty = wh - 0.35 + Math.sin(W.t*0.5)*0.15;
+    if (W.dive) { W.dive += dt; pitch = Math.min(0.55, W.dive*0.12); ty = wh - 0.35 - W.dive*0.75; W.tail.rotation.x = Math.min(0.9, W.dive*0.2); }
+    else W.tail.rotation.x = Math.sin(W.t*0.6)*0.15;
+    W.y += (ty - W.y)*Math.min(1, dt*(W.t < 6 ? 0.6 : 2));
+    W.g.position.set(W.x, W.y, W.z); W.g.rotation.set(0, W.psi, 0); W.g.rotateX(pitch);
+    if (W.t > 2 && W.dive < 6 && Math.random() < dt*3) { const k = R(-4, 5); splash(W.x + Math.sin(W.psi)*k + Math.cos(W.psi)*R(-1.6, 1.6), W.z + Math.cos(W.psi)*k - Math.sin(W.psi)*R(-1.6, 1.6), 5); }   // пена у боков
+    if (!W.dive && W.t > 3 && (W.blow -= dt) < 0) {                                 // фонтан из дыхала
+      W.blow = R(8, 12); const bx = W.x + Math.sin(W.psi)*3.6, bz = W.z + Math.cos(W.psi)*3.6;
+      for (let i = 0; i < 30; i++) spawn(bx, W.y + 1.3, bz, R(-0.5, 0.5), R(5, 9), R(-0.5, 0.5), R(0.9, 1.6), i % 3 ? '#f4f8fb' : '#dbe8f0', false, R(1.2, 2.0));
+      if (state === 'play') sfx('blow');
+    }
+    if (W.dive > 14) { W.on = false; fauna.whaleNext = simT + R(150, 280); }
+  }
+}
 function simTick(dt, now, live, running) {
   if (running) {
     simT += dt;
@@ -8873,6 +9002,7 @@ function frameRest(dt, now, live, running) {
   updatePirates(running ? dt : 0);
   updateBalls(running ? dt : 0);
   updateParts(running ? dt : 0);
+  updateFauna(running ? dt*(ffOn ? FF_K : 1) : 0);
   for (const pg of PEOPLE) { const sc = pg.parent === shipG || pg.parent === foeG || pg.parent === allyG ? pg.userData.base/SHIP_K : pg.userData.base; if (pg.scale.x !== sc) pg.scale.setScalar(sc); }
   drawRopes(); drawAnchor(); updateCellMarks(); updateWarnIcons(); drawFishLine(); updateGalleyFx(); drawParryMarks();
   // камера: следит за матросом; у пушки встаёт позади него и смотрит туда, куда смотрит ствол
