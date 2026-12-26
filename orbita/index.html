@@ -108,6 +108,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;padding:0 1
 .ring-label{position:absolute;font:600 1.7cqi Inter,sans-serif;color:var(--mute);letter-spacing:.02em;left:50%;transform:translateX(-50%)}
 aside{display:flex;flex-direction:column;gap:14px}
 .panel{background:#ffffff0a;border:1px solid var(--line);border-radius:18px;padding:14px}
+.sec2{font:700 13px Unbounded,sans-serif;margin:12px 0 6px;color:#7a4a00}
 .panel h3{font-size:15px;margin-bottom:10px;color:var(--mute)}
 .pl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px;border-radius:12px;transition:background .3s}
 .pl.cur{background:#ffffff12}
@@ -415,7 +416,7 @@ function money(p,d,why){
   p.cash+=d;
   if(p.cash<0){p.debt+=-p.cash;p.cash=0}
   if(d>0&&p.debt>0){const x=Math.min(p.debt,p.cash);p.debt-=x;p.cash-=x}
-  floatMoney(p.id,d);
+  floatMoney(p.id,d,d>0&&/^(продал|получил за|перекупил)/.test(why||''));
   if(why)log(`<b>${esc(p.name)}</b>: ${why} <span class="${d>0?'pos':'neg'}">${d>0?'+':''}${fmt(d)}</span>`);
 }
 function newProf(p){
@@ -526,11 +527,11 @@ async function showDice(vals){
 
 /* ---------- эффекты ---------- */
 function anchor(id){const t=$('#t-'+id);if(!t)return[innerWidth/2,innerHeight/2];const r=t.getBoundingClientRect();return[r.left+r.width/2,r.top]}
-function floatMoney(id,d){
-  fxPub({k:'money',pid:id,d});
+function floatMoney(id,d,sale){
+  fxPub({k:'money',pid:id,d,sale:!!sale});
   const[x,y]=anchor(id),e=document.createElement('div');e.className='float';e.textContent=(d>0?'+':'')+fmt(d);e.style.color=d>0?'var(--good)':'var(--bad)';e.style.left=(x-40)+'px';e.style.top=(y-20)+'px';document.body.append(e);setTimeout(()=>e.remove(),1500);
   const row=$('#pl-'+id);if(row){row.classList.remove('flash');void row.offsetWidth;row.classList.add('flash')}
-  if(d>0){flyBills(x,y,d);coins(x,y,Math.min(8,3+Math.round(d/2000)));sfx('coin')}else sfx('bad');
+  if(d>0){flyBills(x,y,d);coins(x,y,Math.min(8,3+Math.round(d/2000)));sfx(sale?'sale':'coin')}else sfx('spend');
 }
 const DEN=[[100000,'#b9d7ff'],[10000,'#ff8f8f'],[5000,'#ffd36b'],[1000,'#ff9fd0'],[500,'#e8c8ff'],[100,'#ffb36b'],[50,'#fff19a'],[10,'#f4f1e6']];
 const billHTML=(v,c)=>`<span class="bill" style="--bc:${c}" data-v="${v>=1000?kShort(v):v}"></span>`;
@@ -563,7 +564,9 @@ function sfx(k){
   const noise=(d,v,at=0,f=2000)=>{const b=AC.createBuffer(1,AC.sampleRate*d,AC.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*(1-i/a.length);const s=AC.createBufferSource(),g=AC.createGain(),fl=AC.createBiquadFilter();fl.type='bandpass';fl.frequency.value=f;s.buffer=b;g.gain.value=v;s.connect(fl).connect(g).connect(AC.destination);s.start(t+at)};
   if(k==='dice')for(let i=0;i<7;i++)noise(.05,.5,i*.09+Math.random()*.03,1500+Math.random()*2000);
   if(k==='step')tone(660,.06,'triangle',.06);
-  if(k==='coin'){tone(1320,.12,'sine',.1);tone(1760,.2,'sine',.08,.07)}
+  if(k==='coin'){tone(1320,.12,'sine',.1);tone(1760,.18,'sine',.08,.07);tone(2349,.22,'sine',.05,.14)}
+  if(k==='sale'){noise(.03,.6,0,4500);noise(.03,.5,.07,3800);tone(1568,.18,'triangle',.08,.1);tone(2093,.6,'sine',.11,.2);tone(2637,.6,'sine',.08,.2);[0,.05,.1,.16].forEach((a,i)=>tone(1800+i*260,.08,'sine',.05,.3+a))}
+  if(k==='spend'){tone(1480,.09,'triangle',.08);tone(1180,.09,'triangle',.07,.07);tone(880,.12,'triangle',.06,.14);tone(620,.16,'triangle',.05,.22);tone(140,.18,'sine',.12,.24)}
   if(k==='card')noise(.25,.35,0,3500);
   if(k==='bad')tone(180,.25,'sawtooth',.05);
   if(k==='win')[523,659,784,1047,1319].forEach((f,i)=>tone(f,.35,'triangle',.1,i*.11));
@@ -822,7 +825,7 @@ async function maybeExit(p){
   if(S.phase!=='play'||!canExit(p))return;
   confetti();
   await info('Вы вырвались из круга будней!',`${esc(p.name)}, пассивный доход ${fmt(passive(p))} покрывает жизнь без работы. Малые и большие бизнесы остаются в круге будней, а их доход становится вашей базой на орбите свободы. Квартиры, акции и земля остаются у вас — их можно продать на «Рынке».`,[['ok','На орбиту свободы!','btn-gold']]);
-  p.base=passive(p);p.assets=p.assets.filter(a=>a.k!=='sbiz'&&a.k!=='bbiz');p.ring='out';p.pos=0;p.fired=0;
+  p.base=passive(p);p.baseItems=p.assets.filter(a=>a.k==='sbiz'||a.k==='bbiz').map(a=>({n:a.n,inc:a.inc||0}));p.assets=p.assets.filter(a=>a.k!=='sbiz'&&a.k!=='bbiz');p.ring='out';p.pos=0;p.fired=0;
   log(`<b>${esc(p.name)}</b> выходит на орбиту свободы с базой ${fmt(p.base)}`);
   renderTokens(p.id);buildDice(2);commit();
 }
@@ -851,7 +854,7 @@ function renderUI(){
     const inn=q.ring==='in';
     const bars=inn?[[passive(q)/m.exitP,`Пассив ${fmt(passive(q))} из ${fmt(m.exitP)}`],[q.cash/m.exitC,`Наличные ${fmt(q.cash)} из ${fmt(m.exitC)}`]]:[[outIncome(q)/m.win,`Доход ${fmt(outIncome(q))} из ${fmt(m.win)}`],[q.cash/dreamCost(q),`На мечту ${fmt(q.cash)} из ${fmt(dreamCost(q))}`]];
     return `<div class="pl ${k===S.cur?'cur':''}" id="pl-${q.id}" style="--pc:${q.color}"><span class="dot">${esc(q.name[0]||'?')}</span><span class="nm">${esc(q.name)} <small>${esc(q.prof.n)}${inn?'':' · орбита свободы'}</small></span><span class="cash">${fmt(q.cash)}</span>
-      <div class="meta"><span>${inn?'Поток':'Доход'} <b class="${(inn?flow(q):outIncome(q))>=0?'pos':'neg'}">${fmt(inn?flow(q):outIncome(q))}</b></span>${q.debt?`<span class="neg">Долг ${fmt(q.debt)}</span>`:''}${q.fired?`<span>Сокращение: ${q.fired}</span>`:''}${q.kids?`<span>Дети: ${q.kids}</span>`:''}</div>
+      <div class="meta"><span>${inn?'Поток':'Доход'} <b class="${(inn?flow(q):outIncome(q))>=0?'pos':'neg'}">${fmt(inn?flow(q):outIncome(q))}</b></span>${q.debt?`<span class="neg">Долг ${fmt(q.debt)}</span>`:''}${q.fired?`<span>Сокращение: ${q.fired}</span>`:''}${q.kids?`<span>Дети: ${q.kids}</span>`:''}${!inn?`<span>Дел на орбите: ${ownedBy(q.id).length}</span>`:''}</div>
       <div class="prog">${bars.map(([v,t])=>`<div title="${t}" aria-label="${t}"><i style="width:${Math.max(0,Math.min(100,v*100)).toFixed(0)}%"></i></div>`).join('')}</div></div>`}).join('');
   // баланс
   {const p=viewer();const inn=p.ring==='in';
@@ -868,8 +871,13 @@ function renderUI(){
   }
   h+=`<tr><td>Наличные</td><td style="color:#8a5a00;font-weight:700">${fmt(p.cash)}</td></tr>${p.debt?`<tr><td>Долг</td><td class="neg">${fmt(p.debt)}</td></tr>`:''}</table>`;
   h+=billsHTML(p.cash);
+  if(!inn){const own=ownedBy(p.id),bi=p.baseItems||[];
+    if(own.length)h+=`<p class="sec2">Владения на орбите свободы</p><div class="assets">${own.map(i=>{const o=OUTER[i],lv=(S.own[i]||{}).lvl||1;return `<div class="asset" style="--tc:${o.t==='risk'?'var(--c-risk)':'var(--c-biz)'}"><span class="tag">${o.t==='risk'?'РИСК':'ДЕЛО'}</span><span class="grow">${esc(o.n)}${lv>1?` · перекуплено ×${lv}`:''} · <span class="pos">+${fmt(sc(o.i))}</span> за круг</span></div>`}).join('')}</div>`;
+    else h+=`<p class="note">На орбите свободы у вас пока нет дел. Покупайте их на синих и фиолетовых клетках.</p>`;
+    if(bi.length)h+=`<p class="sec2">Бизнесы из круга будней (дают базу)</p><div class="assets">${bi.map(a=>`<div class="asset" style="--tc:var(--c-deal)"><span class="tag">БАЗА</span><span class="grow">${esc(a.n)} · <span class="pos">+${fmt(a.inc)}</span></span></div>`).join('')}</div>`;
+    if(p.assets.length)h+=`<p class="sec2">Остальные активы</p>`}
   if(p.assets.length)h+=`<div class="assets">${p.assets.map(a=>`<div class="asset" style="--tc:${TAGC[a.k]}"><span class="tag">${a.code||TAGN[a.k]}</span><span class="grow">${esc(a.n)}${a.k==='stock'?` · ${a.qty} шт. по ${fmt(a.avg)}`:''}${a.inc?` · <span class="pos">+${fmt(a.inc)}</span>`:''}${a.loan?` · кредит ${fmt(a.loan)}`:''}</span>${a.loan&&!B&&S.phase==='play'?`<button data-pay="${a.id}" ${p.cash<a.loan?'disabled':''}>Погасить</button>`:''}</div>`).join('')}</div>`;
-  else h+=`<p class="note">Пока нет активов. Ищите сделки на зелёных клетках.</p>`;
+  else if(inn)h+=`<p class="note">Пока нет активов. Ищите сделки на зелёных клетках.</p>`;
   if(inn){const ck=[[passive(p)>=m.exitP,`пассив от ${fmt(m.exitP)}`],[p.cash>=m.exitC,`наличные от ${fmt(m.exitC)}`],[!loans(p)&&!p.debt,'нет кредитов и долгов']];h+=`<p class="note">Выход на орбиту свободы: ${ck.map(([ok,t])=>`<span class="${ok?'pos':''}">${ok?'✓':'○'} ${t}</span>`).join(', ')}.</p>`}
   else h+=`<p class="note">Победа: доход от ${fmt(m.win)} и попадание на свою мечту с ${fmt(dreamCost(p))} наличными.</p>`;
   $('#sheet').innerHTML=h;}
@@ -1015,7 +1023,7 @@ function clientMsg(m){
 function applyFx(m){
   if(m.k==='dice')showDice(m.vals);
   if(m.k==='hop'){const q=pById(m.pid);if(q){q.ring=m.ring;q.pos=m.pos;renderTokens(q.id);sfx('step')}}
-  if(m.k==='money')floatMoney(m.pid,m.d);
+  if(m.k==='money')floatMoney(m.pid,m.d,m.sale);
   if(m.k==='pay')payPop(m);
   if(m.k==='deck')pulseDeck(m.d);
   if(m.k==='lit')lit(m.ring,m.i);
