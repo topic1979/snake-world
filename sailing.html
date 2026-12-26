@@ -1148,7 +1148,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-14';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-15';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -9196,13 +9196,13 @@ function frameRest(dt, now, live, running) {
   if (walkFpOn && !scopeFp && !gunSt) {
     // от первого лица: глаза матроса, ходишь по палубе и по берегу
     sailor.g.getWorldPosition(_fe); _fe.y += 0.92;
-    const a = fpWalkYaw + fpLook*0.8;
+    const a = fpWalkYaw - fpLook*0.8;            // стик вправо — взгляд вправо
     fpCam.position.copy(_fe);
     fpCam.lookAt(_fe.x + Math.sin(a)*10, _fe.y - 1.1, _fe.z + Math.cos(a)*10);
     ftx = _fe.x + Math.sin(a)*8; ftz = _fe.z + Math.cos(a)*8;
   } else if (scopeFp) {
     // подзорная труба с марса: узкий угол — дальний корабль виден крупно, ←/→ — осмотр по кругу
-    const a = scopeYaw + fpLook*0.6;
+    const a = scopeYaw - fpLook*0.6;
     shipG.localToWorld(_fe.set(0, NEST_Y + 0.95/SHIP_K, 0.5)); _fe.x += Math.sin(a)*0.9; _fe.z += Math.cos(a)*0.9;     // глаз у топа мачты, чуть впереди неё
     fpCam.position.copy(_fe);
     fpCam.lookAt(_fe.x + Math.sin(a)*120, _fe.y - 3.2, _fe.z + Math.cos(a)*120);
@@ -9210,7 +9210,7 @@ function frameRest(dt, now, live, running) {
     scopeSpot(a);
   } else if (helmFp) {
     shipG.localToWorld(_fe.set(STN.helm.x, deckY(STN.helm.z) + 1.75/SHIP_K, STN.helm.z - 0.2));
-    const f = shipFwd(), a = Math.atan2(f.x, f.z) + fpLook;
+    const f = shipFwd(), a = Math.atan2(f.x, f.z) - fpLook;
     fpCam.position.copy(_fe);
     fpCam.lookAt(_fe.x + Math.sin(a)*30, _fe.y - 0.6, _fe.z + Math.cos(a)*30);
     ftx = _fe.x + Math.sin(a)*20; ftz = _fe.z + Math.cos(a)*20;
