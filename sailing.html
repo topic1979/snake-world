@@ -1148,7 +1148,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-20';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-21';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -2575,6 +2575,7 @@ const _av = new T.Vector3(), _fv = new T.Vector3();
 
 function resetGame() {
   WRECKS.forEach(w => { w.done = false; w.seen = false; }); crew.dive = null;
+  Object.assign(castaway, { on:false, n:0, isl:-1, tip:null, told:false, told2:false, seen:false, saved:0, next:(typeof simT === 'number' ? simT : 0) + 240 });
   const p = PORTS[0];
   const side = 1, c = p.local(MOOR_A, side*(PIER.W/2 + 2.22*SHIP_K + 0.35));
   Object.assign(ship, { x:c.x, z:c.z, psi:p.ang, u:0, v:0, r:0, rudder:0, yard:0, area:0, areaT:0, hull:100, sail:100,
@@ -3669,6 +3670,8 @@ function drawMini() {
     g.fillStyle = '#1b1030'; g.fillRect(Math.round(X(foe.x))-2, Math.round(Z(foe.z))-2, 5, 5);
     g.fillStyle = blink ? '#ff3b3b' : '#ffffff'; g.fillRect(Math.round(X(foe.x))-1, Math.round(Z(foe.z))-1, 3, 3);
   }
+  if (castaway.on && (castaway.seen || castaway.told)) { const cx = Math.round(clamp(X(castaway.x), 3, 124)), cz = Math.round(clamp(Z(castaway.z), 3, 124)); g.fillStyle = blink ? '#ffcc55' : '#ff7a1a'; g.fillRect(cx - 1, cz - 3, 3, 3); g.fillStyle = '#d8d2c8'; g.fillRect(cx, cz - 6, 1, 3); }
+  if (castaway.tip) { const tx = Math.round(clamp(X(castaway.tip.x), 3, 124)), tz = Math.round(clamp(Z(castaway.tip.z), 3, 124)); g.fillStyle = '#141414'; g.fillRect(tx - 2, tz - 2, 5, 5); g.fillStyle = blink ? '#ff3b3b' : '#ffffff'; g.fillRect(tx - 1, tz - 1, 1, 1); g.fillRect(tx + 1, tz - 1, 1, 1); g.fillRect(tx, tz + 1, 1, 1); }
   for (const w of WRECKS) if (w.seen) { const wx = Math.round(X(w.x)), wz = Math.round(Z(w.z)); if (wx > 2 && wx < 125 && wz > 2 && wz < 125) { g.fillStyle = w.loot && !w.done ? '#d9b45a' : '#8a8478'; g.fillRect(wx, wz - 2, 1, 4); g.fillRect(wx - 2, wz, 5, 1); } }
   for (const m of ship.maps || []) if (!m.found) { g.fillStyle = blink ? '#ff3b3b' : '#7a1010'; const mx = Math.round(clamp(X(m.x), 3, 124)), mz = Math.round(clamp(Z(m.z), 3, 124)); for (let k=-2;k<=2;k++) { g.fillRect(mx + k, mz + k, 1, 1); g.fillRect(mx + k, mz - k, 1, 1); } }
   if (ally.on && ally.st !== 'sinking') { const ax = Math.round(clamp(X(ally.x), 2, 125)), az = Math.round(clamp(Z(ally.z), 2, 125)); g.fillStyle = '#1b1030'; g.fillRect(ax-2, az-2, 5, 5); g.fillStyle = '#8be04e'; g.fillRect(ax-1, az-1, 3, 3); }
@@ -4119,6 +4122,7 @@ function landPrompt(E) {
   return '<b>' + E + '</b> КУПИТЬ ' + GOODS[p.sells].name + ' ' + priceBuy(p);
 }
 function landInteract() {
+  if (castAct()) return;
   if (wildAct()) return;
   const sp = landSpot();
   if (!sp) { toastL(crew.carry ? 'Ящик продают на складе у крана или кладут в трюм' : 'Тут ничего нет. Склад — у крана на причале, корабль — у причала', '', 1800); return; }
@@ -5321,6 +5325,7 @@ const foeGuns = foeParts.guns.map(() => ({ recoil:0, elev:0.3, rust:0.5, broken:
 const foe = { on:false, x:0, z:0, psi:0, vx:0, vz:0, hull:100, sail:100, state:'hunt', reload:[0,0], sink:0, heel:0, roll:0, pitch:0,
   area:1, yard:0, desPsi:0, tgtSpd:0, stuck:0, F:{ x:0, z:0 }, salvo:[], portWarn:0 };
 let foeTimer = 30;
+var foeTip = null;      // наводка спасённого: пират с награбленным у отметки
 
 // ================= Репутация и флаги =================
 // Флаг корабля: ТОРГОВЫЙ, ВЕСЁЛЫЙ РОДЖЕР или каперская грамота Англии/Испании.
@@ -5519,20 +5524,20 @@ const freeWater = (x, z) => x > 12 && z > 12 && x < WS-12 && z < WS-12 && lvlAt(
 function spawnFoe() {
   for (let k=0;k<40;k++) {
     const d = R(150, 185);                       // сначала далеко на горизонте
-    const x = ship.x + Math.sin(ship.psi + R(-1.2,1.2))*d, z = ship.z + Math.cos(ship.psi + R(-1.2,1.2))*d;
+    const x = foeTip ? foeTip.x + R(-25, 25) : ship.x + Math.sin(ship.psi + R(-1.2,1.2))*d, z = foeTip ? foeTip.z + R(-25, 25) : ship.z + Math.cos(ship.psi + R(-1.2,1.2))*d;
     if (!freeWater(x, z) || PORTS.some(p => Math.hypot(p.o.x - x, p.o.z - z) < 45)) continue;
     let ok = true;
     for (let t=0;t<12 && ok;t++) { const aa = t/12*Math.PI*2; for (const rr of [4, 8]) if (!freeWater(x + Math.sin(aa)*rr, z + Math.cos(aa)*rr)) ok = false; }
     if (!ok) continue;
     // кто это: пират, патруль или торговец, и чей
     const rp = Math.random(), pir = (ship.flag === 'pirate' ? 0.2 : 0.45) + (huntWants('pirate') ? 0.25 : 0);     // поручение на пирата — пираты чаще
-    let kind = rp < pir ? 'pirate' : rp < pir + (1 - pir)*0.45 ? 'navy' : 'trader';
+    let kind = foeTip ? 'pirate' : rp < pir ? 'pirate' : rp < pir + (1 - pir)*0.45 ? 'navy' : 'trader';
     if (kind === 'navy' && huntWants('trader') && Math.random() < 0.5) kind = 'trader';
     let nat = 'brd';
     if (kind !== 'pirate') { const np = PORTS.filter(q => q.nat !== 'brd').sort((a, b) => Math.hypot(a.o.x - x, a.o.z - z) - Math.hypot(b.o.x - x, b.o.z - z))[0]; nat = Math.random() < 0.6 ? np.nat : CIVIL[Math.floor(Math.random()*3)]; }
     const pass = Math.atan2(ship.x + R(-18, 18) - x, ship.z + R(-18, 18) - z);
     Object.assign(foe, { on:true, x, z, psi:pass, vx:0, vz:0, hull:100, sail:100, state:'hunt', sink:0, area:1, stuck:0, salvo:[], reload:[R(3,5), R(3,5)],
-      kind, nat, provoked:false, route:pass, paid:false, lvl:rollFoeLvl(kind), known:false });
+      kind, nat, provoked:false, route:pass, paid:false, lvl:rollFoeLvl(kind), known:false, rich:!!foeTip });
     foe.hostile = foeHostile();
     foe.state = foe.kind === 'trader' ? (traderAfraid() ? 'flee' : 'pass') : foe.hostile ? 'hunt' : 'pass';
     if (foe.state === 'hunt') foe.psi = Math.atan2(ship.x - x, ship.z - z);
@@ -5568,6 +5573,7 @@ function foeSunk() {
   if (crew.onFoe) swimBack(false);
   gold += 35; floatText('+35 ЗОЛОТА', '#ffd84a'); sfx('coin');
   teamXP(8 + 2*(foe.lvl || 1), 'sink');
+  if (foe.rich) { gold += 90; floatText('+90 ЗОЛОТА', '#ffd84a'); toast('С обломков пирата выловили сундук награбленного: +90 золота', 'good', 3600); }
   const L = lootSupplies(foe.kind, 'sink');
   toast(foeName(true) + ' идёт ко дну! Выловили с обломков 35 золота.' + lootText(L), 'good', 4600);
   partsHint();
@@ -6554,7 +6560,8 @@ function gunCraft(s, dt, who) {
 }
 function captureFoe() {
   foe.state = 'captured'; foeParts.flag.visible = false;
-  const loot = (foe.kind === 'trader' ? 40 : foe.kind === 'navy' ? 120 : 90) + Math.round(R(0, 40)); gold += loot; floatText('+' + loot + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
+  const loot = (foe.kind === 'trader' ? 40 : foe.kind === 'navy' ? 120 : 90) + Math.round(R(0, 40)) + (foe.rich ? 150 : 0); gold += loot; floatText('+' + loot + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
+  if (foe.rich) toast('В трюме пирата сундуки награбленного: добыча вдвое', 'good', 3600);
   const own = foe.kind === 'trader' ? (PORTS.find(q => q.nat === foe.nat) || PORTS[0]).sells : GKEY[Math.floor(Math.random()*GKEY.length)];
   const good = ship.cargo.length ? ship.cargo[0].good : own;
   let n = 0; const nMax = foe.kind === 'trader' ? 4 : 2; while (n < nMax && addCargo(good)) n++;
@@ -7056,6 +7063,7 @@ function mateEvent(m, msg) {
     const st = m.st && m.st.by === m ? m.st : null;
     switch (msg.k) {
       case 'fire': { const g = msg.g | 0; if (st && st.gun === g) fireGun(GUNS[g], m); break; }
+      case 'cast': if (m.onLand && Math.hypot(castaway.x - m.x, castaway.z - m.z) < 4) { const r = castRescue(m); if (r && r.gift) castMsg(r.gift); else if (r && r.short) toast('Спасённому нужны еда и вода, а в припасах меньше 3', 'warn', 2500); } break;
       case 'wreck': if (!m.onLand) { const r = wreckLoot(msg.i | 0, m); if (r && r.got) toast('Матрос достал со дна: ' + r.got.join(', '), 'good', 3000); } break;
       case 'wild': if (m.onLand && ['boar','goat','wood','herb'].includes(msg.r)) wildReward(msg.r, m); break;
       case 'krAtk': if (!m.onFoe && !m.onLand && !m.onAlly) krStrike(m); break;
@@ -7161,7 +7169,7 @@ function sendSnap() {
     fg:foe.on ? foeGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     pi:foe.on ? pirates.map(p => [r2(p.x), r2(p.z), r2(p.face), p.hp, p.alive ? 1 : 0, r2(p.atk), p.moving ? 1 : 0, r2(p.wind || 0)]) : 0,
     ba:balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner === 'me' ? 1 : b.owner === 'ally' ? 2 : 0]),
-    kr:krWire(), es:escWire(), wr:wrWire(), al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
+    kr:krWire(), es:escWire(), wr:wrWire(), cw:cwWire(), al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     bo:[boat.out ? 1 : 0, r3(boat.ang), r2(boat.prog), boat.rowing ? 1 : 0],
     po:PORTS.map(p => { const c = p.crane; return [r2(c.yaw), r2(c.trol), r2(c.drop), c.carried.visible && c.task ? c.task.good : '', p.price, c.task ? 1 : 0, c.queue.length, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).map(g => GKEY.indexOf(g)).join('')]; }),
     bv:BUILD, sl:r2(ship.sailLoad || 0), fs:FISH_SLOTS().map(q => [q.act ? 1 : 0, r2(q.x), r2(q.z), FISH_ST.indexOf(q.fst || 'idle'), r2(q.ft || 0), r2(q.prog || 0), r2(q.tens || 0), r2(q.surge || 0)]), jb:jobWire(), tm:mapWire(), sb:ship.shore ? [r2(ship.shore.x), r2(ship.shore.z)] : 0, an:ship.anchor ? 1 : 0, ad:ship.anchorDown ? 1 : 0,
@@ -7373,7 +7381,7 @@ function applySnap(S0) {
     if (throwSt && throwSt.cand.bl.foe) throwSt = null;
   }
   applyAllyWire(S0.al, S0.ag, now);
-  applyKrWire(S0.kr); applyWrWire(S0.wr);
+  applyKrWire(S0.kr); applyWrWire(S0.wr); applyCwWire(S0.cw);
   applyEscWire(S0.es);
   // ядра: новые — выстрел, пропавшие раньше воды — попадание
   const seen = new Set();
@@ -8640,6 +8648,8 @@ function applyMapWire(a) {
 }
 // крест на большой карте
 function drawMapMarks(g, s) {
+  if (castaway.on && (castaway.seen || castaway.told)) { const x = Math.round(castaway.x*s), z = Math.round(castaway.z*s); g.fillStyle = '#ff7a1a'; g.beginPath(); g.arc(x, z, 4, 0, 6.283); g.fill(); g.fillStyle = '#8a4a10'; g.fillText('ДЫМ: ЧЕЛОВЕК', x, z - 9); }
+  if (castaway.tip) { const x = Math.round(castaway.tip.x*s), z = Math.round(castaway.tip.z*s); g.fillStyle = '#141414'; g.beginPath(); g.arc(x, z, 6, 0, 6.283); g.fill(); g.fillStyle = '#fff'; g.fillRect(x - 3, z - 2, 2, 2); g.fillRect(x + 1, z - 2, 2, 2); g.fillStyle = '#8a1f1f'; g.fillText('ПИРАТ С ДОБЫЧЕЙ', x, z - 11); }
   for (const w of WRECKS) { if (!w.seen) continue; const x = Math.round(w.x*s), z = Math.round(w.z*s); g.fillStyle = w.done || !w.loot ? '#6b6458' : '#b08a3a'; g.fillRect(x - 1, z - 6, 2, 10); g.fillRect(x - 5, z - 3, 10, 2); g.fillStyle = '#5a4a34'; g.fillText(w.done ? 'ОБЛОМКИ' : '«' + w.name + '»', x, z + 14); }
   for (const m of ship.maps || []) {
     if (m.found) continue;
@@ -8708,7 +8718,7 @@ function saveGame(why) {
     wind:{ th:r3(wind.th), base:r2(wind.base) },
     ports:PORTS.map(p => [p.seen ? 1 : 0, p.price, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).slice()]), market:Math.round(MARKET.t),
     fog:fogPack(), seq:[jobSeq, mapSeq],
-    bots:bots.map(b => b.role.id), hints:Object.keys(hintFlags), ally:allySave(), wr:wrWire(), wrs:WRECKS.map(w => w.seen ? 1 : 0).join(''),
+    bots:bots.map(b => b.role.id), hints:Object.keys(hintFlags), ally:allySave(), wr:wrWire(), wrs:WRECKS.map(w => w.seen ? 1 : 0).join(''), cw:{ on:castaway.on, isl:castaway.isl, x:castaway.x, z:castaway.z, n:castaway.n, next:Math.round(castaway.next - simT), tip:castaway.tip, saved:castaway.saved, seen:castaway.seen, told:castaway.told },
     me:{ hp:crew.hp, lvl:crew.lvl, xp:crew.xp, leg:crew.leg, arm:crew.arm, eye:crew.eye || '', bleed:crew.bleed ? 1 : 0, stump:crew.stump ? 1 : 0, tq:Math.round(crew.tq) },
     place:(() => { const ms = mooredState(); if (ms.p) return ms.p.name; const np = PORTS.slice().sort((a, b) => Math.hypot(a.o.x - ship.x, a.o.z - ship.z) - Math.hypot(b.o.x - ship.x, b.o.z - ship.z))[0]; return 'МОРЕ У ' + np.name; })(),
   };
@@ -8770,6 +8780,7 @@ function loadGame() {
     if (Array.isArray(s.hints)) s.hints.forEach(k => hintFlags[k] = true);
     if (sc !== 1 && s.ally && typeof s.ally === 'object') { s.ally.x = Number(s.ally.x)*sc; s.ally.z = Number(s.ally.z)*sc; }
     allyLoad(s.ally);
+    if (s.cw && typeof s.cw === 'object') { const c = s.cw; castaway.on = !!c.on && inW(c.x | 0, c.z | 0); castaway.isl = c.isl | 0; castaway.x = num(c.x, 0, 0, WS); castaway.z = num(c.z, 0, 0, WS); castaway.n = c.n | 0; castaway.next = simT + num(c.next, 240, 0, 3600); castaway.saved = c.saved | 0; castaway.seen = !!c.seen; castaway.told = !!c.told; castaway.tip = c.tip && isFinite(c.tip.x) && isFinite(c.tip.z) ? { x:num(c.tip.x, 0, 0, WS), z:num(c.tip.z, 0, 0, WS) } : null; }
     applyWrWire(s.wr); if (typeof s.wrs === 'string') WRECKS.forEach((w, k) => { if (s.wrs[k] === '1') w.seen = true; });
     if (s.me) { crew.lvl = Math.round(num(s.me.lvl, 1, 1, 20)); crew.xp = Math.round(num(s.me.xp, 0, 0, 9999)); const L = ['', 'lost', 'peg'], A = ['', 'lost', 'hook']; Object.assign(crew, { hp:Math.round(num(s.me.hp, 10, 1, 20)), leg:L.includes(s.me.leg) ? s.me.leg : '', arm:A.includes(s.me.arm) ? s.me.arm : '', eye:s.me.eye === 'lost' ? 'lost' : '', bleed:!!s.me.bleed, stump:!!s.me.stump, tq:num(s.me.tq, 0, 0, 150), bleedT:0 }); }
     camPos.x = ship.x; camPos.z = ship.z;
@@ -9580,6 +9591,146 @@ function updateWrecks(dt) {
 }
 function wrWire() { return WRECKS.map(w => w.done ? 1 : 0).join(''); }
 function applyWrWire(s) { if (typeof s !== 'string') return; for (let k = 0; k < WRECKS.length; k++) if (s[k] === '1' && !WRECKS[k].done) { WRECKS[k].done = true; bigMapCache = ''; } }
+// ================= Выброшенные на остров =================
+// Время от времени на необитаемом острове оказывается моряк с разбитого корабля: машет руками у шалаша, жжёт сигнальный костёр — столб дыма видно издалека.
+// В порту о дыме рассказывают с курсом. Высадись, подойди и нажми E: дай ему еды и воды (по 3).
+// В благодарность он отдаёт карту клада или наводку на пирата с полным трюмом награбленного — его отметка появляется на карте.
+const CAST_LOOK = { shirt:'#cbbf9f', stripes:'', patches:'#8a7a5a', pants:'#6a5a44', band:'#9a8a70', skin:'#c9915e', hair:'#3a2a18', beard:true, boot:'#4a3424' };
+var castaway = { on:false, n:0, isl:-1, x:0, z:0, next:240, tip:null, told:false, seen:false, saved:0 };
+const CAST = (() => {
+  const g = new T.Group(); scene.add(g); g.visible = false;
+  const man = buildSailor(g, CAST_LOOK);
+  [man.sword, man.hilt, man.box].forEach(o => { if (o) o.visible = false; });       // без сабли: всё потерял при крушении
+  const camp = new T.Group(); g.add(camp);
+  const leaf = new T.MeshLambertMaterial({ color:'#5f8a3a' }), leafD = new T.MeshLambertMaterial({ color:'#4a6e2c' }), pole = lam(TX.wood, '#7a5a3a'), ash = lam(null, '#3a3430');
+  // шалаш из жердей и пальмовых листьев
+  const hut = new T.Group(); hut.position.z = -1.6; camp.add(hut);
+  for (const x of [-0.9, 0.9]) { const p = new T.Mesh(box(0.1, 1.6, 0.1), pole); p.position.set(x, 0.75, 0); p.rotation.x = -0.35; hut.add(p); }
+  const ridge = new T.Mesh(box(2.0, 0.1, 0.1), pole); ridge.position.set(0, 1.45, 0.27); hut.add(ridge);
+  for (let k = 0; k < 6; k++) { const l = new T.Mesh(box(0.36, 0.05, 1.7), k % 2 ? leaf : leafD); l.position.set(-0.85 + k*0.34, 0.85, -0.25); l.rotation.x = 0.95; hut.add(l); }
+  // сигнальный костёр: брёвна шалашиком, огонь, угли
+  const fire = new T.Group(); fire.position.set(1.5, 0, 0.6); camp.add(fire);
+  for (let k = 0; k < 5; k++) { const lg = new T.Mesh(box(0.1, 0.8, 0.1), pole); const a = k/5*6.283; lg.position.set(Math.cos(a)*0.18, 0.3, Math.sin(a)*0.18); lg.rotation.set(Math.sin(a)*0.45, 0, -Math.cos(a)*0.45); fire.add(lg); }
+  const ring = new T.Mesh(box(0.9, 0.06, 0.9), ash); ring.position.y = 0.03; fire.add(ring);
+  const flameM = new T.MeshBasicMaterial({ color:'#ffb347', transparent:true, opacity:0.9 }), flame2 = new T.MeshBasicMaterial({ color:'#ff6a1a', transparent:true, opacity:0.85 });
+  const fl1 = new T.Mesh(box(0.3, 0.5, 0.3), flame2); fl1.position.y = 0.3; fire.add(fl1);
+  const fl2 = new T.Mesh(box(0.18, 0.4, 0.18), flameM); fl2.position.y = 0.5; fire.add(fl2);
+  // камни «SOS» не выкладываем — достаточно дыма; рядом пустой бочонок и обломок мачты
+  const bar = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.7, 10), lam(TX.wood, '#6b4a2c')); bar.position.set(-1.6, 0.35, 0.4); camp.add(bar);
+  const mast = new T.Mesh(box(0.22, 0.22, 2.6), pole); mast.position.set(-0.4, 0.11, 1.4); mast.rotation.y = 0.5; camp.add(mast);
+  return { g, man, fire, fl1, fl2, items:[hut, fire, bar, mast], key:'' };
+})();
+function castSpot(i) {
+  const is = ISL[i];
+  for (let k = 0; k < 220; k++) {
+    const a = Math.random()*6.283, r = is.r*(0.4 + Math.random()*0.65), x = Math.round(is.x + Math.cos(a)*r), z = Math.round(is.z + Math.sin(a)*r);
+    if (!inW(x, z) || lvlAt(x, z) !== 1 || rocky[LI(x, z)] || landBlocked(x, z)) continue;
+    let water = false; for (let dx = -3; dx <= 3 && !water; dx++) for (let dz = -3; dz <= 3; dz++) if (lvlAt(x + dx, z + dz) === 0) { water = true; break; }
+    if (!water) continue;
+    if (lvlAt(x + 1.5, z + 0.6) !== 1 || landBlocked(x + 1.5, z + 0.6) || lvlAt(x, z - 1.6) > 2) continue;          // костёр — рядом на том же берегу
+    return { x, z };
+  }
+  return null;
+}
+function castPlace() {
+  const cand = ISL.map((is, i) => i).filter(i => !PORT_ISL.has(i) && !ISL[i].rock && ISL[i].r >= 3);
+  const near = cand.filter(i => { const d = Math.hypot(ISL[i].x - ship.x, ISL[i].z - ship.z); return d > 250 && d < 1000; });
+  const pool = near.length ? near : cand;
+  for (let k = 0; k < 30; k++) {
+    const i = pool[Math.floor(Math.random()*pool.length)], sp = castSpot(i);
+    if (!sp) continue;
+    Object.assign(castaway, { on:true, n:castaway.n + 1, isl:i, x:sp.x, z:sp.z, told:false, seen:false });
+    bigMapCache = '';
+    return true;
+  }
+  return false;
+}
+// отметка наводки на пирата — на открытой воде в стороне от портов
+function castTip() {
+  for (let k = 0; k < 40; k++) {
+    const a = Math.random()*6.283, d = R(400, 800), x = ship.x + Math.sin(a)*d, z = ship.z + Math.cos(a)*d;
+    if (!freeWater(x, z) || landAround(x, z, 40) || PORTS.some(p => Math.hypot(p.o.x - x, p.o.z - z) < 150)) continue;
+    castaway.tip = { x, z }; bigMapCache = ''; return true;
+  }
+  return false;
+}
+// у капитана: накормить и забрать благодарность
+function castRescue(who) {
+  if (!castaway.on) return null;
+  if (net.client) { netEv({ k:'cast' }); return { sent:true }; }
+  if (ship.food < 3 || ship.fresh < 3) return { short:true };
+  ship.food -= 3; ship.fresh -= 3;
+  castaway.on = false; castaway.saved++; castaway.next = simT + R(420, 720); bigMapCache = '';
+  giveXP(who || crew, 10, 'спасение'); ship.morale = Math.min(100, (ship.morale || 0) + 6);
+  let gift = null;
+  if (Math.random() < 0.5 || castaway.tip) { const m = giveMap('спасённый моряк'); if (m) gift = 'map'; }
+  if (!gift && castTip()) gift = 'tip';
+  if (!gift) { gold += 60; gift = 'gold'; }
+  return { gift };
+}
+function castAct() {
+  if (!crew.onLand || !castaway.on || Math.hypot(castaway.x - crew.x, castaway.z - crew.z) > 2) return false;
+  if (crew.carry) { toastL('Руки заняты ящиком', 'warn', 1400); return true; }
+  const r = castRescue(crew);
+  if (!r) return false;
+  if (r.sent) { toastL('Даёшь моряку еды и воды…', '', 1600); return true; }
+  if (r.short) { toastL('Моряку нужны еда и вода: в припасах должно быть хотя бы по 3', 'warn', 2400); return true; }
+  sfx('coin');
+  castMsg(r.gift);
+  return true;
+}
+function castMsg(gift) {
+  if (gift === 'map') toast('Спасённый моряк: «Спасибо, капитан! Вот карта — мы зарыли там сундук, пока нас не разбило». Карта клада у тебя', 'good', 5000);
+  else if (gift === 'tip') { const c = courseTo(castaway.tip.x, castaway.tip.z); toast('Спасённый моряк: «Нас потопил пират, трюм у него ломится от награбленного. Он стоит на курсе ' + c.deg + '° ' + c.short + '». Отметка на карте', 'good', 5600); }
+  else toast('Спасённый моряк отдаёт последние 60 золота: «Без вас я бы тут и остался»', 'good', 4200);
+}
+function updateCast(dt) {
+  const inGame = state === 'play' || state === 'pause';
+  CAST.g.visible = inGame && castaway.on;
+  if (!inGame) return;
+  if (!net.client && !castaway.on && simT > castaway.next && !crew.onLand) { if (!castPlace()) castaway.next = simT + 60; }
+  // наводка: подошли к месту — там пират с награбленным
+  if (!net.client && castaway.tip && !foe.on && state === 'play' && Math.hypot(castaway.tip.x - ship.x, castaway.tip.z - ship.z) < 170) {
+    foeTip = castaway.tip; const ok = spawnFoe(); foeTip = null;
+    if (ok) { castaway.tip = null; bigMapCache = ''; announceFoe(); toast('Вот он, пират из наводки: трюм набит награбленным. Потопишь или возьмёшь — добыча вдвое', 'bad', 4200); }
+  }
+  if (!castaway.on) return;
+  const y = landY(castaway.x, castaway.z) ?? 0.5;
+  CAST.g.position.set(castaway.x, y, castaway.z);
+  const key = castaway.x + ',' + castaway.z;
+  if (CAST.key !== key) {        // шалаш, костёр, бочонок и обломок мачты — каждый на свою ступеньку берега, над водой не висят
+    CAST.key = key;
+    for (const o of CAST.items) { const gy = landY(castaway.x + o.position.x, castaway.z + o.position.z); o.visible = gy !== null && Math.abs(gy - y) < 1.2; if (o.userData.y0 === undefined) o.userData.y0 = o.position.y; o.position.y = o.userData.y0 + (gy !== null ? gy - y : 0); }
+  }
+  const d = Math.hypot(castaway.x - (crew.onLand ? crew.x : ship.x), castaway.z - (crew.onLand ? crew.z : ship.z));
+  CAST.man.g.rotation.y = Math.atan2(ship.x - castaway.x, ship.z - castaway.z);
+  // машет обеими руками, когда видит корабль
+  const m = CAST.man, wave = d < 160 ? Math.sin(simT*7) : 0;
+  m.armL.rotation.x = -2.6 + wave*0.3; m.armR.rotation.x = -2.6 - wave*0.3; m.armL.rotation.z = 0.35 + wave*0.25; m.armR.rotation.z = -0.35 + wave*0.25;
+  m.g.position.y = d < 160 ? Math.max(0, Math.sin(simT*7))*0.06 : 0;
+  // огонь и столб дыма
+  const fk = 0.8 + Math.sin(simT*17)*0.15 + Math.sin(simT*23)*0.1;
+  CAST.fl1.scale.set(1, fk, 1); CAST.fl2.scale.set(1, 2 - fk, 1); CAST.fl2.rotation.y = simT*3;
+  CAST.fire.updateMatrixWorld(); const fp = CAST.fire.getWorldPosition(_g2);
+  if (Math.random() < dt*6) spawn(fp.x + R(-0.2, 0.2), fp.y + 0.8, fp.z + R(-0.2, 0.2), R(-0.2, 0.2) + wind.str*0.3*Math.sin(wind.th), R(1.6, 2.4), R(-0.2, 0.2) + wind.str*0.3*Math.cos(wind.th), R(4, 6.5), Math.random() < 0.5 ? '#bdb6ad' : '#8f8a84', true, R(1.2, 2));
+  if (Math.random() < dt*4) spawn(fp.x, fp.y + 0.5, fp.z, R(-0.3, 0.3), R(1, 2), R(-0.3, 0.3), R(0.3, 0.6), '#ffcc55', false, 0.25);
+  if (!castaway.seen && Math.hypot(castaway.x - ship.x, castaway.z - ship.z) < 220) { castaway.seen = true; bigMapCache = ''; }
+  if (!castaway.told2 && d < 90 && state === 'play') { castaway.told2 = true; battleHint('cast', '<b>На острове человек!</b> Машет руками у сигнального костра. Встань на якорь, высадись шлюпкой, подойди и нажми {E} — дай ему еды и воды'); }
+}
+// вести в порту: где дым
+function castRumor() {
+  if (!castaway.on || castaway.told) return;
+  castaway.told = true; const c = courseTo(castaway.x, castaway.z);
+  toast('В порту говорят: рыбаки видели дым сигнального костра на острове, курс ' + c.deg + '° ' + c.short + ', ' + Math.round(Math.hypot(castaway.x - ship.x, castaway.z - ship.z)) + ' м', '', 5200);
+}
+function cwWire() { return [castaway.on ? 1 : 0, Math.round(castaway.x), Math.round(castaway.z), castaway.tip ? Math.round(castaway.tip.x) : 0, castaway.tip ? Math.round(castaway.tip.z) : 0]; }
+function applyCwWire(w) {
+  if (!Array.isArray(w)) return;
+  const on = !!w[0], x = numIn(w[1], 0, WS, 0), z = numIn(w[2], 0, WS, 0);
+  if (on !== castaway.on || x !== castaway.x || z !== castaway.z) { castaway.on = on; castaway.x = x; castaway.z = z; castaway.seen = false; bigMapCache = ''; }
+  const tx = numIn(w[3], 0, WS, 0), tz = numIn(w[4], 0, WS, 0), tip = tx || tz ? { x:tx, z:tz } : null;
+  if ((!!tip) !== (!!castaway.tip) || (tip && (tip.x !== castaway.tip.x || tip.z !== castaway.tip.z))) { castaway.tip = tip; bigMapCache = ''; }
+}
 function simTick(dt, now, live, running) {
   if (running) {
     simT += dt;
@@ -9595,7 +9746,7 @@ function simTick(dt, now, live, running) {
     if (live) {
       const ms = mooredState();
       updateSupplies(dt, !!(ms.ok && ms.p));
-      if (ms.ok && ms.p && lastMoored !== ms.p) { lastMoored = ms.p; sellHerbs(); if (!net.client) voyageXP(ms.p); const sv = !net.client && saveGame('moor'); toastL('Пришвартован в порту ' + ms.p.name + (sv ? ' · игра сохранена' : ''), 'good', 2500); sfx('bell'); }
+      if (ms.ok && ms.p && lastMoored !== ms.p) { lastMoored = ms.p; sellHerbs(); castRumor(); if (!net.client) voyageXP(ms.p); const sv = !net.client && saveGame('moor'); toastL('Пришвартован в порту ' + ms.p.name + (sv ? ' · игра сохранена' : ''), 'good', 2500); sfx('bell'); }
       if (!ms.ok) lastMoored = null;
       // цель: с грузом — порт, который его покупает; с пустым трюмом — где стоим или ближайший порт
       if (!ship.cargo.length) goalPort = ms.p ? PORTS.indexOf(ms.p) : PORTS.reduce((bi, p, i) => p.seen && Math.hypot(ship.x-p.o.x, ship.z-p.o.z) < Math.hypot(ship.x-PORTS[bi].o.x, ship.z-PORTS[bi].o.z) ? i : bi, 0);
@@ -9636,6 +9787,7 @@ function frameRest(dt, now, live, running) {
   updateEscorts(running ? dt*(ffOn ? FF_K : 1) : 0);
   updateWild(running ? dt : 0);
   updateWrecks(running ? dt : 0);
+  updateCast(running ? dt : 0);
   for (const pg of PEOPLE) { const sc = pg.parent === shipG || pg.parent === foeG || pg.parent === allyG ? pg.userData.base/SHIP_K : pg.userData.base; if (pg.scale.x !== sc) pg.scale.setScalar(sc); }
   drawRopes(); drawAnchor(); updateCellMarks(); updateWarnIcons(); drawFishLine(); updateGalleyFx(); drawParryMarks();
   // камера: следит за матросом; у пушки встаёт позади него и смотрит туда, куда смотрит ствол
