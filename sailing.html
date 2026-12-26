@@ -391,6 +391,7 @@
   <div class="hi" id="sailHi">ПАРУС <span id="sailhp">100%</span></div>
   <div class="hi" id="ammoHi">ЗАРЯДЫ <span id="ammo">10</span></div>
   <div class="hi" id="hpHi">ЗДОРОВЬЕ <span id="hp">10/10</span></div>
+  <div class="hi" id="lvlHi">УРОВЕНЬ <span id="lvl">1</span></div>
   <div class="hi" id="moraleHi">ДУХ <span id="morale">60%</span></div>
   <div class="hi" id="foodHi">ЕДА/ВОДА <span id="food">20/20</span></div>
   <div class="hi hidden">ЦЕЛЬ <span id="goal">-</span></div>
@@ -1139,7 +1140,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-7';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-8';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -2237,9 +2238,16 @@ function buildShipModel(g, o) {
   mk(box(0.3,0.4,0.3), lam(null,'#ffe28a',{ emissive:'#ffb300', emissiveIntensity:0.8 }), 1.2, 2.4, -6.0);
   if (hdOn) for (const x of [-1.2, 1.2]) mk(box(0.06, 0.4, 0.06), lam(null, '#2a2a2e'), x, 2.1, -6.0);
   // штурвал
-  const wheel = new T.Group(); wheel.position.set(0, 2.45, -4.4); g.add(wheel);
-  mk(box(0.2,0.9,0.2), woodDark, 0, 1.95, -4.5);
-  for (let k=0;k<4;k++) { const sp = new T.Mesh(box(0.1,1.1,0.1), woodDark); sp.rotation.z = k*Math.PI/4; wheel.add(sp); }
+  // штурвал в рост человека (ниже глаз рулевого): обод, восемь спиц с рукоятями, ступица
+  const wheel = new T.Group(); wheel.position.set(0, 2.08, -4.4); g.add(wheel);
+  mk(box(0.16,0.6,0.16), woodDark, 0, 1.78, -4.5); mk(box(0.24,0.06,0.24), woodDark, 0, 1.52, -4.5);
+  { const W = [], rr = 0.27, wd = '#4a2c16', wl = '#6b4426', br = '#c9a24a';
+    for (let k = 0; k < 8; k++) { const a = k*Math.PI/4;
+      W.push([0.045, 0.5, 0.045, wl, Math.sin(a)*0.11, Math.cos(a)*0.11, 0, 0, 0, -a]);                             // спица
+      W.push([0.05, 0.1, 0.05, wd, Math.sin(a)*0.37, Math.cos(a)*0.37, 0, 0, 0, -a]);                              // рукоять
+      W.push([0.06, 0.22, 0.07, wd, Math.sin(a + Math.PI/8)*rr, Math.cos(a + Math.PI/8)*rr, 0, 0, 0, -(a + Math.PI/8)].map((v, i) => i === 0 ? 0.22 : i === 1 ? 0.06 : v)); }   // обод
+    W.push([0.12, 0.12, 0.1, br, 0, 0, 0], [0.06, 0.06, 0.16, wd, 0, 0, -0.06]);
+    const wm = lam(null, '#ffffff', { vertexColors:true }); const wmesh = new T.Mesh(mergedBoxes(W), wm); wmesh.castShadow = true; wheel.add(wmesh); wheel.userData.mat = wm; }
   // лебёдка (шпиль)
   const capstan = new T.Group(); capstan.position.set(0, 0.5, 3.4); g.add(capstan);
   mk(new T.CylinderGeometry(0.35,0.45,0.8,8), woodDark, 0, 0.4, 0, capstan);
@@ -2364,7 +2372,7 @@ function buildSailor(parent = shipG, look = {}) {
 }
 const sailor = buildSailor();
 const crew = { x:0, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, walk:0, capA:Math.PI, moving:false, prevUp:false, prevDn:false,
-  hp:10, onFoe:false, atkCd:0, swing:0, hurtT:0, regen:0, onLand:false, carry:null, bleed:false, bleedT:0, stump:false, tq:0, leg:'', arm:'', pistol:'loaded', prel:0, pdamp:false };
+  hp:10, lvl:1, xp:0, onFoe:false, atkCd:0, swing:0, hurtT:0, regen:0, onLand:false, carry:null, bleed:false, bleedT:0, stump:false, tq:0, leg:'', arm:'', pistol:'loaded', prel:0, pdamp:false };
 
 // ================= Состояние игры =================
 const ship = {};
@@ -2422,14 +2430,14 @@ function shipFwd() { return { x:Math.sin(ship.psi), z:Math.cos(ship.psi) }; }
 function shipRight() { return { x:-Math.cos(ship.psi), z:Math.sin(ship.psi) }; }   // правый борт (в three.js локальная ось −x)
 function shipLocal(p) { const f = shipFwd(), r = shipRight(), pr = p.r*SHIP_K, pf = p.f*SHIP_K; return { x: ship.x + r.x*pr + f.x*pf, z: ship.z + r.z*pr + f.z*pf }; }
 function attachWorld(i) { const w = shipLocal(ATTACH[i]); return { x:w.x, z:w.z, y: shipG.localToWorld(_av.set(-ATTACH[i].r, ATTACH[i].y, ATTACH[i].f)).y }; }
-const _av = new T.Vector3();
+const _av = new T.Vector3(), _fv = new T.Vector3();
 
 function resetGame() {
   const p = PORTS[0];
   const side = 1, c = p.local(MOOR_A, side*(PIER.W/2 + 2.22*SHIP_K + 0.35));
   Object.assign(ship, { x:c.x, z:c.z, psi:p.ang, u:0, v:0, r:0, rudder:0, yard:0, area:0, areaT:0, hull:100, sail:100,
     heel:0, roll:0, pitch:0, y:0, cargo:[], sinking:0, thrust:0, F:{Ff:0,Fr:0,pn:0}, winch:false, water:0, ammo:10, sinkMsg:'', morale:60,
-    food:20, fresh:20, limes:4, planks:4, lines:2, ropeWear:[0,0], reef:0, canvas:2, tallow:2, powderDamp:0, fish:0, hot:0, bandages:3, rods:1, gunParts:0, pierTouch:-9, scrapeT:-9, surgeWarn:-99, scurvy:0, starve:0, seaT:0, supWarn:{},
+    voyFrom:-1, food:20, fresh:20, limes:4, planks:4, lines:2, ropeWear:[0,0], reef:0, canvas:2, tallow:2, powderDamp:0, fish:0, hot:0, bandages:3, rods:1, gunParts:0, pierTouch:-9, scrapeT:-9, surgeWarn:-99, scurvy:0, starve:0, seaT:0, supWarn:{},
     rep:{ eng:10, spa:0, fra:0, brd:0 }, flag:'trade', letters:{ eng:false, spa:false }, up:{ guns:1, hull:1, sail:1, hold:1, crane:1 }, sold:0,
     jobs:[], maps:[], stats:{ jobs:0, chests:0 }, anchor:false, anchorDown:false, shore:null });
   applyFlag(); applyUpgrades();
@@ -2438,7 +2446,7 @@ function resetGame() {
   resetBots();
   net.ep++;
   removeAlly();
-  Object.assign(crew, { x:0.9, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, capA:Math.PI, moving:false, ally:false, hp:10, bleed:false, bleedT:0, stump:false, tq:0, leg:'', arm:'', pistol:'loaded', prel:0, pdamp:false });
+  Object.assign(crew, { x:0.9, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, capA:Math.PI, moving:false, ally:false, hp:10, lvl:1, xp:0, bleed:false, bleedT:0, stump:false, tq:0, leg:'', arm:'', pistol:'loaded', prel:0, pdamp:false });
   drunkT = 0;
   viewMul = 1; applyCam();
   resetFog(); reveal(ship.x, ship.z, 40);
@@ -3219,7 +3227,7 @@ function updateHud() {
   setTxt('hull', Math.round(ship.hull) + '%'); $('hullHi').classList.toggle('warn', ship.hull < 40);
   setTxt('sailhp', Math.round(ship.sail) + '%'); $('sailHi').classList.toggle('warn', ship.sail < 40);
   setTxt('ammo', String(ship.ammo)); $('ammoHi').classList.toggle('warn', ship.ammo <= 2);
-  setTxt('hp', crew.hp + '/10'); $('hpHi').classList.toggle('warn', crew.hp <= 3);
+  setTxt('hp', crew.hp + '/' + hpMax()); setTxt('lvl', crew.lvl + (crew.lvl < LVL_MAX ? ' · ' + crew.xp + '/' + xpNeed(crew.lvl) : ' · МАКС')); $('hpHi').classList.toggle('warn', crew.hp <= 3);
   setTxt('morale', Math.round(ship.morale || 0) + '%'); $('moraleHi').classList.toggle('warn', (ship.morale || 0) < 25);
   setTxt('food', Math.ceil(ship.food) + '/' + Math.ceil(ship.fresh)); $('foodHi').classList.toggle('warn', ship.food < 5 || ship.fresh < 5);
   const gp = PORTS[goalPort];
@@ -4179,6 +4187,7 @@ function updateSailor(dt) {
   else if (crew.moving) { la = sw*0.8; ra = -sw*0.8; ll = -sw*0.7; rl = sw*0.7; }
   else if (id === 'helm') { la = -1.35 - input.rud*0.3; ra = -1.35 + input.rud*0.3; }
   else if (id === 'capstan') { la = ra = -1.45; if (crew.work) { ll = -sw*0.6; rl = sw*0.6; } }
+  else if (/^fish/.test(id)) { la = -0.7; ra = -0.95; }          // держит удочку перед собой
   else if ((id === 'bow' || id === 'stern') && throwSt) { ra = -2.3 + Math.sin(simT*12)*0.9; la = -0.5; }
   else if (/^gun[LR]2?$/.test(id) && crew.work) { const p = Math.sin(simT*10); la = -1.5 + p*0.5; ra = -1.5 + p*0.5; }
   else if (id === 'pump') { const pu = input.up ? -1 : input.dn ? 1 : 0; la = ra = -1.3 + pu*0.5; }
@@ -4259,7 +4268,7 @@ function stationExtra(s) {
   if (s.id === 'bench') return 'КОРПУС ' + Math.round(ship.hull) + '% · ДОСОК ' + ship.planks + ((ship.gunParts | 0) ? ' · ДЕТАЛИ ПУШКИ ' + ship.gunParts + '/' + GUN_PARTS : '') + (s.prog > 0 ? '<br>' + pbar(s.prog) : '') + (s.gprog > 0 ? '<br>' + pbar(s.gprog) : '');
   if (s.id === 'reef') return REEF_NAME[ship.reef | 0] + ' · ПАРУС ДО ' + Math.round(reefCap()*100) + '%' + (s.prog > 0 ? '<br>' + pbar(s.prog) : '');
   if (s.id === 'anchor') return (ship.anchorDown ? 'КОРАБЛЬ НА ЯКОРЕ' : 'ЯКОРЬ ПОДНЯТ') + (s.prog > 0 ? '<br>' + pbar(s.prog) : '');
-  if (s.id === 'medic') return 'БИНТОВ ' + (ship.bandages | 0) + ' · ЗДОРОВЬЕ ' + crew.hp + '/10' + (s.prog > 0 ? '<br>' + pbar(s.prog) : '');
+  if (s.id === 'medic') return 'БИНТОВ ' + (ship.bandages | 0) + ' · ЗДОРОВЬЕ ' + crew.hp + '/' + hpMax() + (s.prog > 0 ? '<br>' + pbar(s.prog) : '');
   if (s.id === 'galley' && crew.stump) return s.cprog > 0 ? pbar(s.cprog) : 'ОГОНЬ ГОРИТ';
   if (s.id === 'galley') return 'РЫБЫ ' + (ship.fish | 0) + ' · ЕДЫ ' + Math.floor(ship.food) + (ship.hot > 0 ? ' · СЫТЫ ЕЩЁ ' + Math.ceil(ship.hot/60) + ' МИН' : '') + (s.prog > 0 ? '<br>' + pbar(s.prog) : '');
   if (s.fishing) return (ship.rods | 0) > 0 ? 'РЫБЫ ' + (ship.fish | 0) + (s.fst === 'reel' ? '<br>' + pbar(s.prog) : '') : 'УДОЧКИ НЕТ: КУПИ В ПОРТУ (ПРИПАСЫ)';
@@ -4617,11 +4626,18 @@ function drawFishSlot(s, F, on) {
   // удилище: стоит в держателе у борта или в руках у того, кто рыбачит, кончиком над водой
   const used = s.fst && s.fst !== 'idle', sd = Math.sign(s.x) || 1;
   F.rod.visible = on && !!s.act;
-  if (s.act) { F.rod.position.set(s.x - 0.05*sd, deckY(s.z) + 1.0, s.z); F.rod.rotation.set(used ? -0.55 : -0.9, sd*Math.PI/2 + 0.12*sd, 0, 'YXZ'); }
+  if (s.act) {
+    // удилище в правой руке того, кто рыбачит; без рыбака — в держателе у борта
+    const fm = s.by === crew ? (fpOn ? null : sailor) : s.by && s.by.model ? s.by.model : null;
+    F.rod.scale.setScalar(1/SHIP_K);
+    F.rod.rotation.set(used ? -0.62 : -0.95, sd*Math.PI/2 + 0.12*sd, 0, 'YXZ');
+    if (fm && fm.g.visible && fm.g.parent === shipG) { fm.g.updateMatrixWorld(true); F.rod.position.copy(shipG.worldToLocal(fm.armR.localToWorld(_av.set(0, -0.37, 0.04)))); F.rod.position.addScaledVector(_fv.set(Math.sin(F.rod.rotation.y), 0, Math.cos(F.rod.rotation.y)), -0.18/SHIP_K); }
+    else F.rod.position.set(s.x - 0.05*sd, deckY(s.z) + 0.62/SHIP_K, s.z);
+  }
   const show = on && used && !!s.act;
   F.line.visible = F.bob.visible = show;
   if (!show) { F.wasBite = false; return; }
-  const tip = shipG.localToWorld(_av.set(s.x + 1.1*sd, deckY(s.z) + 1.9, s.z - 0.3)).clone();
+  F.rod.updateMatrixWorld(true); const tip = F.rod.localToWorld(_av.set(0, 0, 1.9)).clone();
   const out = s.fst === 'cast' ? clamp(1 - s.ft/0.6, 0.05, 1) : 1;
   const reelK = s.fst === 'reel' ? clamp(s.prog || 0, 0, 1) : 0;
   const far = 5.5*(1 - reelK*0.8);
@@ -4909,23 +4925,72 @@ function benchWork(s, U, dt, who) {
 function updateMorale(dt) { if (net.client) return; ship.morale = clamp((ship.morale || 0) - dt*(0.005 + wind.storm*0.012 + (foe.on ? 0.004 : 0)), 0, 100); }
 function updateCrewHealth(dt) {
   drunkT = Math.max(0, drunkT - dt);
-  if (!crew.onFoe && crew.hp < 10 && !crew.bleed && !(ship.scurvy > 40) && !(ship.starve > 0 && starving())) { crew.regen += dt*(ship.hot > 0 ? 1.7 : 1); if (crew.regen > 6) { crew.regen = 0; crew.hp++; } }
+  if (!crew.onFoe && crew.hp < hpMax() && !crew.bleed && !(ship.scurvy > 40) && !(ship.starve > 0 && starving())) { crew.regen += dt*(ship.hot > 0 ? 1.7 : 1); if (crew.regen > 6) { crew.regen = 0; crew.hp++; } }
   crew.hurtT = Math.max(0, crew.hurtT - dt);
 }
-function hurt(n, cause) {
+// ---------- Уровни: опыт игрока и сила противника ----------
+// Опыт дают бои, абордажи, плавания между портами и поручения. Уровень прибавляет здоровье, силу удара и умения.
+// У каждого чужого корабля свой уровень (виден на табличке над ним ещё до боя): разница уровней решает, насколько тяжёлые раны.
+const LVL_MAX = 20;
+const xpNeed = l => 40 + 25*(l - 1);
+const hpMaxOf = c => Math.min(20, 9 + ((c && (c.lvl || c.lv)) || 1));
+const hpMax = () => hpMaxOf(crew);
+const lvlOf = c => !c ? 1 : c === crew ? crew.lvl || 1 : c.lvl || c.lv || (c.bot ? Math.max(1, Math.round(partyLvl()) - 1) : 1);
+const bladeDmg = l => 1 + Math.floor((l - 1)/5);
+const PERKS = { 3:'Твёрдая рука: замах пирата видно дольше, легче парировать', 5:'Быстрый пистоль: заряжается в полтора раза быстрее',
+  6:'Удар саблей сильнее', 7:'Сноровка: работа на постах на 10% быстрее', 10:'Морской волк: раны кровят вдвое реже', 11:'Удар саблей ещё сильнее', 16:'Удар саблей как у капитана Флинта' };
+function partyLvl() { let s = crew.lvl || 1, n = 1; for (const m of net.mates.values()) { s += m.lv || 1; n++; } return s/n; }
+function rollFoeLvl(kind) {
+  const h = PORTS[0].o, far = Math.hypot(ship.x - h.x, ship.z - h.z);
+  return clamp(Math.round(partyLvl() + far/700 + R(-2, 2.6)) + (kind === 'navy' ? 1 : kind === 'trader' ? -1 : 0), 1, LVL_MAX);
+}
+function foeLvlNote() {
+  if (!foe.on || foe.kind === 'trader') return;
+  const d = (foe.lvl || 1) - crew.lvl, who = foeName(true) + ', уровень ' + foe.lvl;
+  if (d >= 3) toastL(who + ': сильнее тебя (у тебя ' + crew.lvl + '). Его сабли калечат, лучше не лезть на абордаж', 'bad', 4200);
+  else if (d <= -3) toastL(who + ': слабее тебя. Лёгкая добыча', 'good', 3000);
+  else toastL(who + ': равный противник. Исход решит сноровка', '', 3000);
+}
+function gainXP(n, why) {
+  n = Math.round(n); if (!(n > 0)) return;
+  if (crew.lvl >= LVL_MAX) return;
+  crew.xp = (crew.xp || 0) + n; floatText('+' + n + ' ОПЫТА', '#9be7ff');
+  let up = false;
+  while (crew.lvl < LVL_MAX && crew.xp >= xpNeed(crew.lvl)) { crew.xp -= xpNeed(crew.lvl); crew.lvl++; up = true; }
+  if (crew.lvl >= LVL_MAX) crew.xp = 0;
+  if (up) { crew.hp = Math.min(hpMax(), crew.hp + 2); toast('Новый уровень: ' + crew.lvl + '! Здоровье до ' + hpMax() + (PERKS[crew.lvl] ? '. ' + PERKS[crew.lvl] : ''), 'good', 4200); sfx('bell'); }
+}
+function teamXP(n, why) { gainXP(n, why); if (net.host && net.active) netPub({ t:'xp', all:1, n:Math.round(n), w:why }); }
+function giveXP(who, n, why) { if (who === crew) gainXP(n, why); else if (who && who.id && net.host && !who.bot) netPub({ t:'xp', to:who.id, n:Math.round(n), w:why }); }
+// плавание: опыт за переход между разными портами, чем дальше — тем больше
+function voyageXP(p) {
+  const i = PORTS.indexOf(p), f = ship.voyFrom;
+  if (Number.isInteger(f) && f >= 0 && f !== i && PORTS[f]) teamXP(clamp(Math.hypot(p.o.x - PORTS[f].o.x, p.o.z - PORTS[f].o.z)/60, 4, 40), 'voyage');
+  ship.voyFrom = i;
+}
+function hurt(n, cause, lv) {
   crew.hp = Math.max(crew.onFoe ? 0 : 1, crew.hp - n); crew.hurtT = 0.45; crew.regen = 0;
   floatText('−' + n + ' ЗДОРОВЬЕ', '#ff6b6b');
   if (crew.onFoe && crew.hp <= 0) knockedOut();
-  woundRoll(n, cause);
+  woundRoll(n, cause, lv);
 }
 // ---------- Ранения, жгут, бинты, протезы ----------
 // Сильный удар может открыть кровотечение, а разрыв пушки или ядро — оторвать руку или ногу.
 // Кровь останавливают бинтом у ЛЕКАРСКОГО СУНДУКА; культю — жгутом там же, потом прижигают у огня КАМБУЗА.
 // Протез ставит ЛЕКАРЬ в порту: деревянная нога и крюк вместо руки. У каждого игрока свои раны.
 const LIMB_COST = 40, DOC_COST = 6;
-function woundRoll(n, cause) {
+function woundRoll(n, cause, lv) {
   if (!cause || cause === 'hunger' || (state !== 'play' && state !== 'pause')) return;
-  const heavy = cause === 'burst' ? 0.35 : cause === 'splinter' ? 0.12 : cause === 'snap' ? 0.06 : 0;
+  // сила врага решает, насколько тяжёлые раны: сильный пират калечит, равный ранит легко, слабый почти не задевает
+  const d = lv ? lv - crew.lvl : 0;
+  if (cause === 'blade' && lv) {
+    if (d >= 3 && Math.random() < Math.min(0.25, 0.05*(d - 2))) { loseLimb('blade'); return; }
+    const bch = (d >= 3 ? Math.min(0.5, 0.15 + 0.05*d) : d >= -2 ? 0.08 : 0.03) * (crew.lvl >= 10 ? 0.5 : 1);
+    if (!crew.bleed && Math.random() < bch) { crew.bleed = true; crew.bleedT = 0; toastL('Ранение: кровь не останавливается! Перевяжись у ЛЕКАРСКОГО СУНДУКА', 'bad', 3000); }
+    return;
+  }
+  let heavy = cause === 'burst' ? 0.35 : cause === 'splinter' ? 0.12 : cause === 'snap' ? 0.06 : 0;
+  if (lv) heavy *= clamp(1 + d*0.15, 0.3, 2);
   if (heavy && Math.random() < heavy) { loseLimb(cause); return; }
   if (!crew.bleed && Math.random() < (cause === 'blade' ? 0.15 : 0.5)) { crew.bleed = true; crew.bleedT = 0; toastL('Ранение: кровь не останавливается! Перевяжись у ЛЕКАРСКОГО СУНДУКА', 'bad', 3200); }
 }
@@ -4934,13 +4999,13 @@ function loseLimb(cause) {
   if (!opts.length) { crew.bleed = true; return; }
   const w = opts[Math.floor(Math.random()*opts.length)];
   crew[w] = 'lost'; crew.stump = true; crew.bleed = true; crew.tq = 0; crew.bleedT = 0; shake = Math.max(shake, 0.6);
-  toastL((cause === 'burst' ? 'Разрывом пушки' : cause === 'snap' ? 'Лопнувшим канатом' : 'Ядром') + ' оторвало ' + (w === 'leg' ? 'ногу' : 'руку') + '! Скорее жгут у ЛЕКАРСКОГО СУНДУКА, потом прижечь рану у КАМБУЗА', 'bad', 5000);
+  toastL((cause === 'burst' ? 'Разрывом пушки' : cause === 'snap' ? 'Лопнувшим канатом' : cause === 'blade' ? 'Пиратской саблей' : 'Ядром') + ' оторвало ' + (w === 'leg' ? 'ногу' : 'руку') + '! Скорее жгут у ЛЕКАРСКОГО СУНДУКА, потом прижечь рану у КАМБУЗА', 'bad', 5000);
 }
 const limbCode = c => (c.leg === 'lost' ? 1 : c.leg === 'peg' ? 2 : 0) + 3*(c.arm === 'lost' ? 1 : c.arm === 'hook' ? 2 : 0);
 // без руки работа на постах медленнее, с крюком почти как прежде
 function workK(who) {
   const a = who === crew ? limbCode(crew) : who && !who.bot ? (who.lb | 0) : 0, arm = Math.floor(a/3);
-  return arm === 1 ? 0.6 : arm === 2 ? 0.85 : 1;
+  return (arm === 1 ? 0.6 : arm === 2 ? 0.85 : 1) * (lvlOf(who) >= 7 ? 1.1 : 1);
 }
 const legK = () => crew.leg === 'lost' ? 0.55 : crew.leg === 'peg' ? 0.85 : 1;
 function updateWounds(dt) {
@@ -4959,7 +5024,7 @@ function updateWounds(dt) {
 }
 function medWork(s, U, dt, who) {
   if (U <= 0 || who !== crew) return;
-  const need = crew.stump && crew.tq <= 0 ? 'tq' : crew.bleed && !crew.stump ? 'band' : crew.hp < 10 ? 'heal' : '';
+  const need = crew.stump && crew.tq <= 0 ? 'tq' : crew.bleed && !crew.stump ? 'band' : crew.hp < hpMax() ? 'heal' : '';
   if (!need) { stMsg(s, who, crew.stump ? 'Жгут держит. Прижги рану у огня КАМБУЗА' : 'Ты цел'); return; }
   if ((ship.bandages | 0) <= 0) { stMsg(s, who, 'Нет бинтов. Купи их в порту: кнопка ПРИПАСЫ'); return; }
   crew.work = true;
@@ -4968,8 +5033,8 @@ function medWork(s, U, dt, who) {
   s.prog = 0;
   if (net.client) netEv({ k:'med' }); else ship.bandages--;
   if (need === 'tq') { crew.tq = 150; toastL('Жгут наложен: кровь остановлена на 2,5 минуты. Теперь прижги рану у КАМБУЗА', 'good', 3200); }
-  else if (need === 'band') { crew.bleed = false; crew.hp = Math.min(10, crew.hp + 2); toastL('Рана перевязана: кровь остановилась, +2 здоровья', 'good', 2200); }
-  else { crew.hp = Math.min(10, crew.hp + 2); toastL('Перевязал раны: +2 здоровья', 'good', 1800); }
+  else if (need === 'band') { crew.bleed = false; crew.hp = Math.min(hpMax(), crew.hp + 2); toastL('Рана перевязана: кровь остановилась, +2 здоровья', 'good', 2200); }
+  else { crew.hp = Math.min(hpMax(), crew.hp + 2); toastL('Перевязал раны: +2 здоровья', 'good', 1800); }
   sfx('clunk');
 }
 // прижечь культю раскалённым железом у огня камбуза
@@ -4983,7 +5048,7 @@ function cauterWork(s, U, dt) {
   toastL('Рану прижгли раскалённым железом. Кровь остановилась. Протез поставит ЛЕКАРЬ в порту', 'good', 3600);
 }
 // лекарь в порту: лечит раны и ставит протезы (в команде каждый платит из общей казны за себя)
-function doctorNeed(c = crew) { return c.leg === 'lost' || c.arm === 'lost' ? 'limb' : c.bleed || c.stump || c.hp < 10 ? 'heal' : ''; }
+function doctorNeed(c = crew) { return c.leg === 'lost' || c.arm === 'lost' ? 'limb' : c.bleed || c.stump || c.hp < hpMaxOf(c) ? 'heal' : ''; }
 function doctorCost(c = crew) { const n = doctorNeed(c); return n === 'limb' ? LIMB_COST*((c.leg === 'lost') + (c.arm === 'lost')) + DOC_COST : n === 'heal' ? DOC_COST : 0; }
 function applyDoctor(c = crew) {
   const pr = [];
@@ -5014,7 +5079,7 @@ function applyLimbLook(mod, code) {
   mod.armL.children[2].visible = arm !== 2;                         // у крюка нет кисти
 }
 function playerHit(b, res) {
-  const dmg = Math.max(1, Math.round(R(4, 7) * ARMOR[ship.up.hull - 1]));
+  const dmg = Math.max(1, Math.round(R(4, 7) * ARMOR[ship.up.hull - 1] * (foe.on ? clamp(1 + ((foe.lvl || 1) - partyLvl())*0.06, 0.6, 1.6) : 1)));
   ship.hull = Math.max(0, ship.hull - dmg); shake = Math.max(shake, 0.4); sfx('crash');
   for (let i=0;i<14;i++) spawn(b.x, b.y, b.z, R(-3,3), R(1,4), R(-3,3), R(0.5,1), i%3 ? '#7a4e2b' : '#c49a62', false, R(0.6,1.1));
   let msg = 'Попадание! Корпус −' + dmg + '%';
@@ -5022,7 +5087,7 @@ function playerHit(b, res) {
     msg += '. Пробоина!';
     battleHint('hole', '<b>Пробоина!</b> В трюм идёт вода. Встань на красную метку, {E}, держи <b>↑</b> — забить доски. Воду откачивай на <b>ПОМПЕ</b> у кормы: <b>↑</b> и <b>↓</b> по очереди.');
   }
-  if (!crew.onFoe && !crew.ally && Math.hypot(crew.x - res.lx, crew.z - res.f) < 1.5) { hurt(2, 'splinter'); msg += ' Щепки ранили матроса'; }
+  if (!crew.onFoe && !crew.ally && Math.hypot(crew.x - res.lx, crew.z - res.f) < 1.5) { hurt(2, 'splinter', foe.on ? foe.lvl || 1 : 0); msg += ' Щепки ранили матроса'; }
   for (const m of net.mates.values()) if (!m.onFoe && !m.onAlly && Math.hypot(m.tx - res.lx, m.tz - res.f) < 1.5) { netPub({ t:'hurt', to:m.id, n:2 }); msg += ' Щепки ранили: ' + m.nick; }
   toast(msg, 'bad', 2200);
   if (ship.hull <= 0) { ship.sinkMsg = 'Пират разбил корпус ядрами.'; sink(); }
@@ -5247,7 +5312,7 @@ function spawnFoe() {
     if (kind !== 'pirate') { const np = PORTS.filter(q => q.nat !== 'brd').sort((a, b) => Math.hypot(a.o.x - x, a.o.z - z) - Math.hypot(b.o.x - x, b.o.z - z))[0]; nat = Math.random() < 0.6 ? np.nat : CIVIL[Math.floor(Math.random()*3)]; }
     const pass = Math.atan2(ship.x + R(-18, 18) - x, ship.z + R(-18, 18) - z);
     Object.assign(foe, { on:true, x, z, psi:pass, vx:0, vz:0, hull:100, sail:100, state:'hunt', sink:0, area:1, stuck:0, salvo:[], reload:[R(3,5), R(3,5)],
-      kind, nat, provoked:false, route:pass, paid:false });
+      kind, nat, provoked:false, route:pass, paid:false, lvl:rollFoeLvl(kind) });
     foe.hostile = foeHostile();
     foe.state = foe.kind === 'trader' ? (traderAfraid() ? 'flee' : 'pass') : foe.hostile ? 'hunt' : 'pass';
     if (foe.state === 'hunt') foe.psi = Math.atan2(ship.x - x, ship.z - z);
@@ -5256,6 +5321,7 @@ function spawnFoe() {
     foeGuns.forEach(g => g.recoil = 0);
     pirates.forEach(resetPirate);
     foeParts.flag.visible = true; foeG.visible = true;
+    foeLvlNote();
     return true;
   }
   return false;
@@ -5277,6 +5343,7 @@ function foeSunk() {
   for (let i=0;i<2;i++) if (ropes[i] && ropes[i].bl.foe) ropes[i] = null;
   if (crew.onFoe) swimBack(false);
   gold += 35; floatText('+35 ЗОЛОТА', '#ffd84a'); sfx('coin');
+  teamXP(8 + 2*(foe.lvl || 1), 'sink');
   const L = lootSupplies(foe.kind, 'sink');
   toast(foeName(true) + ' идёт ко дну! Выловили с обломков 35 золота.' + lootText(L), 'good', 4600);
   partsHint();
@@ -5471,7 +5538,8 @@ function updateFoeTag() {
   const sx = (_sp.x*0.5 + 0.5)*innerWidth, sy = (-_sp.y*0.5 + 0.5)*innerHeight;
   if (_sp.z > 1 || sx < -50 || sy < -50 || sx > innerWidth + 50 || sy > innerHeight + 50) { el.style.display = 'none'; return; }
   const who = foeName().toUpperCase(), name = { hunt:who, flee:who + ' БЕЖИТ', grappled:who + ' НА КАНАТАХ', captured:'ВЗЯТ НА АБОРДАЖ', sinking:'ТОНЕТ', pass:who + ' · МИРНО' }[foe.state];
-  const html = name + '<span class="pb"><i style="width:' + Math.round(foe.hull) + '%;background:' + (foe.hull < 35 ? '#ff6b6b' : '#ffd84a') + '"></i></span>';
+  const dl = (foe.lvl || 1) - crew.lvl, lc = dl >= 3 ? '#ff6b6b' : dl <= -3 ? '#8be04e' : '#ffd84a';
+  const html = name + ' <b style="color:' + lc + '">УР ' + (foe.lvl || 1) + '</b><span class="pb"><i style="width:' + Math.round(foe.hull) + '%;background:' + (foe.hull < 35 ? '#ff6b6b' : '#ffd84a') + '"></i></span>';
   if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
   el.style.display = 'block'; el.style.left = Math.round(sx) + 'px'; el.style.top = Math.round(sy) + 'px';
 }
@@ -6016,7 +6084,7 @@ const PIRATE_HOME = [{ x:0, z:-4.6 }, { x:0.95, z:1.9 }, { x:-0.95, z:-1.2 }];
 const pirates = PIRATE_HOME.map(h => ({ m:buildSailor(foeG, PIRATE_LOOK), home:h, x:h.x, z:h.z, face:0, hp:3, alive:true, cd:0, walk:0, die:0, atk:0, moving:false }));
 pirates.forEach(p => p.m.sword.visible = p.m.hilt.visible = true);
 function resetPirate(p) {
-  Object.assign(p, { x:p.home.x, z:p.home.z, face:0, hp:3, alive:true, cd:R(0.4,1), walk:0, die:0, atk:0, moving:false });
+  Object.assign(p, { x:p.home.x, z:p.home.z, face:0, hp:2 + Math.ceil((foe.lvl || 1)/2), alive:true, cd:R(0.4,1), walk:0, die:0, atk:0, moving:false });
   p.m.g.visible = true; p.m.g.rotation.set(0,0,0);
 }
 const _bp = new T.Vector3(), _bq = new T.Vector3();
@@ -6094,12 +6162,12 @@ function strike(who) {
   for (const p of pirates) if (p.alive) { const d = Math.hypot(p.x - at.x, p.z - at.z); if (d < bd) { bd = d; best = p; } }
   if (!best) return;
   if (who === crew) crew.faceT = Math.atan2(best.x - crew.x, best.z - crew.z);
-  best.hp--; sfx('clang');
+  best.hp -= bladeDmg(lvlOf(who)); sfx('clang');
   const w = foeG.localToWorld(_g1.set(best.x, 1, best.z));
   for (let i=0;i<6;i++) spawn(w.x, w.y, w.z, R(-2,2), R(1,3), R(-2,2), R(0.2,0.4), '#fff3a0', false, 0.5);
   const dx = best.x - at.x, dz = best.z - at.z, d = Math.hypot(dx, dz) || 1;
   best.x += dx/d*0.35; best.z += dz/d*0.35; best.cd = Math.max(best.cd, 0.5);
-  if (best.hp <= 0) pirateDown(best);
+  if (best.hp <= 0) { giveXP(who, 6 + (foe.lvl || 1), 'pirate'); pirateDown(best); }
 }
 // пираты рубят абордажные кошки, пока наши медлят на своём борту
 function grappleCut(dt) {
@@ -6149,15 +6217,15 @@ function pistolHit(who, p) {
   const d = t ? t.d : PISTOL_RANGE, chance = d < 3 ? 0.85 : Math.max(0.4, 0.85 - (d - 3)*0.11);
   const say = (x, k) => who === crew ? toastL(x, k, 1500) : netPub({ t:'toast', to:who.id, x, k, ms:1500 });
   if (Math.random() >= chance) { say('Пуля мимо!', 'warn'); return; }
-  p.hp -= 3; p.wind = 0; sfx('clang');
+  p.hp -= 3 + Math.floor(lvlOf(who)/7); p.wind = 0; sfx('clang');
   const w = foeG.localToWorld(_g1.set(p.x, 1, p.z));
   for (let i=0;i<8;i++) spawn(w.x, w.y, w.z, R(-2,2), R(1,3), R(-2,2), R(0.2,0.4), '#ff6060', false, 0.5);
-  if (p.hp <= 0) { say('Метко! Пират сражён пулей', 'good'); pirateDown(p); } else say('Попал!', 'good');
+  if (p.hp <= 0) { say('Метко! Пират сражён пулей', 'good'); giveXP(who, 6 + (foe.lvl || 1), 'pirate'); pirateDown(p); } else say('Попал!', 'good');
 }
 const pistolName = () => TOUCH ? 'ПИСТ' : 'Q';
 function updatePistol(dt) {
   if (crew.prel > 0 && crew.pistol !== 'loaded') {
-    if (!crew.moving) crew.prel += dt/PISTOL_RELOAD;
+    if (!crew.moving) crew.prel += dt/PISTOL_RELOAD*(crew.lvl >= 5 ? 1.5 : 1);
     if (crew.prel >= 1) { crew.prel = 0; crew.pistol = 'loaded'; crew.pdamp = false; toastL('Пистоль заряжен', 'good', 1400); sfx('clunk'); }
   }
   { const tf = $('tFire'), at = state === 'play' && crew.st && crew.st.gun !== undefined; if (tf) { tf.classList.toggle('hidden', !at); if (at) tf.classList.toggle('ready', GUNS[crew.st.gun].st === 'loaded'); } }
@@ -6223,6 +6291,7 @@ function captureFoe() {
   let n = 0; const nMax = foe.kind === 'trader' ? 4 : 2; while (n < nMax && addCargo(good)) n++;
   if (foe.kind === 'navy') ship.ammo = Math.min(30, ship.ammo + 6);
   updateCrates();
+  teamXP(15 + 3*(foe.lvl || 1), 'capture');
   const L = lootSupplies(foe.kind, 'capture');
   toast(foeName(true) + ' взят! Трофей: ' + loot + ' золота' + (n ? ' и ' + n + ' ящ. ' + GOODS[good].name : '') + (foe.kind === 'navy' ? ', 6 зарядов' : '') + '.' + lootText(L) + ' Вернись к борту и отдай канаты', 'good', 6500);
   partsHint();
@@ -6264,8 +6333,8 @@ function updatePirates(dt) {
       // замах виден заранее (красная метка над пиратом): в это время E отбивает удар
       if (p.wind > 0) {
         p.wind -= dt;
-        if (p.wind <= 0) { p.wind = 0; const wt = p.windTgt || tgt; p.windTgt = null; p.atk = 1; sfx('clang'); if (Math.random() < 0.6) { if (wt === crew) hurt(1, 'blade'); else if (wt.id) netPub({ t:'hurt', to:wt.id, n:1, c:'blade' }); } }
-      } else { p.cd -= dt; if (p.cd <= 0) { p.cd = R(0.9, 1.5); p.wind = PARRY_WIN; p.windTgt = tgt; sfx('swish'); } }
+        if (p.wind <= 0) { p.wind = 0; const wt = p.windTgt || tgt; p.windTgt = null; p.atk = 1; sfx('clang'); const dd = (foe.lvl || 1) - lvlOf(wt), dmg = 1 + Math.max(0, Math.floor(dd/3)); if (Math.random() < clamp(0.6 + dd*0.04, 0.3, 0.85)) { if (wt === crew) hurt(dmg, 'blade', foe.lvl || 1); else if (wt.id) netPub({ t:'hurt', to:wt.id, n:dmg, c:'blade', lv:foe.lvl || 1 }); } }
+      } else { p.cd -= dt; if (p.cd <= 0) { p.cd = R(0.9, 1.5)*clamp(1 - ((foe.lvl || 1) - lvlOf(tgt))*0.04, 0.7, 1.3); p.wind = PARRY_WIN*(lvlOf(tgt) >= 3 ? 1.3 : 1); p.windTgt = tgt; sfx('swish'); } }
     } else { p.wind = 0; p.windTgt = null; }
     p.atk = Math.max(0, p.atk - dt*4);
     m.g.position.set(p.x, deckY(p.z), p.z); m.g.rotation.set(0, p.face, 0);
@@ -6284,7 +6353,7 @@ function resetCombat() {
   balls.length = 0;
   if (crew.onFoe || crew.onLand || sailor.g.parent !== shipG) { crew.onFoe = false; crew.onLand = false; shipG.add(sailor.g); }
   crew.carry = null;
-  Object.assign(crew, { hp:10, atkCd:0, swing:0, hurtT:0, regen:0 });
+  Object.assign(crew, { hp:hpMax(), atkCd:0, swing:0, hurtT:0, regen:0 });
   despawnFoe(30);
   hintFlags = {}; bHintT = 0;
 }
@@ -6703,7 +6772,7 @@ function matePos(m, msg, now) {
   m.onAlly = !!msg.al && allyLive();
   m.tav = !!msg.tv; m.onFoe = !!msg.o; m.climb = numIn(msg.cl, 0, 1); m.work = !!msg.w; m.moving = !!msg.m;
   m.U = Math.sign(numIn(msg.U, -1, 1)); m.Rr = Math.sign(numIn(msg.R, -1, 1)); m.UA = numIn(msg.ua, -1, 1); m.tp = now;
-  m.swing = Math.max(m.swing, numIn(msg.sw, 0, 1)); m.capA = numIn(msg.ca, -1e4, 1e4, m.capA); m.hp = Math.round(numIn(msg.hp, 0, 10, 10)); m.lb = numIn(msg.lb, 0, 8) | 0; m.su = !!msg.su;
+  m.swing = Math.max(m.swing, numIn(msg.sw, 0, 1)); m.capA = numIn(msg.ca, -1e4, 1e4, m.capA); m.hp = Math.round(numIn(msg.hp, 0, 20, 10)); m.lv = numIn(msg.lv, 1, 20, 1) | 0; m.lb = numIn(msg.lb, 0, 8) | 0; m.su = !!msg.su;
   const want = typeof msg.s === 'string' ? msg.s.slice(0, 12) : '';
   if (want !== (m.st ? stKey(m.st) : '') || (m.st && m.st.by !== m)) {
     if (m.st && m.st.by === m) m.st.by = null;
@@ -6814,7 +6883,7 @@ function sendSnap() {
     gu:GUNS.map(g => [GUN_ST.indexOf(g.st), r2(g.prog), r2(g.rust), r2(g.elev), r2(g.damp), g.broken ? 1 : 0, r2(g.recoil), r2(g.grease ?? 0.7), r2(g.gprog || 0), r3(g.yaw || 0)]),
     ho:holes.map(h => [h.hid, r2(h.x), r2(h.z), r2(h.prog)]),
     fo:foe.on ? [r2(foe.x), r2(foe.z), r3(foe.psi), r2(foe.vx), r2(foe.vz), Math.round(foe.hull), Math.round(foe.sail), FOE_ST.indexOf(foe.state), r2(foe.sink), foeParts.flag.visible ? 1 : 0,
-      FOE_KIND.indexOf(foe.kind), NKEY.indexOf(foe.nat), foe.hostile ? 1 : 0] : 0,
+      FOE_KIND.indexOf(foe.kind), NKEY.indexOf(foe.nat), foe.hostile ? 1 : 0, foe.lvl || 1] : 0,
     rp:[...NKEY.map(n => Math.round(ship.rep[n]*10)/10), ship.flag, ship.letters.eng ? 1 : 0, ship.letters.spa ? 1 : 0],
     up:UPG.map(u => ship.up[u.k]), sd:ship.sold || 0, md:modeWire(),
     fg:foe.on ? foeGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
@@ -6915,7 +6984,8 @@ function clientGot(msg) {
   if (msg.t === 'lobby') { clientLobby(msg); return; }
   if (msg.t === 's') applySnap(msg);
   else if (msg.t === 'toast') { if (net.client) toastL(String(msg.x).slice(0, 200), msg.k, Math.min(8000, Number(msg.ms) || 2000)); }
-  else if (msg.t === 'hurt') { if (net.client && (state === 'play' || state === 'pause')) { if (msg.leave) forceLeave(); hurt(Math.min(5, msg.n | 0), ['burst', 'splinter', 'blade', 'snap'].includes(msg.c) ? msg.c : 'blade'); } }
+  else if (msg.t === 'hurt') { if (net.client && (state === 'play' || state === 'pause')) { if (msg.leave) forceLeave(); hurt(Math.min(5, msg.n | 0), ['burst', 'splinter', 'blade', 'snap'].includes(msg.c) ? msg.c : 'blade', numIn(msg.lv, 0, 20, 0) | 0); } }
+  else if (msg.t === 'xp') { if (net.client && (msg.all || msg.to === net.id)) gainXP(numIn(msg.n, 0, 500, 0), msg.w); }
   else if (msg.t === 'carry') {
     if (!net.client) return;
     const g = GOODS[msg.g] ? String(msg.g) : null;
@@ -7009,12 +7079,13 @@ function applySnap(S0) {
   // пират
   if (S0.fo) {
     const f = S0.fo;
-    if (!foe.on) { Object.assign(foe, { on:true, x:f[0], z:f[1], psi:f[2], area:1, heel:0, sink:0 }); pirates.forEach(resetPirate); foeG.visible = true; }
+    if (!foe.on) { Object.assign(foe, { on:true, x:f[0], z:f[1], psi:f[2], area:1, heel:0, sink:0, lvlSeen:false }); pirates.forEach(resetPirate); foeG.visible = true; }
     net.foeT = { x:f[0], z:f[1], psi:f[2], at:now };
     if (Math.hypot(foe.x - f[0], foe.z - f[1]) > 8) { foe.x = f[0]; foe.z = f[1]; foe.psi = f[2]; }
     Object.assign(foe, { vx:f[3], vz:f[4], hull:f[5], sail:f[6], state:FOE_ST[f[7]] || 'hunt', sink:f[8] });
     foeParts.flag.visible = !!f[9];
     if (f[10] !== undefined) { const k = FOE_KIND[f[10]] || 'pirate', n = NKEY[f[11]] || 'brd'; if (k !== foe.kind || n !== foe.nat) { foe.kind = k; foe.nat = n; foeLook(); } foe.hostile = !!f[12]; }
+    if (f[13] !== undefined) { const lv = numIn(f[13], 1, 20, 1) | 0; if (lv !== foe.lvl || !foe.lvlSeen) { foe.lvl = lv; foe.lvlSeen = true; foeLvlNote(); } }
     if (S0.fg) S0.fg.forEach((g, i) => { if (foeGuns[i]) { if (g[0] > foeGuns[i].recoil + 0.2) foeGuns[i].recoil = g[0]; foeGuns[i].elev = g[1]; } });
     if (S0.pi) S0.pi.forEach((q, i) => {
       const p = pirates[i]; if (!p) return;
@@ -7205,7 +7276,7 @@ function netFrame(dt, now) {
     if (now - net.sendT > 90 || (key !== net.lastSent && now - net.sendT > 35)) {
       net.sendT = now; net.lastSent = key;
       netPub({ t:'p', pq:++net.pq, x:r2(crew.x), z:r2(crew.z), y:r2(crew.y), f:r2(crew.face), s:sk, o:crew.onFoe ? 1 : 0, cl:r2(crew.climb), w:crew.work ? 1 : 0,
-        m:crew.moving ? 1 : 0, tv:tavOpen() ? 1 : 0, l:crew.onLand ? 1 : 0, cr:crew.carry || '', U:crew.U || 0, R:crew.Rr || 0, ua:crew.UA || 0, sw:r2(crew.swing), ca:r2(crew.capA), hp:crew.hp, al:crew.ally ? 1 : 0, lb:limbCode(crew), su:crew.stump ? 1 : 0 });
+        m:crew.moving ? 1 : 0, tv:tavOpen() ? 1 : 0, l:crew.onLand ? 1 : 0, cr:crew.carry || '', U:crew.U || 0, R:crew.Rr || 0, ua:crew.UA || 0, sw:r2(crew.swing), ca:r2(crew.capA), hp:crew.hp, al:crew.ally ? 1 : 0, lb:limbCode(crew), su:crew.stump ? 1 : 0, lv:crew.lvl });
     }
   }
 }
@@ -7752,7 +7823,7 @@ function tavernAct(a, bet, who, whoName) {
   return null;
 }
 function drinkLocal() {
-  mugs++; crew.hp = Math.min(10, crew.hp + 1);
+  mugs++; crew.hp = Math.min(hpMax(), crew.hp + 1);
   if (mugs >= 3) { drunkT = Math.min(90, drunkT + 20); toastL(mugs === 3 ? 'Третья кружка... палуба будет качаться сильнее моря' : 'Матроса заметно шатает', 'warn', 2200); }
 }
 function tavernClick(a, bet) {
@@ -7889,6 +7960,7 @@ function completeJob(j, how) {
   ship.jobs = ship.jobs.filter(x => x !== j);
   gold += j.reward; repAdd(j.nat, j.rep);
   ship.stats.jobs = (ship.stats.jobs || 0) + 1;
+  teamXP(12, 'job');
   floatText('+' + j.reward + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
   const who = j.kind === 'pass' ? j.who + ' сходит на берег и платит' : j.src === 'gov' ? 'Губернатор ' + PORTS[j.from].name + ' платит' : 'Трактирщик передал';
   const msg = 'Поручение выполнено' + (how ? ' (' + how + ')' : '') + '! ' + who + ' ' + j.reward + ' золота, репутация ' + NAT[j.nat].of + ' +' + j.rep;
@@ -8352,7 +8424,7 @@ function saveGame(why) {
     v:1, wk:WK, at:Date.now(), why:why || '', gold, tut, won, goalPort,
     ship:{ x:r3(ship.x), z:r3(ship.z), psi:r3(ship.psi), yard:r3(ship.yard), area:r3(ship.area), areaT:r3(ship.areaT), rudder:r3(ship.rudder),
       hull:r1(ship.hull), sail:r1(ship.sail), water:r1(ship.water), ammo:ship.ammo, morale:r1(ship.morale || 0),
-      food:r1(ship.food), fresh:r1(ship.fresh), limes:r1(ship.limes), planks:ship.planks, lines:ship.lines | 0, reef:ship.reef | 0, canvas:ship.canvas | 0, fish:ship.fish | 0, hot:Math.round(ship.hot || 0), bandages:ship.bandages | 0, rods:ship.rods | 0, gunParts:ship.gunParts | 0, anchorDown:!!ship.anchorDown, tallow:ship.tallow | 0, powderDamp:r2(ship.powderDamp || 0), grease:GUNS.map(gn => r2(gn.grease ?? 0.7)), ropeWear:(ship.ropeWear || [0,0]).map(r1), scurvy:r1(ship.scurvy), starve:r1(ship.starve), seaT:Math.round(ship.seaT || 0),
+      vf:ship.voyFrom | 0, food:r1(ship.food), fresh:r1(ship.fresh), limes:r1(ship.limes), planks:ship.planks, lines:ship.lines | 0, reef:ship.reef | 0, canvas:ship.canvas | 0, fish:ship.fish | 0, hot:Math.round(ship.hot || 0), bandages:ship.bandages | 0, rods:ship.rods | 0, gunParts:ship.gunParts | 0, anchorDown:!!ship.anchorDown, tallow:ship.tallow | 0, powderDamp:r2(ship.powderDamp || 0), grease:GUNS.map(gn => r2(gn.grease ?? 0.7)), ropeWear:(ship.ropeWear || [0,0]).map(r1), scurvy:r1(ship.scurvy), starve:r1(ship.starve), seaT:Math.round(ship.seaT || 0),
       cargo:ship.cargo.map(c => c.good), cargoCells:ship.cargo.map(c => c.cell >= 0 ? c.cell : -1), rep:Object.assign({}, ship.rep), flag:ship.flag, letters:Object.assign({}, ship.letters), up:Object.assign({}, ship.up), sold:ship.sold || 0,
       jobs:(ship.jobs || []).map(j => Object.assign({}, j)), maps:(ship.maps || []).map(m => Object.assign({}, m)), stats:Object.assign({}, ship.stats || {}) },
     ropes:ropes.map(rp => rp && !rp.bl.foe && BOLLARDS.indexOf(rp.bl) >= 0 ? [BOLLARDS.indexOf(rp.bl), r2(rp.L)] : 0),
@@ -8361,7 +8433,7 @@ function saveGame(why) {
     ports:PORTS.map(p => [p.seen ? 1 : 0, p.price, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).slice()]), market:Math.round(MARKET.t),
     fog:fogPack(), seq:[jobSeq, mapSeq],
     bots:bots.map(b => b.role.id), hints:Object.keys(hintFlags), ally:allySave(),
-    me:{ hp:crew.hp, leg:crew.leg, arm:crew.arm, bleed:crew.bleed ? 1 : 0, stump:crew.stump ? 1 : 0, tq:Math.round(crew.tq) },
+    me:{ hp:crew.hp, lvl:crew.lvl, xp:crew.xp, leg:crew.leg, arm:crew.arm, bleed:crew.bleed ? 1 : 0, stump:crew.stump ? 1 : 0, tq:Math.round(crew.tq) },
     place:(() => { const ms = mooredState(); if (ms.p) return ms.p.name; const np = PORTS.slice().sort((a, b) => Math.hypot(a.o.x - ship.x, a.o.z - ship.z) - Math.hypot(b.o.x - ship.x, b.o.z - ship.z))[0]; return 'МОРЕ У ' + np.name; })(),
   };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { return false; }
@@ -8380,7 +8452,7 @@ function loadGame() {
     Object.assign(ship, { x:num(Number(sh.x)*sc, ship.x, 10, WS - 10), z:num(Number(sh.z)*sc, ship.z, 10, WS - 10), psi:num(sh.psi, ship.psi, -1e3, 1e3), u:0, v:0, r:0,
       yard:num(sh.yard, 0, -YARD_MAX, YARD_MAX), area:num(sh.area, 0, 0, 1), areaT:num(sh.areaT, 0, 0, 1), rudder:num(sh.rudder, 0, -1, 1),
       hull:num(sh.hull, 100, 1, 100), sail:num(sh.sail, 100, 0, 100), water:num(sh.water, 0, 0, 100), ammo:Math.round(num(sh.ammo, 10, 0, 30)), morale:num(sh.morale, 60, 0, 100),
-      food:num(sh.food, 20, 0, SUP.food), fresh:num(sh.fresh, 20, 0, SUP.fresh), limes:num(sh.limes, 4, 0, SUP.limes), planks:Math.round(num(sh.planks, 4, 0, SUP.planks)), lines:Math.round(num(sh.lines, 2, 0, SUP.lines)), reef:Math.round(num(sh.reef, 0, 0, 2)), canvas:Math.round(num(sh.canvas, 2, 0, SUP.canvas)), tallow:Math.round(num(sh.tallow, 2, 0, SUP.tallow)), bandages:Math.round(num(sh.bandages, 3, 0, SUP.bandages)), rods:Math.round(num(sh.rods, 1, 0, SUP.rods)), gunParts:Math.round(num(sh.gunParts, 0, 0, 9)), anchorDown:!!sh.anchorDown, powderDamp:num(sh.powderDamp, 0, 0, 1), fish:Math.round(num(sh.fish, 0, 0, 20)), hot:num(sh.hot, 0, 0, HOT_TIME),
+      voyFrom:Math.round(num(sh.vf, -1, -1, PORTS.length - 1)), food:num(sh.food, 20, 0, SUP.food), fresh:num(sh.fresh, 20, 0, SUP.fresh), limes:num(sh.limes, 4, 0, SUP.limes), planks:Math.round(num(sh.planks, 4, 0, SUP.planks)), lines:Math.round(num(sh.lines, 2, 0, SUP.lines)), reef:Math.round(num(sh.reef, 0, 0, 2)), canvas:Math.round(num(sh.canvas, 2, 0, SUP.canvas)), tallow:Math.round(num(sh.tallow, 2, 0, SUP.tallow)), bandages:Math.round(num(sh.bandages, 3, 0, SUP.bandages)), rods:Math.round(num(sh.rods, 1, 0, SUP.rods)), gunParts:Math.round(num(sh.gunParts, 0, 0, 9)), anchorDown:!!sh.anchorDown, powderDamp:num(sh.powderDamp, 0, 0, 1), fish:Math.round(num(sh.fish, 0, 0, 20)), hot:num(sh.hot, 0, 0, HOT_TIME),
       ropeWear:[0, 1].map(i => num(Array.isArray(sh.ropeWear) ? sh.ropeWear[i] : 0, 0, 0, 100)),
       scurvy:num(sh.scurvy, 0, 0, 100), starve:num(sh.starve, 0, 0, 99), seaT:num(sh.seaT, 0, 0, 1e6), sold:Math.round(num(sh.sold, 0, 0, 1e6)) });
     { const cl = Array.isArray(sh.cargoCells) ? sh.cargoCells : []; ship.cargo = (Array.isArray(sh.cargo) ? sh.cargo : []).map((good, i) => ({ good, cell: Number.isInteger(cl[i]) ? cl[i] : -1 })).filter(c => GOODS[c.good]).slice(0, 40); }
@@ -8422,7 +8494,7 @@ function loadGame() {
     if (Array.isArray(s.hints)) s.hints.forEach(k => hintFlags[k] = true);
     if (sc !== 1 && s.ally && typeof s.ally === 'object') { s.ally.x = Number(s.ally.x)*sc; s.ally.z = Number(s.ally.z)*sc; }
     allyLoad(s.ally);
-    if (s.me) { const L = ['', 'lost', 'peg'], A = ['', 'lost', 'hook']; Object.assign(crew, { hp:Math.round(num(s.me.hp, 10, 1, 10)), leg:L.includes(s.me.leg) ? s.me.leg : '', arm:A.includes(s.me.arm) ? s.me.arm : '', bleed:!!s.me.bleed, stump:!!s.me.stump, tq:num(s.me.tq, 0, 0, 150), bleedT:0 }); }
+    if (s.me) { crew.lvl = Math.round(num(s.me.lvl, 1, 1, 20)); crew.xp = Math.round(num(s.me.xp, 0, 0, 9999)); const L = ['', 'lost', 'peg'], A = ['', 'lost', 'hook']; Object.assign(crew, { hp:Math.round(num(s.me.hp, 10, 1, 20)), leg:L.includes(s.me.leg) ? s.me.leg : '', arm:A.includes(s.me.arm) ? s.me.arm : '', bleed:!!s.me.bleed, stump:!!s.me.stump, tq:num(s.me.tq, 0, 0, 150), bleedT:0 }); }
     camPos.x = ship.x; camPos.z = ship.z;
     lastMoored = mooredState().p;
     saveT = 0; lastSaveAt = simT;
@@ -8557,7 +8629,7 @@ function simTick(dt, now, live, running) {
     if (live) {
       const ms = mooredState();
       updateSupplies(dt, !!(ms.ok && ms.p));
-      if (ms.ok && ms.p && lastMoored !== ms.p) { lastMoored = ms.p; const sv = !net.client && saveGame('moor'); toastL('Пришвартован в порту ' + ms.p.name + (sv ? ' · игра сохранена' : ''), 'good', 2500); sfx('bell'); }
+      if (ms.ok && ms.p && lastMoored !== ms.p) { lastMoored = ms.p; if (!net.client) voyageXP(ms.p); const sv = !net.client && saveGame('moor'); toastL('Пришвартован в порту ' + ms.p.name + (sv ? ' · игра сохранена' : ''), 'good', 2500); sfx('bell'); }
       if (!ms.ok) lastMoored = null;
       // цель: с грузом — порт, который его покупает; с пустым трюмом — где стоим или ближайший порт
       if (!ship.cargo.length) goalPort = ms.p ? PORTS.indexOf(ms.p) : PORTS.reduce((bi, p, i) => p.seen && Math.hypot(ship.x-p.o.x, ship.z-p.o.z) < Math.hypot(ship.x-PORTS[bi].o.x, ship.z-PORTS[bi].o.z) ? i : bi, 0);
@@ -8632,6 +8704,7 @@ function frameRest(dt, now, live, running) {
     ftx = _fe.x + br.hx*14; ftz = _fe.z + br.hz*14;    // волны, тени и тучи — вокруг того, куда смотрим
   }
   sailor.g.visible = !fpOn && !crew.ally;
+  if (shipParts.wheel.userData.mat) setFade(shipParts.wheel.userData.mat, helmFp ? 0.45 : 1);     // штурвал не закрывает море рулевому
   viewCam = fpOn ? fpCam : camera;
   const followK = fpOn ? 1 : Math.min(1, dt*(crew.moving ? 5 : 3));
   camPos.x += (ftx - camPos.x) * followK;
