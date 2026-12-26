@@ -380,6 +380,27 @@
     body:not(.tab) #tStickR { width:76px; height:76px; right:calc(142px + env(safe-area-inset-right,0px)); bottom:calc(10px + env(safe-area-inset-bottom,0px)); }
     body:not(.tab) #tStickR .knob { width:32px; height:32px; margin:-16px 0 0 -16px; }
   }
+
+  /* мини-карты нет: в углу кнопка КАРТА (стекло), карта раскрывается в руках капитана */
+  #minimap { display:none !important; }
+  #mapWrap { width:auto !important; height:auto !important; }
+  #mapBtn { pointer-events:auto; font:inherit; font-size:clamp(7px,1vw,10px); color:#fff8e6; padding:8px 12px 8px 30px; border-radius:16px; position:relative; cursor:pointer;
+    background:linear-gradient(160deg, rgba(255,255,255,.28), rgba(255,255,255,.08)); border:1px solid rgba(255,255,255,.45);
+    -webkit-backdrop-filter:blur(10px) saturate(1.4); backdrop-filter:blur(10px) saturate(1.4);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.6), inset 0 -1px 0 rgba(0,0,0,.15), 0 6px 18px rgba(0,0,0,.25); text-shadow:0 1px 2px rgba(0,0,0,.6); }
+  #mapBtn:active { transform:scale(.96); }
+  #mapBtn i { position:absolute; left:9px; top:50%; width:15px; height:12px; margin-top:-6px; background:#e8d4a2; border-top:2px solid #6b4423; border-bottom:2px solid #6b4423; box-shadow:inset 3px 2px 0 #9fbf6a, inset -4px -3px 0 #b3201b; }
+  #mapHeld { position:relative; padding:6px 10px; background:#e8d4a2; box-shadow:0 10px 30px rgba(0,0,0,.55), inset 0 0 22px rgba(120,80,30,.45); border-radius:3px; animation:mapOpen .28s ease-out; }
+  @keyframes mapOpen { from { transform:scaleY(.15) translateY(30px); opacity:.3; } to { transform:none; opacity:1; } }
+  #mapHeld #bigMapC { border:none; box-shadow:none; opacity:.95; width:min(84vw, calc(100dvh - 170px)); display:block; }
+  #mapHeld .mRoll { height:12px; margin:0 -16px; background:linear-gradient(#8a5a34, #5a3a22 60%, #3e2716); border-radius:6px; box-shadow:0 2px 0 rgba(0,0,0,.35); }
+  #mapHeld .mRoll:first-child { margin-bottom:6px; } #mapHeld .mRoll:nth-child(3) { margin-top:6px; }
+  #mapHeld .mHand { position:absolute; top:50%; width:44px; height:58px; margin-top:-29px; background:#e3ad7c; border-radius:6px;
+    box-shadow:inset -5px -5px 0 rgba(120,70,40,.35), 0 4px 0 rgba(0,0,0,.3); }
+  #mapHeld .mHand::after { content:''; position:absolute; top:6px; width:40px; height:46px; background:#7a1f24; border:3px solid #c9a24a; border-radius:4px; }
+  #mapHeld .mL { left:-26px; } #mapHeld .mL::after { left:-38px; }
+  #mapHeld .mR { right:-26px; } #mapHeld .mR::after { right:-38px; }
+  @media (max-width:700px) { #mapHeld .mHand { width:30px; height:40px; margin-top:-20px; } #mapHeld .mHand::after { width:26px; height:32px; } #mapHeld .mL { left:-18px; } #mapHeld .mL::after { left:-26px; } #mapHeld .mR { right:-18px; } #mapHeld .mR::after { right:-26px; } }
 </style>
 </head>
 <body>
@@ -413,8 +434,8 @@
   <div id="jobRows" class="hidden"></div>
   <div id="fleetRow" class="hidden"></div>
 </div>
-<div id="mapWrap"><canvas id="minimap" width="128" height="128"></canvas></div>
-<div id="bigMap" class="hidden"><div class="panelTitle">КАРТА МИРА</div><canvas id="bigMapC" width="384" height="384"></canvas><div id="bigMapNote"></div><div id="bigMapHint">N, ESC или нажми на карту — закрыть</div></div>
+<div id="mapWrap"><canvas id="minimap" width="128" height="128"></canvas><button type="button" id="mapBtn" aria-label="Карта"><i></i>КАРТА</button></div>
+<div id="bigMap" class="hidden"><div class="panelTitle">КАРТА КАПИТАНА</div><div id="mapHeld"><div class="mRoll"></div><canvas id="bigMapC" width="384" height="384"></canvas><div class="mRoll"></div><div class="mHand mL"></div><div class="mHand mR"></div></div><div id="bigMapNote"></div><div id="bigMapHint">N, КАРТА, ESC или нажми на карту — свернуть</div></div>
 <div id="act"></div>
 <div id="netBar" class="hidden"><div id="netInfo">КОМАНДА</div><button type="button" id="netShare">ПОЗВАТЬ ДРУЗЕЙ</button></div>
 <div id="foeTag"></div>
@@ -1148,7 +1169,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-22';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-23';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -2677,6 +2698,7 @@ function physicsStep(dt) {
   const m = 1 + ship.cargo.length*0.07 + ship.water*0.008;
   const sk = SAIL_K[ship.up.sail - 1] * mp.spd * clsK().spd;
   let Ff = F.Ff*sk, Fr = F.Fr*sk, tau = 0;
+  { const hw = headwindAssist(ap, dt); if (hw > 0 && Ff < 0) Ff *= 0.12; Ff += hw; }      // прямо против ветра: парус не пятит назад, корабль ползёт малым ходом
   // руль поворачивает корабль только на ходу (и чуть-чуть без хода)
   const sgn = ship.u >= -0.05 ? 1 : -1;
   tau += 0.42 * ship.rudder * (0.22 + Math.abs(ship.u)*0.55) * sgn * m * mp.turn * clsK().turn;
@@ -2703,9 +2725,9 @@ function physicsStep(dt) {
       Ff += ff; Fr += fr; tau += (ATTACH[i].f*fr - ATTACH[i].r*ff) * 0.12;
       if (rp.bl.foe) { foe.F.x -= fx; foe.F.z -= fz; }
     }
-    const brk = ropeBrk(i);
+    const ashore = !rp.bl.foe && anyAshore(), brk = ropeBrk(i)*(ashore ? 3 : 1);      // пока все на берегу, концы держат портовые швартовщики
     // канат перетирается, когда натянут сильнее половины своей прочности
-    if (rp.T > ropeBreak()*0.5) ship.ropeWear[i] = Math.min(100, (ship.ropeWear[i] || 0) + (rp.T/ropeBreak() - 0.5)*dt*9);
+    if (!ashore && rp.T > ropeBreak()*0.5) ship.ropeWear[i] = Math.min(100, (ship.ropeWear[i] || 0) + (rp.T/ropeBreak() - 0.5)*dt*9);
     if (rp.T > brk) { ropes[i] = null; ropeSnapped(i); }
     else if (rp.T > brk*0.65 && Math.random() < dt*3) sfx('creak');
     // перетянул шпилем, когда борт уже у причала: борт трётся о сваи
@@ -2901,6 +2923,7 @@ function mooredSurge(dt) {
     out.Fr += kw*wl*(wv.x*r.x + wv.z*r.z); out.Ff += kw*0.4*wl*(wv.x*f.x + wv.z*f.z);
   }
   out.tau = A*0.12*Math.sin(simT*0.74 + 2.1);
+  { const hk = tied.length ? (anyAshore() ? 0.35 : 0.6) : 1; out.Ff *= hk; out.Fr *= hk; out.tau *= hk; }     // гавань укрыта: у причала волна слабее
   if (A > 1.2 && simT - ship.surgeWarn > 25 && tied.some(rp => rp.L < ROPE_MIN + 1)) {
     ship.surgeWarn = simT;
     toast('Шторм рвёт корабль у причала! Потрави канаты на ШПИЛЕ (↓), чтобы не лопнули', 'warn', 3200);
@@ -3047,7 +3070,7 @@ function drawRopes() {
     const a = shipParts.yard.localToWorld(_r1.set(0.22, 5.5, 0.05)), b = shipG.localToWorld(_r2.set(0.33, 1.0, 0.5));
     drawCurve({ x:a.x, y:a.y, z:a.z }, { x:b.x, y:b.y, z:b.z }, 0.02, crew.work && crew.st === STN.halyard ? '#ffe08a' : '#c8a46a', 5);
   }
-  if (boat.out) { const w = attachWorld(0); drawCurve({ x:w.x, y:w.y, z:w.z }, { x:boat.x, y:waveH(boat.x, boat.z) + 0.4, z:boat.z }, boat.rowing ? 0.15 : 0.9, '#c8a46a', 16); }
+  if (boat.out) { const w = attachWorld(boat.end); drawCurve({ x:w.x, y:w.y, z:w.z }, { x:boat.x, y:waveH(boat.x, boat.z) + 0.4, z:boat.z }, boat.rowing ? 0.15 : 0.9, '#c8a46a', 16); }
   drawAim();
   // кран: трос до крюка рисуется в updateCranes
   for (let i=ropeN;i<ROPE_MAX;i++) ropeMesh.setMatrixAt(i, HIDE);
@@ -3559,6 +3582,7 @@ function drawCompass() {
 }
 const mm = $('minimap'), mg = mm.getContext('2d');
 $('minimap').addEventListener('click', e => { e.stopPropagation(); toggleBigMap(); });
+$('mapBtn').addEventListener('click', e => { e.stopPropagation(); toggleBigMap(); });
 $('bigMap').addEventListener('click', () => toggleBigMap(false));
 // мини-карта показывает не весь мир, а округу корабля: MINI_VIEW клеток вокруг
 const MB = 1024, MINI_VIEW = 420;
@@ -3619,7 +3643,8 @@ function drawBigMap() {
   const cv = $('bigMapC'), g = cv.getContext('2d'), s = BIG/WS;
   g.imageSmoothingEnabled = false;
   g.drawImage(bigBase, 0, 0);
-  g.drawImage(fogC, 0, 0, BIG, BIG);
+  g.globalAlpha = 0.5; g.drawImage(fogC, 0, 0, BIG, BIG); g.globalAlpha = 1;        // неизведанное — бледно, но берега видны
+  g.fillStyle = 'rgba(232,212,162,.22)'; g.fillRect(0, 0, BIG, BIG);                  // бумага карты
   // торговые пути между известными портами: от того, кто продаёт, к тому, кто берёт
   const known = PORTS.filter(p => p.seen);
   g.setLineDash ? g.setLineDash([4, 4]) : 0;
@@ -3642,6 +3667,13 @@ function drawBigMap() {
     g.fillStyle = '#8be04e'; g.fillText(t2, bx, ty + 10 - (up < 0 ? 10 : 0));
   }
   drawMapMarks(g, s);
+  { const t = questTarget(); if (t) {           // цель капитана: красный круг и курс
+    const x = Math.round(t.x*s), z = Math.round(t.z*s), c = courseTo(t.x, t.z), pul = 7 + (Math.floor(performance.now()/300) % 2)*2;
+    g.strokeStyle = '#b3201b'; g.lineWidth = 2; g.beginPath(); g.arc(x, z, pul, 0, 6.283); g.stroke(); g.beginPath(); g.arc(x, z, pul + 4, 0, 6.283); g.stroke();
+    g.setLineDash ? g.setLineDash([3, 3]) : 0; g.strokeStyle = 'rgba(179,32,27,.7)'; g.beginPath(); g.moveTo(ship.x*s, ship.z*s); g.lineTo(x, z); g.stroke(); g.setLineDash ? g.setLineDash([]) : 0;
+    const lb = 'ЦЕЛЬ: ' + t.name + ' · КУРС ' + c.deg + '° ' + c.short; const w = (g.measureText ? g.measureText(lb).width : 120) + 8, bx = clamp(x, w/2 + 2, BIG - w/2 - 2), by = z + (z > BIG - 30 ? -22 : 20);
+    g.fillStyle = 'rgba(90,14,10,.88)'; g.fillRect(bx - w/2, by - 9, w, 13); g.fillStyle = '#ffe9b0'; g.fillText(lb, bx, by);
+  } }
   if (ally.on && ally.st !== 'sinking') { const ax = Math.round(ally.x*s), az = Math.round(ally.z*s); g.fillStyle = '#1b1030'; g.fillRect(ax-3, az-3, 7, 7); g.fillStyle = '#8be04e'; g.fillRect(ax-2, az-2, 5, 5); g.fillText(allyName(), ax, az - 7); }
   // корабль
   const f = shipFwd(), x = ship.x*s, z = ship.z*s;
@@ -3650,6 +3682,22 @@ function drawBigMap() {
   if (foe.on && foe.state !== 'sinking' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < (crew.nest ? 105 : 45)) { g.fillStyle = '#ff3b3b'; g.fillRect(Math.round(foe.x*s)-2, Math.round(foe.z*s)-2, 5, 5); }
   const unk = PORTS.length - known.length;
   $('bigMapNote').textContent = (unk ? 'Неизвестных портов: ' + unk + '. Плыви в туман, чтобы их найти. ' : 'Все порты открыты. ') + '↑ — продаёт, ↓ — берёт. Пунктир — выгодный путь.' + ((ship.jobs || []).some(j => j.to >= 0) ? ' Синяя рамка — порт поручения.' : '') + (ally.on ? ' Зелёная точка — твой бриг.' : '') + ((ship.maps || []).some(m => !m.found) ? ' Красный крест — клад: подойди к острову, спусти парус и сойди на шлюпке.' : '');
+}
+var MINI_ON = false;       // мини-карта в углу убрана: карта — у капитана в руках (N, кнопка КАРТА, SELECT)
+var heldMapMesh = null;
+function heldMap(m, on) {
+  if (!heldMapMesh) {
+    const g = new T.Group(), pap = new T.MeshLambertMaterial({ color:'#e8d4a2', side:T.DoubleSide }), ink = lam(null, '#6b4a2c'), rod = lam(TX.wood, '#6b4423');
+    const sh = new T.Mesh(box(0.78, 0.5, 0.02), pap); g.add(sh);
+    for (const [x, z, w, h] of [[-0.12, 0.02, 0.22, 0.12], [0.18, -0.08, 0.16, 0.1], [0.05, 0.13, 0.1, 0.06]]) { const isl = new T.Mesh(box(w, h, 0.025), lam(null, '#9fbf6a')); isl.position.set(x, z, 0.005); g.add(isl); }
+    const cross = new T.Mesh(box(0.06, 0.06, 0.03), lam(null, '#b3201b')); cross.position.set(0.25, 0.14, 0.006); g.add(cross);
+    for (const y of [0.26, -0.26]) { const r = new T.Mesh(box(0.86, 0.05, 0.05), rod); r.position.y = y; g.add(r); }
+    const ln = new T.Mesh(box(0.5, 0.012, 0.026), ink); ln.position.set(0, -0.02, 0.006); ln.rotation.z = 0.4; g.add(ln);
+    heldMapMesh = g;
+  }
+  if (heldMapMesh.parent !== m.g) m.g.add(heldMapMesh);
+  heldMapMesh.visible = on;
+  if (on) { heldMapMesh.position.set(0, 0.86, 0.42); heldMapMesh.rotation.set(-0.7, Math.PI, 0); heldMapMesh.scale.setScalar(0.72); }
 }
 function drawMini() {
   const g = mg, s = 128/MINI_VIEW, ox = ship.x - MINI_VIEW/2, oz = ship.z - MINI_VIEW/2;
@@ -3784,7 +3832,7 @@ $('helpText').innerHTML = [
   '<div><i>ТАВЕРНА.</i> Когда пришвартован, у борта со стороны пирса светится оранжевая метка <b>СХОДНИ В ТАВЕРНУ</b> (или кнопка <b>ТАВЕРНА</b> на панели порта). Пока сидишь там, время в порту идёт в 12 раз быстрее, и видно, когда сменится ветер. Кости на 5, 10 или 25 золота — против трактирщика, ботов команды и друзей за столом. Кружка рома за 1 золотой поднимает <b>ДУХ</b> команды (с ним быстрее заряжают, качают и гребут), но после третьей кружки матроса шатает.</div>',
   '<div><i>БОТЫ.</i> <b>R</b> или кнопка <b>БОТ</b> (в меню — <b>БОТЫ В КОМАНДЕ</b>): найми ботов на роли — рулевой, парусный, брасовый, два канонира, плотник, марсовый. Бот сам идёт на свой пост и работает: рулевой держит курс и в бою ставит борт к пирату, канониры сами заряжают и стреляют. Встанешь на пост бота — он уступит. В команде ботов нанимает капитан.</div>',
   '<div><i>КАМЕРА</i> следит за твоим матросом. У пушки вид от первого лица: смотришь с борта вдоль ствола, метка показывает, куда упадёт ядро. Заряженную пушку можно довернуть <b>←/→</b> на 15° в каждую сторону. У <b>ШТУРВАЛА</b> приблизь камеру до упора (колесо мыши, <b>+</b> или правый стик вверх): море видно глазами рулевого, правым стиком вбок можно посмотреть по сторонам. Отдали камеру — вернётся вид сверху.</div>',
-  '<div><i>КАРТА МИРА.</i> Шесть портов, у каждого свой товар и свои цены. Сначала известны два, остальные откроются, когда подплывёшь к ним. Нажми <b>N</b> или на мини-карту (на геймпаде <b>SELECT</b>): там видно, кто что продаёт (↑) и что берёт (↓), а пунктир показывает выгодные пути. Цель вверху ведёт к ближайшему известному порту, который берёт твой груз.</div>',
+  '<div><i>КАРТА МИРА.</i> Шесть портов, у каждого свой товар и свои цены. Сначала известны два, остальные откроются, когда подплывёшь к ним. Капитан разворачивает карту двумя руками: <b>N</b>, кнопка <b>КАРТА</b> в углу (на геймпаде <b>SELECT</b>). На ней отмечена цель и курс к ней: там видно, кто что продаёт (↑) и что берёт (↓), а пунктир показывает выгодные пути. Цель вверху ведёт к ближайшему известному порту, который берёт твой груз.</div>',
   '<div><i>СХОД НА БЕРЕГ.</i> У причала со стороны пирса светится метка <b>СХОДНИ НА БЕРЕГ</b>: дойди до борта и шагай дальше по трапу на причал (или нажми <b>E</b>). Ходи по пирсу и острову, по ступеням вверх и вниз, мимо домов и деревьев. На <b>складе у крана</b> <b>E</b> покупает ящик, и ты несёшь его на руках, а свой ящик там же продаёшь. Ящик с руками ставят на любую свободную клетку палубы (кроме постов и пушек): пока несёшь, клетки подсвечиваются зелёным, а та, куда он встанет, ярче — подойди и <b>E</b>. Взять ящик с клетки — подойди и <b>E</b>. В трюм ящики убирают у метки <b>ТРЮМ</b>: там 4 места, улучшение трюма на верфи даёт 6 и 8. В таверну можно зайти через дверь дома. Вернуться — поднимись по трапу или подойди к борту и нажми <b>E</b>.</div>',
   '<div><i>ВЕРФЬ</i> есть в каждом порту, где тебя принимают (кнопка <b>ВЕРФЬ</b>). Там ставят вторую пару пушек, дубовую или медную обшивку (меньше урона и пробоин), новые паруса (быстрее ход, меньше рвутся) и расширяют трюм до 10 и 12 ящиков. Улучшения остаются до конца плавания; друзьям верфь даёт скидку.</div>',
   '<div><i>СВОЙ ФЛОТ.</i> На <b>ВЕРФИ</b> продаётся второй корабль: бриг за 400 золота. Им командует бот-капитан: идёт за тобой строем, в порту ждёт на рейде, отбивается четырьмя пушками от тех, кто напал, и везёт ещё 6 ящиков. <b>O</b> (кнопка <b>ФЛОТ</b>) — приказы <b>СЛЕДОВАТЬ</b>, <b>СТОЯТЬ</b>, <b>АТАКОВАТЬ</b>, торговля бригом через лихтеры, когда флагман у причала, а бриг на рейде. <b>НА МОСТИК БРИГА</b> — управлять им самому: <b>←/→</b> руль, <b>↑/↓</b> паруса, <b>E</b> — залп бортом к врагу. В команде на мостик может встать друг. Ремонт в порту чинит и бриг, если он на рейде. Потопят бриг — груз пропадёт, новый можно купить снова.</div>',
@@ -4125,7 +4173,7 @@ function landPrompt(E) {
 }
 function landInteract() {
   if (castAct()) return;
-  if (wildAct()) return;
+  if (!digTarget() && wildAct()) return;      // у креста клада — копать, а не рубить кабана
   const sp = landSpot();
   if (!sp) { toastL(crew.carry ? 'Ящик продают на складе у крана или кладут в трюм' : 'Тут ничего нет. Склад — у крана на причале, корабль — у причала', '', 1800); return; }
   if (sp.k === 'ship' || sp.k === 'boat') { digT = 0; goAboard(); return; }
@@ -4378,6 +4426,8 @@ function updateSailor(dt) {
   if (crew.swing > 0) ra = -2.7 + (1 - crew.swing)*2.6;
   m.sword.visible = m.hilt.visible = crew.onFoe;
   m.box.visible = !!crew.carry; if (crew.carry) { m.box.material = crateMat(crew.carry); la = ra = -2.9; }
+  if (bigMapOn && !crew.carry) { la = ra = -1.25; }        // капитан развернул карту двумя руками
+  heldMap(m, bigMapOn && !crew.carry && !crew.st);
   m.shirt.material.color.set(crew.hurtT > 0 && Math.sin(simT*40) > 0 ? '#ff5050' : CREW_COLS[net.myCi] || '#efe6d2');
   if (id === 'hole' && crew.work) m.g.position.y -= 0.18;
   m.armL.rotation.x = lerp(m.armL.rotation.x, la, k); m.armR.rotation.x = crew.swing > 0 ? ra : lerp(m.armR.rotation.x, ra, k);
@@ -4403,7 +4453,7 @@ let promptCache = null;
 function stationKeys(s) {
   switch (s.id) {
     case 'helm': return '←/→ РУЛЬ';
-    case 'boat': return boat.out ? '↑ ГРЕСТИ  ←/→ ПРАВИТЬ  ДЕРЖИ ↓ ПОДНЯТЬ' : 'ДЕРЖИ ↑ СПУСТИТЬ ШЛЮПКУ';
+    case 'boat': return boat.out ? '↑ ГРЕСТИ' + (boat.end ? ' (КОРМОЙ НАЗАД)' : '') + '  ←/→ ПРАВИТЬ  ДЕРЖИ ↓ ПОДНЯТЬ' : 'ДЕРЖИ ↑ ШЛЮПКУ К НОСУ  ДЕРЖИ ↓ К КОРМЕ';
     case 'halyard': return '↑ ПОДНЯТЬ  ↓ СПУСТИТЬ';
     case 'braceL': case 'braceR': return '↑ ТЯНУТЬ  ↓ ТРАВИТЬ';
     case 'capstan': return '↑ ВЫБРАТЬ  ↓ ТРАВИТЬ';
@@ -6649,7 +6699,7 @@ const PAD_ACTIONS = [
   { k:'lf',     name:'ВЛЕВО ←' },
   { k:'rt',     name:'ВПРАВО →' },
   { k:'act',    name:'ДЕЙСТВИЕ (E)' },
-  { k:'port',   name:'КУПИТЬ / ПРОДАТЬ (G)' },
+  { k:'port',   name:'МЕНЮ ПОРТА: ТОРГОВЛЯ, ВЕРФЬ, ГУБЕРНАТОР (G)' },
   { k:'ammo',   name:'ЗАРЯДЫ В ПОРТУ (B)' },
   { k:'repair', name:'ОГОНЬ У ПУШКИ / РЕМОНТ В ПОРТУ (H)' },
   { k:'supply', name:'ПРИПАСЫ В ПОРТУ (V)' },
@@ -6705,7 +6755,7 @@ function captureBind(gp, axesOnly) {
   return null;
 }
 const padHit = {
-  act: () => interact(), port: () => portKey(), ammo: () => portAmmo(), repair: () => { if (!gunFireKey()) portRepair(); }, supply: () => portSupply(), map: () => toggleBigMap(), flag: () => cycleFlag(),
+  act: () => interact(), port: () => { if (mooredState().p) portPadSet(true); else portKey(); }, ammo: () => portAmmo(), repair: () => { if (!gunFireKey()) portRepair(); }, supply: () => portSupply(), map: () => toggleBigMap(), flag: () => cycleFlag(),
   cam: () => { S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); },
   zin: () => zoomBy(0.85), zout: () => zoomBy(1.18), pause: () => togglePause(), pistol: () => pistolKey(),
 };
@@ -6737,13 +6787,16 @@ function pollPad() {
       const dz2 = v => Math.abs(v) < 0.18 ? 0 : v;
       pad.mx = dz2(ax); pad.my = dz2(ay); pad.lx = dz2(readAxis(gp, padMap.lx)); pad.ly = dz2(readAxis(gp, padMap.ly));
       const menu = isMenuState() && !$('overlay').classList.contains('hidden');
-      if (menu) padMenuNav(); else padSelClear();
+      if (portPad && (menu || state !== 'play' || !mooredState().p)) { if (state === 'play' && !mooredState().p) portPadSet(false); }
+      const pnav = !menu && portPad && state === 'play';
+      if (menu) padMenuNav(); else if (pnav) { portPadNav(); pad.up = pad.dn = pad.lf = pad.rt = false; pad.mx = pad.my = 0; } else padSelClear();
       for (const a of PAD_ACTIONS) {
         if (a.k === 'up' || a.k === 'dn' || a.k === 'lf' || a.k === 'rt') continue;
         const on = readBind(gp, padMap[a.k]);
         if (on && !pad.prev[a.k]) {
           audioInit();
-          if (menu) { if (a.k === 'act') padMenuPress(); else if (a.k === 'pause') { if (state === 'pause' && $('menu').classList.contains('hidden') === false) startPlay(); else padMenuPress(); } else if (a.k === 'ammo') menuBack(); }
+          if (pnav && (a.k === 'act' || a.k === 'ammo' || a.k === 'port' || a.k === 'pause')) { if (a.k === 'act') portPadPress(); else if (a.k === 'pause') { portPadSet(false); togglePause(); } else portPadSet(false); }
+          else if (menu) { if (a.k === 'act') padMenuPress(); else if (a.k === 'pause') { if (state === 'pause' && $('menu').classList.contains('hidden') === false) startPlay(); else padMenuPress(); } else if (a.k === 'ammo') menuBack(); }
           else if (padHit[a.k]) padHit[a.k]();
         }
         pad.prev[a.k] = on;
@@ -6783,6 +6836,37 @@ function padMenuNav() {
   const el = items[padSel], arr = el && el.querySelectorAll ? el.querySelectorAll('.arr') : [];
   if (arr.length) { arr[dir === 'l' ? 0 : arr.length - 1].click(); setTimeout(() => { const it = padMenuItems(); padSelShow(it); }, 0); return; }
   padSel = (padSel + (dir === 'r' ? 1 : -1) + items.length) % items.length; padSelShow(items); sfx('click');
+}
+// меню порта с геймпада: кнопка КУПИТЬ/ПРОДАТЬ (G) у причала открывает выбор по кнопкам порта; крестовина — выбор, ДЕЙСТВИЕ — нажать, B — закрыть
+let portPad = false, portSel = 0;
+function portPadSet(on) {
+  portPad = on; document.querySelectorAll('#port .padsel').forEach(e => e.classList.remove('padsel'));
+  if (on) { portOpen = true; updatePortPanel(); portSel = 0; setTimeout(() => portPadShow(portPadItems()), 0); toastL('Меню порта: крестовина — выбрать, ' + bindName(padMap.act).replace(/ \(\d+\)$/, '') + ' — нажать, ' + bindName(padMap.ammo).replace(/ \(\d+\)$/, '') + ' — закрыть', '', 3000); }
+}
+function portPadItems() {
+  const pe = $('port'); if (!pe || pe.classList.contains('hidden')) return [];
+  return [...pe.querySelectorAll('button')].filter(el => !el.disabled && !el.closest('.hidden') && getComputedStyle(el).display !== 'none' && (!el.parentElement || getComputedStyle(el.parentElement).display !== 'none'));
+}
+function portPadShow(items) {
+  document.querySelectorAll('#port .padsel').forEach(e => e.classList.remove('padsel'));
+  if (!items.length) return; portSel = (portSel + items.length) % items.length;
+  const el = items[portSel]; el.classList.add('padsel'); if (el.scrollIntoView) try { el.scrollIntoView({ block:'nearest' }); } catch (e) {}
+}
+function portPadNav() {
+  const items = portPadItems(); if (!items.length) return;
+  if (!items[portSel] || !items[portSel].classList.contains('padsel')) portPadShow(items);
+  const dir = pad.up ? 'u' : pad.dn ? 'd' : pad.lf ? 'l' : pad.rt ? 'r' : '';
+  const now = performance.now();
+  if (!dir) { padNavDir = ''; return; }
+  if (dir === padNavDir && now < padNavT) return;
+  padNavT = now + (dir === padNavDir ? 220 : 420); padNavDir = dir;
+  portSel += dir === 'd' || dir === 'r' ? 1 : -1; portPadShow(items); sfx('click');
+}
+function portPadPress() {
+  const items = portPadItems(), el = items[portSel]; if (!el) return;
+  const id = el.id; el.click(); sfx('click');
+  if (id === 'portClose') { portPadSet(false); return; }
+  setTimeout(() => { if (portPad) portPadShow(portPadItems()); }, 60);
 }
 function padMenuPress() {
   const items = padMenuItems(), el = items[padSel];
@@ -7177,7 +7261,7 @@ function sendSnap() {
     pi:foe.on ? pirates.map(p => [r2(p.x), r2(p.z), r2(p.face), p.hp, p.alive ? 1 : 0, r2(p.atk), p.moving ? 1 : 0, r2(p.wind || 0)]) : 0,
     ba:balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner === 'me' ? 1 : b.owner === 'ally' ? 2 : 0]),
     kr:krWire(), es:escWire(), wr:wrWire(), cw:cwWire(), cl:[ship.cls | 0 || 1, ship.up.ram | 0 || 1], al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
-    bo:[boat.out ? 1 : 0, r3(boat.ang), r2(boat.prog), boat.rowing ? 1 : 0],
+    bo:[boat.out ? 1 : 0, r3(boat.ang), r2(boat.prog), boat.rowing ? 1 : 0, boat.end],
     po:PORTS.map(p => { const c = p.crane; return [r2(c.yaw), r2(c.trol), r2(c.drop), c.carried.visible && c.task ? c.task.good : '', p.price, c.task ? 1 : 0, c.queue.length, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).map(g => GKEY.indexOf(g)).join('')]; }),
     bv:BUILD, sl:r2(ship.sailLoad || 0), fs:FISH_SLOTS().map(q => [q.act ? 1 : 0, r2(q.x), r2(q.z), FISH_ST.indexOf(q.fst || 'idle'), r2(q.ft || 0), r2(q.prog || 0), r2(q.tens || 0), r2(q.surge || 0)]), jb:jobWire(), tm:mapWire(), sb:ship.shore ? [r2(ship.shore.x), r2(ship.shore.z)] : 0, an:ship.anchor ? 1 : 0, ad:ship.anchorDown ? 1 : 0,
     cr, sm:ship.sinking > 0 || state === 'over' ? ship.sinkMsg : ''
@@ -7414,7 +7498,7 @@ function applySnap(S0) {
   }
   if (net.deadBalls.size > 400) net.deadBalls.delete(net.deadBalls.values().next().value);
   // шлюпка
-  if (S0.bo) { const was = boat.out; boat.out = !!S0.bo[0]; boat.ang = S0.bo[1]; boat.prog = S0.bo[2]; boat.rowing = !!S0.bo[3]; if (boat.out && !was) { const w = shipLocal(ATTACH[0]); splash(w.x + Math.sin(boat.ang)*BOAT_L, w.z + Math.cos(boat.ang)*BOAT_L, 12); } }
+  if (S0.bo) { const was = boat.out; boat.out = !!S0.bo[0]; boat.ang = S0.bo[1]; boat.prog = S0.bo[2]; boat.rowing = !!S0.bo[3]; boat.end = S0.bo[4] ? 1 : 0; if (boat.out && !was) { const w = shipLocal(ATTACH[boat.end]); splash(w.x + Math.sin(boat.ang)*BOAT_L, w.z + Math.cos(boat.ang)*BOAT_L, 12); } }
   // кран и цены
   S0.po.forEach((q, i) => {
     const p = PORTS[i]; if (!p) return; const cr = p.crane;
@@ -7734,7 +7818,7 @@ function botAct(b, s, dt) {
   switch (s.id) {
     case 'helm': {
       if (roped) { b.hdg = ship.psi; break; }
-      if (boat.out && boat.rowing) { b.hdg = ship.psi; const err = angDiff(ship.psi, boat.ang), wR = clamp(-err*2, -1, 1) * (ship.u >= -0.05 ? 1 : -1); if (Math.abs(wR - ship.rudder) > 0.06) { input.rud = clamp(input.rud + Math.sign(wR - ship.rudder), -1, 1); b.work = true; } break; }
+      if (boat.out && boat.rowing) { b.hdg = ship.psi; const err = angDiff(boatBase(), boat.ang), wR = clamp(-err*2, -1, 1) * (ship.u >= -0.05 ? 1 : -1); if (Math.abs(wR - ship.rudder) > 0.06) { input.rud = clamp(input.rud + Math.sign(wR - ship.rudder), -1, 1); b.work = true; } break; }
       { const upw = wind.th + Math.PI, off = angDiff(upw, b.hdg);                 // прямо против ветра не пройти: идём в бейдевинд
         if (Math.abs(off) < 1.05) b.hdg = upw + (off >= 0 ? 1.1 : -1.1); }
       let des = b.hdg;
@@ -7786,6 +7870,7 @@ function botAct(b, s, dt) {
       if (roped) break;
       if (pd > 44 || sailing || foe.on) { boatWork(-1, 0, dt, b); break; }        // вышли на чистую воду — шлюпку на борт
       const is = ISL[PORTS[pi].isl], des = shipFree(Math.atan2(ship.x - is.x, ship.z - is.z));
+      if (boat.end) { boatWork(1, 0, dt, b); break; }       // шлюпка на корме: человек сам решил тянуть назад, бот просто гребёт
       const rel = angDiff(boat.ang, des);
       boatWork(1, rel > 0.12 ? -1 : rel < -0.12 ? 1 : 0, dt, b);
       break;
@@ -7897,21 +7982,23 @@ $('flagBack').addEventListener('click', () => startPlay());
 // Пост «ШЛЮПКА» на корме: держи ↑ — спустить на воду, потом ↑ — гребцы тянут корабль за нос,
 // ←/→ — куда править шлюпку, держи ↓ — поднять обратно. Работает при любом ветре, но медленно.
 const BOAT_L = 7.5, BOAT_F = 0.45;
-const boat = { out:false, prog:0, ang:0, x:0, z:0, oar:0, rowing:false };
-function resetBoat() { Object.assign(boat, { out:false, prog:0, ang:ship.psi || 0, oar:0, rowing:false }); }
-function launchBoat() {
-  boat.out = true; boat.prog = 1; boat.ang = ship.psi;
-  const w = shipLocal(ATTACH[0]); boat.x = w.x + Math.sin(boat.ang)*BOAT_L; boat.z = w.z + Math.cos(boat.ang)*BOAT_L;
+const boat = { out:false, prog:0, ang:0, x:0, z:0, oar:0, rowing:false, end:0, want:0 };     // end: 0 — тянет за нос, 1 — за корму (назад)
+function resetBoat() { Object.assign(boat, { out:false, prog:0, ang:ship.psi || 0, oar:0, rowing:false, end:0, want:0 }); }
+const boatBase = () => ship.psi + (boat.end ? Math.PI : 0);
+function launchBoat(end = 0) {
+  boat.out = true; boat.prog = 1; boat.end = end ? 1 : 0; boat.ang = boatBase();
+  const w = shipLocal(ATTACH[boat.end]); boat.x = w.x + Math.sin(boat.ang)*BOAT_L; boat.z = w.z + Math.cos(boat.ang)*BOAT_L;
   { const sw = shipLocal({ r:0, f:-6.8 }); splash(sw.x, sw.z, 14); } splash(boat.x, boat.z, 8); sfx('splash');
-  toast('Шлюпка на воде, гребцы завели её к носу. ↑ — грести, ←/→ — править, держи ↓ — поднять', 'good', 3000);
+  toast(boat.end ? 'Шлюпка на воде, конец заведён на корму: гребцы тянут корабль кормой вперёд, назад. ↑ — грести, ←/→ — править, держи ↓ — поднять'
+                 : 'Шлюпка на воде, гребцы завели её к носу. ↑ — грести, ←/→ — править, держи ↓ — поднять', 'good', 3400);
 }
 function stowBoat() { boat.out = false; boat.prog = 0; sfx('clunk'); toast('Шлюпку подняли на борт', '', 1800); }
 // who — кто работает на посту (матрос, гость или бот); у гостя мир не меняется, это делает капитан
 function boatWork(U, Rr, dt, who) {
   if (U || Rr) who.work = true;
   if (net.client) return;
-  if (!boat.out) {
-    if (U > 0) { boat.prog += dt/1.6; if (boat.prog >= 1) launchBoat(); }
+  if (!boat.out) {         // держи ↑ — шлюпку к носу (тянуть вперёд), держи ↓ — к корме (тянуть назад)
+    if (U) { const want = U > 0 ? 0 : 1; if (boat.want !== want) { boat.want = want; boat.prog = 0; } boat.prog += dt/1.6; if (boat.prog >= 1) launchBoat(want); }
     else boat.prog = Math.max(0, boat.prog - dt);
     return;
   }
@@ -7924,16 +8011,16 @@ function boatWork(U, Rr, dt, who) {
 function boatForce(dt, acc) {
   if (!boat.out) { boat.rowing = false; return; }
   if (input.boatSteer) boat.ang -= input.boatSteer*0.7*dt;                       // ← поворачивает шлюпку влево
-  else if (!input.row) boat.ang += angDiff(boat.ang, ship.psi)*Math.min(1, dt*0.4);
-  const rel = clamp(angDiff(ship.psi, boat.ang), -1.3, 1.3); boat.ang = ship.psi + rel;
-  const w = shipLocal(ATTACH[0]);
+  else if (!input.row) boat.ang += angDiff(boat.ang, boatBase())*Math.min(1, dt*0.4);
+  const rel = clamp(angDiff(boatBase(), boat.ang), -1.3, 1.3); boat.ang = boatBase() + rel;
+  const w = shipLocal(ATTACH[boat.end]);
   boat.x = w.x + Math.sin(boat.ang)*BOAT_L; boat.z = w.z + Math.cos(boat.ang)*BOAT_L;
   boat.rowing = !!input.row && lvlAt(boat.x, boat.z) === 0;
   if (!boat.rowing) return;
   boat.oar += dt*5;
   const BF = BOAT_F*moraleK(), fx = Math.sin(boat.ang)*BF, fz = Math.cos(boat.ang)*BF, f = shipFwd(), r = shipRight();
   const ff = fx*f.x + fz*f.z, fr = fx*r.x + fz*r.z;
-  acc.Ff += ff; acc.Fr += fr; acc.tau += (ATTACH[0].f*fr - ATTACH[0].r*ff) * 0.12;
+  const A = ATTACH[boat.end]; acc.Ff += ff; acc.Fr += fr; acc.tau += (A.f*fr - A.r*ff) * 0.12;
 }
 // ---------- Шлюпка: модель ----------
 const boatG = new T.Group(); scene.add(boatG); boatG.visible = false;
@@ -8003,7 +8090,7 @@ function updateBoatVisual(dt) {
   const show = boat.out && (state !== 'menu');
   boatG.visible = show;
   if (!show) return;
-  if (net.client) { const w = shipLocal(ATTACH[0]); boat.x = w.x + Math.sin(boat.ang)*BOAT_L; boat.z = w.z + Math.cos(boat.ang)*BOAT_L; if (boat.rowing) boat.oar += dt*5; }
+  if (net.client) { const w = shipLocal(ATTACH[boat.end]); boat.x = w.x + Math.sin(boat.ang)*BOAT_L; boat.z = w.z + Math.cos(boat.ang)*BOAT_L; if (boat.rowing) boat.oar += dt*5; }
   const y = waveH(boat.x, boat.z) + 0.12;
   boatG.position.set(boat.x, y, boat.z); boatG.rotation.set(Math.sin(simT*1.7)*0.05, boat.ang, Math.sin(simT*1.3)*0.06);
   const ph = boat.rowing ? Math.sin(boat.oar) : 0;
@@ -8430,8 +8517,8 @@ function drawCompassBar() {
     if (major) { g.font = "9px 'Press Start 2P', monospace"; g.fillText(DIR8S[d/45], x, 25); }
     else if (mid) { g.font = "6px 'Press Start 2P', monospace"; g.fillStyle = 'rgba(255,243,214,.75)'; g.fillText(String(d), x, 23); }
   }
-  // цель
-  const t = questTarget();
+  // цель на полосе больше не показываем: курс задаёт капитан по карте
+  const t = null;
   if (t) {
     const td = bearingDeg(t.x - src.x, t.z - src.z), tx = X(td), cl = clamp(tx, 7, W - 7), out = cl !== tx;
     g.fillStyle = '#ffd84a';
@@ -9892,6 +9979,97 @@ function yardShipRows(p) {
   return '<button type="button" data-u="cls" class="alt2"' + (!nx || gold < c || !p ? ' disabled' : '') + '><b>КОРАБЛЬ: ' + SHIP_CLS[cur].name + (nx ? ' → ' + nx.name + ' · ' + c : ' ✓') + '</b><span>' + (nx ? nx.desc + '. Цена с зачётом старого корабля; груз, улучшения и команда переходят' + (allyLive() ? ', бриг остаётся' : '') : 'лучший корабль верфи') + '</span></button>'
     + '<button type="button" data-u="ram" class="' + (ram ? 'alt' : '') + '"' + (ram || gold < rc || !p ? ' disabled' : '') + '><b>ТАРАН: ' + (ram ? 'СТОИТ ✓' : 'НЕТ → ЖЕЛЕЗНЫЙ · ' + rc) + '</b><span>окованный форштевень: удар носом в борт врага в 2,5 раза сильнее, свой корпус страдает втрое меньше</span></button>';
 }
+// ================= Швартовщики в порту =================
+// Пока кто-то из команды на берегу, а корабль у порта сорвался с причала (лопнул канат, отжало ветром) —
+// портовые швартовщики ловят его баграми и концами, подтягивают обратно к своему месту у причала и заводят оба конца.
+// Ещё: в гавани у причала волна слабее, а пока все на берегу, швартовщики следят за концами — канаты не перетираются и не рвутся.
+const DOCK_LOOK = { shirt:'#d9cfb8', stripes:'', vest:'#5a4a32', pants:'#4a4038', band:'#6a5a3a', skin:'#c98d5e', hair:'#3a2a18', boot:'#3a2a1a' };
+var dock = { t:0, on:false, p:null, side:1, men:null, told:false };
+function dockMen() {
+  if (dock.men) return dock.men;
+  dock.men = [0, 1].map(i => { const m = buildSailor(scene, i ? Object.assign({}, DOCK_LOOK, { beard:true, vest:'#3e4a5a' }) : DOCK_LOOK); [m.sword, m.hilt, m.box].forEach(o => { if (o) o.visible = false; });
+    const hook = new T.Mesh(box(0.05, 0.05, 1.6), lam(TX.wood, '#7a5a3a')); hook.position.set(0, 0.0, 0.7); m.armR.add(hook); m.g.visible = false; return m; });
+  return dock.men;
+}
+function anyAshore() { if (crew.onLand) return true; for (const m of net.mates.values()) if (m.onLand) return true; return false; }
+function dockSpot(p, side) { return p.local(MOOR_A, side*(PIER.W/2 + 2.22*SHIP_K + 0.35)); }
+function dockTie(p, side) {
+  const bowB = p.bollards.find(b => Math.sign(b.b) === side && b.a > 10), sternB = p.bollards.find(b => Math.sign(b.b) === side && b.a < 10);
+  [bowB, sternB].forEach((bl, i) => { const w = shipLocal(ATTACH[i]); ropes[i] = { bl, L:Math.hypot(bl.x - w.x, bl.z - w.z) + 0.15, T:0, prevD:0 }; ship.ropeWear[i] = Math.min(ship.ropeWear[i] || 0, 40); });
+}
+function updateDock(dt) {
+  const men = dockMen();
+  const inGame = state === 'play' || state === 'pause';
+  // ближайший порт к кораблю
+  let p = null, pd = 1e9;
+  if (inGame) for (const q of PORTS) { const d = Math.hypot(q.o.x - ship.x, q.o.z - ship.z); if (d < pd) { pd = d; p = q; } }
+  const near = p && pd < 120;
+  // швартовщики стоят на причале у своих кнехтов
+  if (near) {
+    const ms = mooredState(), side = ms.p === p ? Math.sign(ropes[0].bl.b) || 1 : dock.on ? dock.side : (((ship.x - p.o.x)*p.perp.x + (ship.z - p.o.z)*p.perp.z) >= 0 ? 1 : -1);
+    men.forEach((m, i) => {
+      const a = i ? PIER.L - 3.2 : 5.2, w = p.local(a, side*(PIER.W/2 - 0.55));
+      m.g.visible = true; m.g.position.set(w.x, PIER.deckY, w.z);
+      const tx = dock.on ? ship.x : w.x + p.perp.x*side, tz = dock.on ? ship.z : w.z + p.perp.z*side;
+      m.g.rotation.y = Math.atan2(tx - w.x, tz - w.z);
+      const pull = dock.on ? Math.sin(simT*4 + i*1.3) : 0;
+      m.armL.rotation.x = dock.on ? -1.2 + pull*0.4 : -0.15; m.armR.rotation.x = dock.on ? -1.3 + pull*0.4 : -0.2;
+      m.g.position.y = PIER.deckY + (dock.on ? Math.max(0, -pull)*0.03 : 0);
+    });
+  } else men.forEach(m => m.g.visible = false);
+  if (!inGame || net.client || state !== 'play') return;
+  const ms = mooredState();
+  const steering = STN.helm.by && ship.area > 0.12;           // кто-то на руле с парусом — значит, уходят сами
+  const loose = near && !ms.ok && anyAshore() && !steering && !(foe.on && foe.hostile && foe.state !== 'sinking' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < 60) && pd < 75;
+  if (!dock.on) {
+    dock.t = loose ? dock.t + dt : 0;
+    if (dock.t > 2.5) {
+      dock.on = true; dock.p = p; dock.t = 0;
+      dock.side = ((ship.x - p.o.x)*p.perp.x + (ship.z - p.o.z)*p.perp.z) >= 0 ? 1 : -1;
+      ropes[0] = ropes[1] = null; ship.anchor = false; ship.anchorDown = false; ship.areaT = 0;
+      toast('Корабль сорвало с причала! Портовые швартовщики ловят его баграми и подтягивают обратно', 'warn', 3600); sfx('bell');
+    }
+    return;
+  }
+  // буксируют к месту у причала
+  const P = dock.p, c = dockSpot(P, dock.side), dx = c.x - ship.x, dz = c.z - ship.z, d = Math.hypot(dx, dz), da = angDiff(ship.psi, P.ang);
+  const st = Math.min(d, 2.4*dt);
+  if (d > 1e-3) { ship.x += dx/d*st; ship.z += dz/d*st; }
+  ship.psi += clamp(da, -0.5*dt, 0.5*dt);
+  ship.u = ship.v = ship.r = 0; ship.area = Math.min(ship.area, 0.02); ship.areaT = 0;
+  if (Math.random() < dt*3) splash(ship.x + R(-3, 3), ship.z + R(-3, 3), 3);
+  if (d < 0.15 && Math.abs(angDiff(ship.psi, P.ang)) < 0.02) {
+    ship.x = c.x; ship.z = c.z; ship.psi = P.ang;
+    dockTie(P, dock.side); dock.on = false; sfx('clunk');
+    toast('Швартовщики завели оба конца: корабль снова у причала, сходни на месте', 'good', 3000);
+    if (!dock.told) { dock.told = true; battleHint('dock', '<b>Швартовщики.</b> Пока ты на берегу, портовые держат корабль: если его сорвёт, подтянут обратно сами. В гавани волна слабее, а канаты, пока все на берегу, не рвутся'); }
+  }
+}
+// ================= Ветер в лоб =================
+// Прямой парус против ветра не тянет: ход дают галсы — курс в 50–60° от ветра, потом поворот на другой галс.
+// Чтобы корабль не стоял совсем, прямо против ветра он ползёт малым ходом (кливер и косые паруса), около узла.
+// Если долго идёшь носом на ветер — подсказка, как лавировать.
+var headwind = { t:0, lastTip:-99 };
+function headwindAssist(ap, dt) {
+  if (ropes[0] || ropes[1] || ship.anchorDown || ship.area < 0.05) return 0;
+  const wv = windVec(), f = shipFwd(), r = shipRight(), Af = wv.x*f.x + wv.z*f.z, Ar = wv.x*r.x + wv.z*r.z;     // настоящий ветер, без своего хода
+  const aw = Math.hypot(Af, Ar); if (aw < 0.5 || Af > 0) return 0;
+  const off = Math.atan2(Math.abs(Ar), -Af);          // 0 — ветер точно в нос
+  if (off > 0.75) return 0;                                 // дальше ~43° от ветра обычный парус уже тянет
+  return 0.4*ship.area*(0.3 + 0.7*ship.sail/100)*clamp(aw/6, 0.4, 1.2)*(1 - off/0.75*0.6);
+}
+function updateHeadwind(dt) {
+  if (state !== 'play' || ropes[0] || ropes[1] || ship.anchorDown || ship.area < 0.2 || crew.onLand) { headwind.t = 0; return; }
+  const rel = Math.abs(angDiff(ship.psi, wind.th + Math.PI));         // угол между носом и направлением, откуда дует
+  if (rel < 0.7 && Math.abs(ship.u) < 1.6) headwind.t += dt; else headwind.t = 0;
+  if (headwind.t > 4 && simT - headwind.lastTip > 60) {
+    headwind.lastTip = simT; headwind.t = 0;
+    const c = courseTo(ship.x + Math.sin(wind.th + Math.PI)*10, ship.z + Math.cos(wind.th + Math.PI)*10);
+    const L = (Math.round(c.deg - 55 + 360) % 360), Rr = (Math.round(c.deg + 55) % 360);
+    toast('Ветер дует прямо в нос, отсюда парус почти не тянет — корабль ползёт малым ходом. Иди галсами: курс ' + L + '° или ' + Rr + '° (в 55° от ветра, зелёно-жёлтая дуга на компасе), а потом поворот на другой галс', 'warn', 7000);
+    battleHint('tack', '<b>Против ветра — галсами.</b> Встань к <b>ШТУРВАЛУ</b> и поверни так, чтобы ветер дул под углом 50–60° к носу: стрелка курса на компасе в зелёной или жёлтой дуге. Пройди немного и поверни на другой галс — зигзагом корабль продвигается против ветра. Рею ставит авторея, или брасы у бортов. Нет ветра или он в лоб у причала — шлюпка на корме выведет корабль на буксире');
+  }
+}
 function simTick(dt, now, live, running) {
   if (running) {
     simT += dt;
@@ -9950,6 +10128,7 @@ function frameRest(dt, now, live, running) {
   updateWrecks(running ? dt : 0);
   updateCast(running ? dt : 0);
   updateMasts(dt); updateBattery(running ? dt : 0);
+  updateDock(running ? dt : 0); updateHeadwind(running ? dt : 0);
   for (const pg of PEOPLE) { const sc = pg.parent === shipG || pg.parent === foeG || pg.parent === allyG ? pg.userData.base/SHIP_K : pg.userData.base; if (pg.scale.x !== sc) pg.scale.setScalar(sc); }
   drawRopes(); drawAnchor(); updateCellMarks(); updateWarnIcons(); drawFishLine(); updateGalleyFx(); drawParryMarks();
   // камера: следит за матросом; у пушки встаёт позади него и смотрит туда, куда смотрит ствол
@@ -10035,9 +10214,10 @@ function frameRest(dt, now, live, running) {
   camYaw += angDiff(camYaw, wantYaw) * Math.min(1, dt*yawK);
   let sx = 0, sz = 0; if (shake > 0) { shake -= dt; sx = R(-0.25,0.25)*shake*3; sz = R(-0.25,0.25)*shake*3; }
   const menuSpin = state === 'menu' ? now/9000 : 0;
-  const cy = camYaw + menuSpin, dist = 28.3, camH = 26;
-  camera.position.set(camPos.x + Math.sin(cy)*dist + sx, camH, camPos.z + Math.cos(cy)*dist + sz);
-  camera.lookAt(camPos.x + sx, 0, camPos.z + sz);
+  // наклон круче (≈47°) и картинка чуть ниже центра: высокие мачты бригантины и фрегата не прячутся под верхнее меню
+  const cy = camYaw + menuSpin, dist = 28.3, camH = 30, lift = state === 'play' || state === 'pause' ? viewSize*viewMul*0.17 : 0;
+  camera.position.set(camPos.x + Math.sin(cy)*dist + sx, camH + lift, camPos.z + Math.cos(cy)*dist + sz);
+  camera.lookAt(camPos.x + sx, lift, camPos.z + sz);
   // с марса обзор шире
   const vmT = crew.nest && state === 'play' ? 2.2 : 1;
   if (Math.abs(vmT - viewMul) > 0.003) { viewMul += (vmT - viewMul) * Math.min(1, dt*2.2); applyCam(); }
@@ -10062,7 +10242,7 @@ function frameRest(dt, now, live, running) {
   if (now - hudT > 100) { hudT = now; updateHud(); updateJobHud(); drawCompassBar(); updateQuestBar(); updateFleetHud(); updatePortPanel(); drawCompass(); updateVeil(); }
   if (fpOn) fpCam.updateMatrixWorld();
   renderer.render(scene, viewCam);
-  if (now - lastMini > 150) { lastMini = now; drawMini(); }
+  if (MINI_ON && now - lastMini > 150) { lastMini = now; drawMini(); }
   if (bigMapOn) { if (isMenuState()) toggleBigMap(false); else if (now - (drawBigMap.t || 0) > 300) { drawBigMap.t = now; drawBigMap(); } }
 }
 
