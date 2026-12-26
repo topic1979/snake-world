@@ -1139,7 +1139,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-6';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-7';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -1418,21 +1418,130 @@ function buildGround() {
 buildGround();
 
 // ---------- Декор: деревья, пальмы, дома, маяк (инстансы) ----------
+// ---------- сборка мелких деталей в одну сетку с цветами вершин ----------
+// list: [w,h,d, цвет, x,y,z, rx,ry,rz]; деталей много, а вызов отрисовки один
+const _pc = new T.Color(), _pe = new T.Euler(), _pm = new T.Matrix4();
+function mergedBoxes(list) {
+  const pos = [], nor = [], col = [], uv = [];
+  for (const [w,h,d,c,x,y,z,rx=0,ry=0,rz=0] of list) {
+    const g = new T.BoxGeometry(w,h,d).toNonIndexed();
+    if (rx || ry || rz) g.applyMatrix4(_pm.makeRotationFromEuler(_pe.set(rx,ry,rz)));
+    g.translate(x,y,z);
+    _pc.set(c); const P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv.array;
+    for (let i = 0; i < P.length; i += 3) { pos.push(P[i],P[i+1],P[i+2]); nor.push(N[i],N[i+1],N[i+2]); col.push(_pc.r,_pc.g,_pc.b); }
+    for (let i = 0; i < U.length; i++) uv.push(U[i]);
+    g.dispose();
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  g.computeBoundingSphere(); return g;
+}
+// Декор раскладываем по участкам 256×256: каждый участок отсекается, когда не в кадре, и рисуется только то, что рядом
+const DECO_TILE = 256;
 function inst(geo, mat, items, cast=true) {
   if (!items.length) return null;
-  const m = new T.InstancedMesh(geo, mat, items.length);
-  const c = new T.Color();
-  items.forEach((it,i) => {
-    dummy.position.set(it.x, it.y, it.z); dummy.rotation.set(it.rx||0, it.ry||0, it.rz||0); dummy.scale.set(it.sx||1, it.sy||1, it.sz||1);
-    dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); c.set(it.c || '#ffffff'); m.setColorAt(i, c);
-  });
-  m.instanceColor.needsUpdate = true;
-  m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false;
-  scene.add(m); return m;
+  const tiles = new Map();
+  for (const it of items) { const k = Math.floor(it.x/DECO_TILE) + ',' + Math.floor(it.z/DECO_TILE); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(it); }
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  const gr = geo.boundingSphere.radius + geo.boundingSphere.center.length(), c = new T.Color(), out = [];
+  for (const list of tiles.values()) {
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, smax = 1;
+    for (const it of list) { x0 = Math.min(x0, it.x); x1 = Math.max(x1, it.x); y0 = Math.min(y0, it.y); y1 = Math.max(y1, it.y); z0 = Math.min(z0, it.z); z1 = Math.max(z1, it.z); smax = Math.max(smax, it.sx||1, it.sy||1, it.sz||1); }
+    const cx = (x0+x1)/2, cy = (y0+y1)/2, cz = (z0+z1)/2;
+    const tg = new T.BufferGeometry(); tg.index = geo.index; for (const a in geo.attributes) tg.setAttribute(a, geo.attributes[a]);
+    tg.boundingSphere = new T.Sphere(new T.Vector3(0, 0, 0), Math.hypot(x1-x0, y1-y0, z1-z0)/2 + gr*smax);
+    const m = new T.InstancedMesh(tg, mat, list.length); m.position.set(cx, cy, cz);
+    list.forEach((it,i) => {
+      dummy.position.set(it.x - cx, it.y - cy, it.z - cz); dummy.rotation.set(it.rx||0, it.ry||0, it.rz||0); dummy.scale.set(it.sx||1, it.sy||1, it.sz||1);
+      dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); c.set(it.c || '#ffffff'); m.setColorAt(i, c);
+    });
+    m.instanceColor.needsUpdate = true;
+    m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = true;
+    scene.add(m); out.push(m);
+  }
+  return out;
 }
 // препятствия на суше (дома, деревья, камни, кран, склад, таверна): сетка 8×8 для быстрого поиска
 const LAND_OBS = new Map();
 function addLandObs(x, z, r, need) { const k = Math.floor(x/8) + ',' + Math.floor(z/8); if (!LAND_OBS.has(k)) LAND_OBS.set(k, []); LAND_OBS.get(k).push({ x, z, r, need }); }
+// детальные модели декора (одна сетка на вид, цвет участка — оттенком экземпляра)
+function DECO_GEO() {
+  const g = v => { const k = Math.round(v*255).toString(16).padStart(2,'0'); return '#' + k + k + k; };    // серый: оттенок умножается на цвет экземпляра
+  // дерево: ствол с корнями и сучками (ствол растягивается по высоте)
+  const trunk = mergedBoxes([[0.3,1,0.3, g(1), 0,0,0], [0.44,0.12,0.44, g(0.82), 0,-0.45,0], [0.36,0.1,0.36, g(0.9), 0,-0.36,0],
+    [0.09,0.3,0.09, g(0.9), 0.17,0.22,0, 0,0,-0.8], [0.08,0.26,0.08, g(0.9), -0.05,0.34,0.15, 0.8,0,0], [0.31,0.06,0.31, g(0.78), 0,0.1,0]]);
+  // крона: несколько «комков» листвы, светлее сверху, темнее снизу
+  const crown = mergedBoxes([[0.86,0.8,0.86, g(0.95), 0,0,0], [0.55,0.5,0.55, g(0.9), 0.4,-0.05,0.1], [0.5,0.48,0.5, g(0.88), -0.38,0.02,-0.12],
+    [0.5,0.45,0.5, g(0.92), 0.05,0.0,0.42], [0.48,0.42,0.48, g(0.86), -0.1,-0.06,-0.42], [0.56,0.42,0.56, g(1), 0.06,0.42,0.02],
+    [0.3,0.25,0.3, g(1), -0.15,0.62,-0.08], [0.74,0.12,0.74, g(0.7), 0,-0.43,0], [0.22,0.2,0.22, g(1), 0.3,0.3,-0.25]]);
+  // пальма: ствол кольцами
+  const P = []; for (let i = 0; i < 6; i++) P.push([i%2 ? 0.26 : 0.31, 1/6 + 0.002, i%2 ? 0.26 : 0.31, g(i%2 ? 0.86 : 1), 0, -0.5 + (i+0.5)/6, 0]);
+  P.push([0.36,0.08,0.36, g(0.8), 0,-0.47,0]);
+  const palm = mergedBoxes(P);
+  // лист пальмы: изгибается вниз, сужается, по бокам перья; у основания кокосы
+  const F = [], leaf = '#3f9a3c', rib = '#2f7a2e', lite = '#58b84c';
+  let px = 0, py = 0.05, ang = 0.35;
+  for (let i = 0; i < 6; i++) {
+    const L = 0.28, w = 0.55 - i*0.07; ang -= 0.17;
+    const cx = px + Math.cos(ang)*L/2, cy = py + Math.sin(ang)*L/2;
+    F.push([L+0.02, 0.05, 0.07, rib, cx, cy+0.01, 0, 0, 0, ang]);
+    F.push([L, 0.03, w*0.5, i%2 ? leaf : lite, cx, cy - 0.01 - i*0.008, w*0.25 + 0.02, 0.35, 0, ang]);
+    F.push([L, 0.03, w*0.5, i%2 ? lite : leaf, cx, cy - 0.01 - i*0.008, -w*0.25 - 0.02, -0.35, 0, ang]);
+    px += Math.cos(ang)*L; py += Math.sin(ang)*L;
+  }
+  F.push([0.16,0.16,0.16, '#6b4a22', 0.12,-0.1,0.07], [0.14,0.14,0.14, '#5a3c1a', 0.1,-0.17,-0.08]);
+  const frond = mergedBoxes(F);
+  // камень: несколько глыб
+  const rock = mergedBoxes([[1,0.9,1, g(1), 0,0,0], [0.6,0.55,0.62, g(0.9), 0.35,0.25,0.2], [0.55,0.5,0.5, g(0.84), -0.32,-0.12,-0.34], [0.45,0.3,0.4, g(0.94), -0.2,0.4,0.15]]);
+  // дом: каменный цоколь, стены с фахверком, дверь, окна со ставнями, фронтоны, труба (стены красятся цветом дома)
+  const beam = '#5c3a22', stone = '#9a948a', glass = '#9fc4d8', H = [];
+  H.push([1.95,0.22,1.75, stone, 0,0.11,0]);
+  H.push([1.8,1.3,1.6, g(1), 0,0.87,0]);
+  for (const sx of [-1,1]) for (const sz of [-1,1]) H.push([0.12,1.32,0.12, beam, sx*0.86,0.87,sz*0.76]);
+  for (const yy of [0.26,0.86,1.5]) { H.push([1.84,0.08,0.06, beam, 0,yy,0.81]); H.push([1.84,0.08,0.06, beam, 0,yy,-0.81]); H.push([0.06,0.08,1.64, beam, 0.91,yy,0]); H.push([0.06,0.08,1.64, beam, -0.91,yy,0]); }
+  H.push([0.08,1.2,0.05, beam, -0.3,0.88,0.82, 0,0,0.45], [0.08,1.2,0.05, beam, 0.62,0.88,-0.82, 0,0,-0.45]);
+  H.push([0.46,0.82,0.05, '#4a2c16', 0.38,0.63,0.83], [0.56,0.06,0.07, beam, 0.38,1.07,0.83], [0.05,0.05,0.04, '#c9a24a', 0.53,0.62,0.87]);   // дверь
+  const win = (x,y,z,ry) => { const o = [[0.34,0.32,0.04, glass, 0,0,0], [0.42,0.06,0.06, beam, 0,0.19,0], [0.42,0.06,0.06, beam, 0,-0.19,0], [0.05,0.32,0.05, beam, 0,0,0.005],
+      [0.12,0.36,0.04, '#2f6f4f', -0.25,0,0.01], [0.12,0.36,0.04, '#2f6f4f', 0.25,0,0.01], [0.46,0.06,0.12, beam, 0,-0.23,0.03]];
+    const c = Math.cos(ry), sn = Math.sin(ry);
+    for (const [w,h,d,col,ox,oy,oz] of o) H.push([w,h,d,col, x + ox*c + oz*sn, y+oy, z - ox*sn + oz*c, 0,ry,0]); };
+  win(-0.42,1.05,0.83,0); win(0.2,1.05,-0.83,Math.PI); win(0.92,1.05,0.1,Math.PI/2); win(-0.92,1.05,-0.1,-Math.PI/2);
+  for (let i = 0; i < 4; i++) H.push([0.06, 0.2, 1.62 - i*0.38, g(1), 0, 1.6 + i*0.2, 0].map((v,k) => k===0 ? 1.8 : v));    // фронтон под скатами
+  H.push([0.3,1.0,0.3, stone, -0.5,2.25,0.45], [0.38,0.1,0.38, '#6f6a62', -0.5,2.78,0.45]);   // труба
+  const house = mergedBoxes(H);
+  // крыша: ступенчатые скаты с выносом, ряды черепицы, конёк
+  const Rf = [];
+  for (let i = 0; i < 5; i++) { const zz = 0.98 - i*0.2, yy = 1.6 + i*0.2;
+    for (const s of [-1,1]) Rf.push([2.12, 0.12, 0.26, g(i%2 ? 0.86 : 1), 0, yy, s*(zz - 0.06)]); }
+  Rf.push([2.16,0.14,0.26, g(0.7), 0,2.5,0]);
+  for (const s of [-1,1]) Rf.push([2.14,0.05,0.05, g(0.62), 0,1.53,s*0.98]);
+  const roof = mergedBoxes(Rf);
+  return { trunk, crown, palm, frond, rock, house, roof };
+}
+// места таблички и таверны у порта: считаем заранее, чтобы дома и деревья их не занимали
+function portSpots(p) {
+  if (p._sp) return p._sp;
+  let sign = null;
+  for (const [a, b] of [[-3,5],[-3,-5],[-5,5],[-5,-5],[-2,7],[-2,-7],[-7,4],[-7,-4],[-1,4.5],[-1,-4.5]]) { const q = p.local(a, b); if (lvlAt(q.x, q.z) > 0) { sign = q; p.signB = b; break; } }
+  if (!sign) sign = p.local(-2, 0);
+  const sb = p.signB || 5;
+  let tav = null;
+  const TRY = [[-4,7],[-6,7],[-3,9],[-8,6],[-5,10],[-10,5],[-12,4],[-7,11],[-14,7],[-10,10],[-16,3],[-12,12],[-18,6]];
+  for (const [a, k] of TRY.concat(TRY.map(([a, k]) => [a, -k]))) {
+    const q = p.local(a, -Math.sign(sb)*k);
+    if (Math.hypot(q.x - sign.x, q.z - sign.z) < 4) continue;
+    if (lvlAt(q.x, q.z) > 0 && lvlAt(q.x + 2, q.z) > 0 && lvlAt(q.x - 2, q.z) > 0 && lvlAt(q.x, q.z + 2) > 0 && lvlAt(q.x, q.z - 2) > 0) { tav = q; break; }
+  }
+  return (p._sp = { sign, tav });
+}
+// занято ли место табличкой или таверной какого-нибудь порта
+function nearPortSpot(x, z, rt, rs) {
+  for (const p of PORTS) { const sp = portSpots(p);
+    if (sp.tav && Math.hypot(x - sp.tav.x, z - sp.tav.z) < rt) return true;
+    if (Math.hypot(x - sp.sign.x, z - sp.sign.z) < rs) return true; }
+  return false;
+}
 function nearPier(x,z,m) {
   for (const p of PORTS) {
     const rx = x - p.o.x, rz = z - p.o.z, a = rx*p.d.x + rz*p.d.z, b = rx*p.perp.x + rz*p.perp.z;
@@ -1442,11 +1551,11 @@ function nearPier(x,z,m) {
 }
 {
   const trunks=[], leaves=[], palmT=[], palmL=[], walls=[], roofs=[], rocks=[];
-  const LEAF = ['#43a047','#388e3c','#4caf50','#2e7d32'];
+  const LEAF = ['#43a047','#388e3c','#4caf50','#2e7d32'], PALM_TINT = ['#ffffff','#e4f2dc','#f4f1d8','#d8ebd2'];
   for (let z=1;z<WS-1;z++) for (let x=1;x<WS-1;x++) {
     const lv = land[LI(x,z)]; if (!lv) continue;
     const y = topY(lv), rk = rocky[LI(x,z)], r = wrng();
-    if (nearPier(x,z,2)) continue;
+    if (nearPier(x,z,2) || nearPortSpot(x, z, 3.4, 2.9)) continue;
     if (rk) { if (r < 0.12) rocks.push({ x:x+wrng()*0.4-0.2, y:y+0.18, z:z+wrng()*0.4-0.2, sx:0.6+wrng()*0.5, sy:0.4+wrng()*0.5, sz:0.6+wrng()*0.5, ry:wrng()*3, c:'#9e9a92' }); continue; }
     if (lv === 1) {
       const edge = [[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dz]) => !land[LI(x+dx,z+dz)]);
@@ -1454,7 +1563,7 @@ function nearPier(x,z,m) {
         const h = 2.2 + wrng()*1.2, lean = (wrng()-0.5)*0.5;
         palmT.push({ x, y:y+h/2, z, sy:h, rz:lean, c:'#8d6e4e' });
         const tx = x - Math.sin(lean)*h*0.5, ty = y + h;
-        for (let k=0;k<4;k++) palmL.push({ x:tx + Math.cos(k*1.57)*0.6, y:ty, z:z + Math.sin(k*1.57)*0.6, ry:-k*1.57, rz:-0.35, c:LEAF[k%4] });
+        for (let k=0;k<5;k++) palmL.push({ x:tx, y:ty, z, ry:-k*1.2566 + wrng()*0.3, rz:wrng()*0.15 - 0.05, c:PALM_TINT[(k + Math.floor(wrng()*4))%4] });
       }
     } else if (lv >= 2 && lv <= 5 && r < 0.085) {
       const h = 0.9 + wrng()*0.6;
@@ -1473,25 +1582,24 @@ function nearPier(x,z,m) {
       const pt = p.local(a, b), x = Math.round(pt.x), z = Math.round(pt.z), lv = lvlAt(x,z);
       if (lv < 2 || lv > 4) continue;
       if ([[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1]].some(([dx,dz]) => lvlAt(x+dx,z+dz) !== lv)) continue;
-      if (walls.some(w => Math.hypot(w.x-x, w.z-z) < 2.6)) continue;
+      if (walls.some(w => Math.hypot(w.x-x, w.z-z) < 2.6) || nearPortSpot(x, z, 4.2, 3.4)) continue;
       const y = topY(lv), ry = p.ang + (wrng() < 0.5 ? 0 : Math.PI/2);
       const wc = WALL[Math.floor(wrng()*4)], rc = ROOF[Math.floor(wrng()*4)];
-      walls.push({ x, y:y+0.75, z, sx:1.8, sy:1.5, sz:1.6, ry, c:wc });
-      roofs.push({ x, y:y+1.65, z, sx:2.1, sy:0.35, sz:1.9, ry, c:rc });
-      roofs.push({ x, y:y+1.95, z, sx:1.5, sy:0.3, sz:1.9, ry, c:rc });
-      roofs.push({ x, y:y+2.2, z, sx:0.8, sy:0.25, sz:1.9, ry, c:rc });
+      walls.push({ x, y, z, ry, c:wc });
+      roofs.push({ x, y, z, ry, c:rc });
       made++;
     }
   });
   trunks.forEach(t => addLandObs(t.x, t.z, 0.3)); palmT.forEach(t => addLandObs(t.x, t.z, 0.25));
   walls.forEach(w => addLandObs(w.x, w.z, 1.1)); rocks.forEach(r => addLandObs(r.x, r.z, 0.35));
-  inst(box(0.32,1,0.32), lam(TX.wood), trunks);
-  inst(box(1,1,1), lam(TX.ground), leaves);
-  inst(box(0.28,1,0.28), lam(TX.wood), palmT);
-  inst(box(1.3,0.12,0.5).translate(0.55,0,0), lam(TX.ground), palmL);
-  inst(box(1,1,1), lam(TX.plank), walls);
-  inst(box(1,1,1), lam(TX.ground), roofs);
-  inst(box(1,1,1), lam(TX.ground), rocks);
+  const D = DECO_GEO();
+  inst(D.trunk, lam(TX.wood, '#ffffff', { vertexColors:true }), trunks);
+  inst(D.crown, lam(TX.ground, '#ffffff', { vertexColors:true }), leaves);
+  inst(D.palm, lam(TX.wood, '#ffffff', { vertexColors:true }), palmT);
+  inst(D.frond, lam(null, '#ffffff', { vertexColors:true, side:T.DoubleSide }), palmL);
+  inst(D.house, lam(TX.plank, '#ffffff', { vertexColors:true }), walls);
+  inst(D.roof, lam(null, '#ffffff', { vertexColors:true }), roofs);
+  inst(D.rock, lam(TX.ground, '#ffffff', { vertexColors:true }), rocks);
   // маяк на мысу Порт-Рояла
   {
     const is = ISL[0]; let best = null;
@@ -1558,15 +1666,24 @@ function buildPort(p) {
 }
 // домик таверны у корня причала, по другую сторону от таблички
 function makeTavernHouse(p) {
-  const sb = p.signB || 5;
-  let spot = null;
-  for (const [a, k] of [[-4,7],[-6,7],[-3,9],[-8,6],[-5,10],[-10,5]]) { const q = p.local(a, -Math.sign(sb)*k); if (lvlAt(q.x, q.z) > 0 && lvlAt(q.x + 2, q.z) > 0 && lvlAt(q.x - 2, q.z) > 0 && lvlAt(q.x, q.z + 2) > 0 && lvlAt(q.x, q.z - 2) > 0) { spot = q; break; } }
+  const spot = portSpots(p).tav;
   if (!spot) return null;
   const g = new T.Group(), lv = Math.max(1, lvlAt(spot.x, spot.z));
   g.position.set(spot.x, topY(lv) + 0.25, spot.z); g.rotation.y = Math.PI/4;
   const walls = new T.Mesh(box(3.4, 2.1, 2.8), lam(TX.plank, '#b98a5a')); walls.position.y = 1.05; walls.castShadow = true; g.add(walls);
-  const roof = new T.Mesh(box(3.9, 0.5, 3.3), lam(null, '#7a3b26')); roof.position.y = 2.35; roof.castShadow = true; g.add(roof);
-  const roof2 = new T.Mesh(box(3.0, 0.45, 2.4), lam(null, '#8c4630')); roof2.position.y = 2.8; g.add(roof2);
+  { // детали: цоколь, фахверк, ступенчатая черепичная крыша, труба, бочки и фонарь у двери
+    const bm = '#4a2c16', st = '#8f897e', D = [[3.6,0.25,3.0, st, 0,-0.12,0]];
+    for (const sx of [-1,1]) for (const sz of [-1,1]) D.push([0.16,2.12,0.16, bm, sx*1.66,1.05,sz*1.36]);
+    for (const yy of [0.1,1.0,2.05]) { D.push([3.44,0.1,0.08, bm, 0,yy,1.42], [3.44,0.1,0.08, bm, 0,yy,-1.42], [0.08,0.1,2.84, bm, 1.72,yy,0], [0.08,0.1,2.84, bm, -1.72,yy,0]); }
+    for (let i = 0; i < 6; i++) { const zz = 1.62 - i*0.27, yy = 2.15 + i*0.22, c = i%2 ? '#8c4630' : '#7a3b26';
+      for (const s2 of [-1,1]) D.push([3.9, 0.14, 0.34, c, 0, yy, s2*(zz - 0.1)]);
+      D.push([3.4, 0.22, Math.max(0.2, 2.8 - i*0.54), '#b98a5a', 0, 2.2 + i*0.22, 0]); }
+    D.push([3.95,0.16,0.3, '#5e2c1c', 0,3.5,0], [0.45,1.4,0.45, st, -1.1,3.4,-0.5], [0.55,0.12,0.55, '#5f5a52', -1.1,4.12,-0.5]);
+    for (const [bx, bz] of [[1.45,1.85],[1.85,1.55]]) D.push([0.5,0.62,0.5, '#7a4e2b', bx,0.31,bz], [0.54,0.06,0.54, '#3a3a40', bx,0.48,bz], [0.54,0.06,0.54, '#3a3a40', bx,0.14,bz]);
+    D.push([0.06,0.5,0.06, bm, 1.15,1.6,1.62], [0.4,0.06,0.06, bm, 1.15,1.85,1.48]);
+    const dm = new T.Mesh(mergedBoxes(D), lam(null, '#ffffff', { vertexColors:true })); dm.castShadow = dm.receiveShadow = true; g.add(dm);
+    makeLantern(g, 1.15, 1.6, 1.38, 0.26);
+  }
   const door = new T.Mesh(box(0.8, 1.3, 0.06), lam(null, '#3b2414')); door.position.set(0.6, 0.65, 1.42); g.add(door);
   const win = new T.Mesh(box(0.7, 0.55, 0.06), lam(null, '#ffd27a', { emissive:'#ffb347', emissiveIntensity:0.6 })); win.position.set(-0.8, 1.2, 1.42); g.add(win);
   const c = document.createElement('canvas'); c.width = 256; c.height = 64; const cg2 = c.getContext('2d');
@@ -1594,9 +1711,7 @@ function makeSign(p) {
   draw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
   const grp = new T.Group();
   // место на суше: чуть вглубь острова от корня причала, сбоку от него
-  let spot = null;
-  for (const [a, b] of [[-3,5],[-3,-5],[-5,5],[-5,-5],[-2,7],[-2,-7],[-7,4],[-7,-4],[-1,4.5],[-1,-4.5]]) { const q = p.local(a, b); if (lvlAt(q.x, q.z) > 0) { spot = q; p.signB = b; break; } }
-  if (!spot) spot = p.local(-2, 0);
+  const spot = portSpots(p).sign;
   const lv = Math.max(1, lvlAt(spot.x, spot.z)), base = topY(lv) + 0.25;
   grp.position.set(spot.x, base, spot.z);
   grp.rotation.y = Math.PI/4;                               // лицом к камере
@@ -2204,19 +2319,42 @@ const shipLamp = new T.PointLight('#ffc27a', 0, 13, 1.6); shipLamp.position.set(
 const portLamp = new T.PointLight('#ffb347', 0, 16, 1.6); portLamp.position.set(0, -50, 0); if (S.quality > 0) scene.add(portLamp);
 
 // ================= Матрос (воксельный человечек) =================
+// мелкие детали собираем в одну сетку с цветами вершин: деталей больше, а вызовов отрисовки столько же
+const PPL_MAT = new T.MeshLambertMaterial({ vertexColors:true });
+const PPL_GEO = new Map();
 function buildSailor(parent = shipG, look = {}) {
-  const L = Object.assign({ shirt:'#efe6d2', pants:'#2b3a55', band:'#c0392b', skin:'#e0ac7a', belt:'#3b2a1a' }, look);
+  const L = Object.assign({ shirt:'#efe6d2', pants:'#2b3a55', band:'#c0392b', skin:'#e0ac7a', belt:'#3b2a1a', hair:'#3a2716', boot:'#2a1c12' }, look);
   const g = new T.Group(); parent.add(g); g.userData.base = 1; PEOPLE.push(g);
   const part = (w,h,d,col,x,y,z,parent=g) => { const m = new T.Mesh(box(w,h,d), lam(null,col)); m.position.set(x,y,z); m.castShadow = true; parent.add(m); return m; };
-  const limb = (w,h,d,col,x,y,z) => { const p = new T.Group(); p.position.set(x,y,z); g.add(p); const m = part(w,h,d,col,0,-h/2,0,p); return p; };
+  const add = (geo, mat, x,y,z, parent) => { const m = new T.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = true; parent.add(m); return m; };
+  const limb = (w,h,d,col,x,y,z) => { const p = new T.Group(); p.position.set(x,y,z); g.add(p); part(w,h,d,col,0,-h/2,0,p); return p; };
   const legL = limb(0.14,0.4,0.15,L.pants, 0.09,0.4,0), legR = limb(0.14,0.4,0.15,L.pants, -0.09,0.4,0);
   const shirt = part(0.34,0.34,0.2,L.shirt, 0,0.57,0);           // рубаха
-  part(0.36,0.07,0.22,L.belt, 0,0.43,0);          // пояс
-  part(0.34,0.06,0.21,L.band, 0,0.66,0.001);      // полоска
-  part(0.25,0.25,0.25,L.skin, 0,0.87,0);          // голова
-  part(0.27,0.08,0.27,L.band, 0,1.02,0);          // бандана
-  part(0.06,0.05,0.02,'#1b1030', 0.06,0.9,0.126); part(0.06,0.05,0.02,'#1b1030', -0.06,0.9,0.126);
+  // голова, пояс, бандана, лицо — одной сеткой (свой набор цветов на каждый вид матроса)
+  const key = [L.skin, L.band, L.belt, L.hair, L.beard ? 1 : 0, L.boot].join();
+  if (!PPL_GEO.has(key)) {
+    const B = [
+      [0.36,0.07,0.22, L.belt, 0,0.43,0], [0.07,0.055,0.02, '#c9a24a', 0,0.43,0.116],          // пояс и пряжка
+      [0.34,0.06,0.21, L.band, 0,0.66,0.001],                                                // полоса на рубахе
+      [0.11,0.07,0.012, L.skin, 0,0.705,0.101], [0.05,0.04,0.012, L.skin, 0,0.665,0.101],      // ворот
+      [0.25,0.25,0.25, L.skin, 0,0.87,0],                                                    // голова
+      [0.05,0.065,0.05, L.skin, 0,0.855,0.145], [0.03,0.03,0.04, '#b37a52', 0,0.835,0.15],       // нос
+      [0.06,0.05,0.02, '#1b1030', 0.06,0.9,0.126], [0.06,0.05,0.02, '#1b1030', -0.06,0.9,0.126],   // глаза
+      [0.08,0.018,0.02, '#7a3b2c', 0,0.79,0.126],                                            // рот
+      [0.07,0.02,0.02, L.hair, 0.06,0.945,0.126], [0.07,0.02,0.02, L.hair, -0.06,0.945,0.126],   // брови
+      [0.27,0.12,0.06, L.hair, 0,0.9,-0.115], [0.03,0.1,0.18, L.hair, 0.13,0.91,-0.02], [0.03,0.1,0.18, L.hair, -0.13,0.91,-0.02],   // волосы
+      [0.27,0.08,0.27, L.band, 0,1.02,0], [0.08,0.06,0.05, L.band, 0,0.99,-0.155], [0.05,0.11,0.03, L.band, 0.03,0.92,-0.17],          // бандана с узлом
+      [0.035,0.05,0.03, '#2a2016', 0.127,0.86,0.02], [0.035,0.05,0.03, '#2a2016', -0.127,0.86,0.02],                                    // уши
+    ];
+    if (L.beard) B.push([0.25,0.1,0.05, L.hair, 0,0.765,0.12], [0.1,0.08,0.05, L.hair, 0,0.7,0.12], [0.02,0.035,0.02, '#e2c25a', -0.14,0.82,0.02]);
+    PPL_GEO.set(key, { body: mergedBoxes(B), boot: mergedBoxes([[0.16,0.1,0.22, L.boot, 0,0,0.025], [0.165,0.025,0.225, '#151008', 0,-0.045,0.025]]) });
+  }
+  const GEO = PPL_GEO.get(key);
+  add(GEO.body, PPL_MAT, 0,0,0, g);
+  for (const lg of [legL, legR]) add(GEO.boot, PPL_MAT, 0,-0.355,0, lg);                         // сапоги
   const armL = limb(0.1,0.34,0.11,L.skin, 0.225,0.72,0), armR = limb(0.1,0.34,0.11,L.skin, -0.225,0.72,0);
+  const sleeve = box(0.12,0.15,0.13), hand = box(0.1,0.08,0.115);
+  for (const ar of [armL, armR]) { add(sleeve, shirt.material, 0,-0.07,0, ar); add(hand, ar.children[0].material, 0,-0.36,0.005, ar); }   // рукав и кисть
   // сабля в правой руке (видна в бою)
   const sword = part(0.04,0.5,0.06,'#d8dde3', 0,-0.55,0.03, armR); part(0.14,0.04,0.1,'#c9a24a', 0,-0.32,0.03, armR);
   sword.visible = true;
@@ -4872,6 +5010,8 @@ function applyLimbLook(mod, code) {
   if (!mod.legMat) { mod.legMat = lm.material; mod.armMat = am.material; }
   mod.legR.visible = leg !== 1; lm.material = leg === 2 ? PEG_MAT : mod.legMat; lm.scale.set(leg === 2 ? 0.45 : 1, 1, leg === 2 ? 0.45 : 1);
   mod.armL.visible = arm !== 1; am.material = arm === 2 ? HOOK_MAT : mod.armMat; am.scale.set(arm === 2 ? 0.4 : 1, 1, arm === 2 ? 0.4 : 1);
+  mod.legR.children[1].visible = leg !== 2;                         // на деревяшке нет сапога
+  mod.armL.children[2].visible = arm !== 2;                         // у крюка нет кисти
 }
 function playerHit(b, res) {
   const dmg = Math.max(1, Math.round(R(4, 7) * ARMOR[ship.up.hull - 1]));
@@ -5871,7 +6011,7 @@ function allyLoad(a) {
 }
 
 // ---------- Абордаж: прыжок, сабля, пираты ----------
-const PIRATE_LOOK = { shirt:'#3c3c44', pants:'#5a2020', band:'#141414', skin:'#c98e5e', belt:'#1a1208' };
+const PIRATE_LOOK = { shirt:'#3c3c44', pants:'#5a2020', band:'#141414', skin:'#c98e5e', belt:'#1a1208', hair:'#1c140e', beard:true };
 const PIRATE_HOME = [{ x:0, z:-4.6 }, { x:0.95, z:1.9 }, { x:-0.95, z:-1.2 }];
 const pirates = PIRATE_HOME.map(h => ({ m:buildSailor(foeG, PIRATE_LOOK), home:h, x:h.x, z:h.z, face:0, hp:3, alive:true, cd:0, walk:0, die:0, atk:0, moving:false }));
 pirates.forEach(p => p.m.sword.visible = p.m.hilt.visible = true);
