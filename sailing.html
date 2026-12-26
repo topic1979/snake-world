@@ -638,7 +638,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-1';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-2';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -646,7 +646,8 @@ function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a
 const wrng = mulberry32(20261221);                 // мир всегда один и тот же
 const R = (a,b) => a + Math.random()*(b-a);
 
-const WS = 384;                                    // размер мира в клетках
+const WK = 4;                                      // во сколько раз мир шире первого: до островов плыть по-настоящему
+const WS = 384*WK;                                 // размер мира в клетках
 const LI = (x,z) => z*WS + x;
 const inW = (x,z) => x>=0 && z>=0 && x<WS && z<WS;
 function valueNoise(scale) {
@@ -691,6 +692,22 @@ const ISL = [
   { x:131, z:126, r:3.4, top:2, rock:true }, { x:139, z:137, r:2.6, top:2, rock:true },
   { x:122, z:139, r:2.4, top:2, rock:true }, { x:146, z:122, r:2.2, top:1, rock:true },
 ];
+// мир шире в WK раз: острова на своих местах, но расстояния между ними — настоящий переход под парусом
+const PORT_ISL_IDX = [0, 1, 9, 10, 11, 12];
+ISL.forEach((is, i) => { is.x *= WK; is.z *= WK; is.r *= PORT_ISL_IDX.includes(i) ? 1.35 : is.rock ? 1.6 : 1.3; if (!is.rock && is.top < 7) is.top += PORT_ISL_IDX.includes(i) ? 1 : 0; });
+// рифы — россыпью: вокруг каждого камня ещё пара мелких, чтобы было что обходить
+ISL.filter(is => is.rock && is.r < 4).slice().forEach(is => { for (let k=0;k<2;k++) ISL.push({ x:is.x + (wrng()-0.5)*40, z:is.z + (wrng()-0.5)*40, r:1.6 + wrng()*1.6, top:1 + (wrng() < 0.5 ? 1 : 0), rock:true }); });
+// открытое море: ещё дикие острова и одинокие скалы, но не ближе 130 клеток к причалам и не у края
+{
+  const mouthFree = (x, z, r) => PORT_ISL_IDX.every(i => Math.hypot(x - ISL[i].x, z - ISL[i].z) > ISL[i].r + r + 130);
+  const clearOf = (x, z, r) => ISL.every(q => Math.hypot(x - q.x, z - q.z) > q.r + r + 40);
+  let made = 0;
+  for (let k=0; k<600 && made < 34; k++) {
+    const x = 60 + wrng()*(WS - 120), z = 60 + wrng()*(WS - 120), rock = wrng() < 0.35, r = rock ? 2.5 + wrng()*3 : 6 + wrng()*11;
+    if (!mouthFree(x, z, r) || !clearOf(x, z, r)) continue;
+    ISL.push({ x, z, r, top: rock ? 2 + (wrng() < 0.4 ? 1 : 0) : 3 + Math.floor(wrng()*3), rock }); made++;
+  }
+}
 for (const is of ISL) {
   const rr = Math.ceil(is.r*1.4);
   for (let z=Math.floor(is.z-rr); z<=is.z+rr; z++) for (let x=Math.floor(is.x-rr); x<=is.x+rr; x++) {
@@ -742,7 +759,7 @@ for (const p of PORTS) {
   p.d = d; p.perp = perp;
   p.o = { x: is.x + d.x*(t-3), z: is.z + d.z*(t-3) };
   // гавань: вычищаем воду вокруг причала, корень причала — на песке
-  for (let z=0; z<WS; z++) for (let x=0; x<WS; x++) {
+  for (let z=Math.max(0, Math.floor(p.o.z - 40)); z<Math.min(WS, p.o.z + 41); z++) for (let x=Math.max(0, Math.floor(p.o.x - 40)); x<Math.min(WS, p.o.x + 41); x++) {
     const rx = x - p.o.x, rz = z - p.o.z;
     if (Math.abs(rx) > 40 || Math.abs(rz) > 40) continue;
     const a = rx*d.x + rz*d.z, b = rx*perp.x + rz*perp.z;
@@ -1123,15 +1140,17 @@ function buildWater() {
 }
 buildWater();
 // дальнее море за краем воксельной сетки
-const farSea = new T.Mesh(new T.PlaneGeometry(2000,2000), new T.MeshLambertMaterial({ color:'#2a6fae' }));
-farSea.rotation.x = -Math.PI/2; farSea.position.y = -0.35; farSea.receiveShadow = true; scene.add(farSea);
+const farSea = new T.Mesh(new T.PlaneGeometry(WS*3, WS*3), new T.MeshLambertMaterial({ color:'#2a6fae' }));
+farSea.rotation.x = -Math.PI/2; farSea.position.set(WS/2, -0.35, WS/2); farSea.receiveShadow = true; scene.add(farSea);
 
 // мелководье: насколько клетка близко к берегу (0..3)
 const shore = new Uint8Array(WS*WS);
-for (let z=0;z<WS;z++) for (let x=0;x<WS;x++) {
-  if (land[LI(x,z)]) continue; let best = 9;
-  for (let dz=-3;dz<=3;dz++) for (let dx=-3;dx<=3;dx++) if (inW(x+dx,z+dz) && land[LI(x+dx,z+dz)]) best = Math.min(best, Math.max(Math.abs(dx),Math.abs(dz)));
-  shore[LI(x,z)] = best > 3 ? 0 : 4 - best;
+for (let z=0;z<WS;z++) for (let x=0;x<WS;x++) {      // от каждой клетки суши метим воду вокруг: быстро даже на большом мире
+  if (!land[LI(x,z)]) continue;
+  for (let dz=-3;dz<=3;dz++) for (let dx=-3;dx<=3;dx++) {
+    const X = x+dx, Z = z+dz; if (!inW(X,Z) || land[LI(X,Z)]) continue;
+    const v = 4 - Math.max(Math.abs(dx), Math.abs(dz)); if (v > shore[LI(X,Z)]) shore[LI(X,Z)] = v;
+  }
 }
 
 // ================= Время суток и погода =================
@@ -2630,19 +2649,28 @@ function drawCompass() {
 const mm = $('minimap'), mg = mm.getContext('2d');
 $('minimap').addEventListener('click', e => { e.stopPropagation(); toggleBigMap(); });
 $('bigMap').addEventListener('click', () => toggleBigMap(false));
-const mapBase = document.createElement('canvas'); mapBase.width = mapBase.height = 128;
+// мини-карта показывает не весь мир, а округу корабля: MINI_VIEW клеток вокруг
+const MB = 1024, MINI_VIEW = 300;
+const mapBase = document.createElement('canvas'); mapBase.width = mapBase.height = MB;
 {
-  const g = mapBase.getContext('2d'), s = 128/WS;
-  g.fillStyle = '#3b8fd6'; g.fillRect(0,0,128,128);
-  for (let z=0;z<WS;z+=2) for (let x=0;x<WS;x+=2) {
-    const lv = Math.max(land[LI(x,z)], land[LI(x+1,z)] || 0, land[LI(x,z+1)] || 0);
+  const g = mapBase.getContext('2d'), s = MB/WS, st = Math.max(1, Math.floor(WS/MB));
+  g.fillStyle = '#3b8fd6'; g.fillRect(0,0,MB,MB);
+  for (let z=0;z<WS;z+=st) for (let x=0;x<WS;x+=st) {
+    let lv = 0; for (let dz=0; dz<st; dz++) for (let dx=0; dx<st; dx++) { const v = land[LI(x+dx, z+dz)] || 0; if (v > lv) lv = v; }
     if (!lv) continue;
     g.fillStyle = rocky[LI(x,z)] ? '#9e9a92' : lv === 1 ? '#ecd391' : lv >= 6 ? '#b9b5aa' : '#7cb342';
-    g.fillRect(Math.floor(x*s), Math.floor(z*s), 1, 1);
+    g.fillRect(Math.floor(x*s), Math.floor(z*s), Math.ceil(st*s), Math.ceil(st*s));
   }
-  for (const p of PORTS) { const e = p.local(PIER.L, 0); g.fillStyle = '#8a5a34'; line(g, p.o.x*s, p.o.z*s, e.x*s, e.z*s, '#6b4423'); }
+  for (const p of PORTS) { const e = p.local(PIER.L, 0); line(g, p.o.x*s, p.o.z*s, e.x*s, e.z*s, '#6b4423', 2); }
 }
-const FOG = 256;
+// кусок большой картинки мира (sz пикселей на весь мир) — в окно out×out вокруг (ox, oz), за краем мира — море
+function blitWorld(g, img, sz, ox, oz, view, out) {
+  const k = sz/WS, o = out/view;
+  const x0 = Math.max(0, ox), z0 = Math.max(0, oz), x1 = Math.min(WS, ox + view), z1 = Math.min(WS, oz + view);
+  if (x1 <= x0 || z1 <= z0) return;
+  g.drawImage(img, x0*k, z0*k, (x1 - x0)*k, (z1 - z0)*k, (x0 - ox)*o, (z0 - oz)*o, (x1 - x0)*o, (z1 - z0)*o);
+}
+const FOG = 512;
 let bigMapOn = false, bigMapCache = '';
 const fogC = document.createElement('canvas'); fogC.width = fogC.height = FOG;
 const fg = fogC.getContext('2d');
@@ -2713,23 +2741,29 @@ function drawBigMap() {
   $('bigMapNote').textContent = (unk ? 'Неизвестных портов: ' + unk + '. Плыви в туман, чтобы их найти. ' : 'Все порты открыты. ') + '↑ — продаёт, ↓ — берёт. Пунктир — выгодный путь.' + ((ship.jobs || []).some(j => j.to >= 0) ? ' Синяя рамка — порт поручения.' : '') + (ally.on ? ' Зелёная точка — твой бриг.' : '') + ((ship.maps || []).some(m => !m.found) ? ' Красный крест — клад: подойди к острову, спусти парус и сойди на шлюпке.' : '');
 }
 function drawMini() {
-  const g = mg, s = 128/WS;
-  g.drawImage(mapBase, 0, 0);
-  g.drawImage(fogC, 0, 0, 128, 128);
+  const g = mg, s = 128/MINI_VIEW, ox = ship.x - MINI_VIEW/2, oz = ship.z - MINI_VIEW/2;
+  const X = x => (x - ox)*s, Z = z => (z - oz)*s;
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#0e1a28'; g.fillRect(0, 0, 128, 128);
+  blitWorld(g, mapBase, MB, ox, oz, MINI_VIEW, 128);
+  blitWorld(g, fogC, FOG, ox, oz, MINI_VIEW, 128);
   const gp = PORTS[goalPort], blink = Math.floor(performance.now()/350) % 2;
+  // порт за краем мини-карты — стрелка у края
+  const edge = (x, z, col) => { const cx = clamp(X(x), 3, 124), cz = clamp(Z(z), 3, 124); g.fillStyle = col; g.fillRect(Math.round(cx) - 2, Math.round(cz) - 2, 5, 5); };
   for (const p of PORTS) {
     if (!p.seen) continue;
-    const e = p.local(PIER.L*0.6, 0);
-    g.fillStyle = p === gp ? (blink ? '#ffd84a' : '#ff6b00') : '#fff3d6';
-    g.fillRect(Math.round(e.x*s)-2, Math.round(e.z*s)-2, 5, 5);
+    const e = p.local(PIER.L*0.6, 0), col = p === gp ? (blink ? '#ffd84a' : '#ff6b00') : '#fff3d6';
+    if (X(e.x) < 0 || X(e.x) > 128 || Z(e.z) < 0 || Z(e.z) > 128) { if (p === gp) edge(e.x, e.z, col); continue; }
+    g.fillStyle = col;
+    g.fillRect(Math.round(X(e.x))-2, Math.round(Z(e.z))-2, 5, 5);
   }
   if (foe.on && foe.state !== 'sinking' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < (crew.nest ? 105 : 45)) {
-    g.fillStyle = '#1b1030'; g.fillRect(Math.round(foe.x*s)-2, Math.round(foe.z*s)-2, 5, 5);
-    g.fillStyle = blink ? '#ff3b3b' : '#ffffff'; g.fillRect(Math.round(foe.x*s)-1, Math.round(foe.z*s)-1, 3, 3);
+    g.fillStyle = '#1b1030'; g.fillRect(Math.round(X(foe.x))-2, Math.round(Z(foe.z))-2, 5, 5);
+    g.fillStyle = blink ? '#ff3b3b' : '#ffffff'; g.fillRect(Math.round(X(foe.x))-1, Math.round(Z(foe.z))-1, 3, 3);
   }
-  for (const m of ship.maps || []) if (!m.found) { g.fillStyle = blink ? '#ff3b3b' : '#7a1010'; const mx = Math.round(m.x*s), mz = Math.round(m.z*s); for (let k=-2;k<=2;k++) { g.fillRect(mx + k, mz + k, 1, 1); g.fillRect(mx + k, mz - k, 1, 1); } }
-  if (ally.on && ally.st !== 'sinking') { const ax = Math.round(ally.x*s), az = Math.round(ally.z*s); g.fillStyle = '#1b1030'; g.fillRect(ax-2, az-2, 5, 5); g.fillStyle = '#8be04e'; g.fillRect(ax-1, az-1, 3, 3); }
-  const f = shipFwd(), x = ship.x*s, z = ship.z*s;
+  for (const m of ship.maps || []) if (!m.found) { g.fillStyle = blink ? '#ff3b3b' : '#7a1010'; const mx = Math.round(clamp(X(m.x), 3, 124)), mz = Math.round(clamp(Z(m.z), 3, 124)); for (let k=-2;k<=2;k++) { g.fillRect(mx + k, mz + k, 1, 1); g.fillRect(mx + k, mz - k, 1, 1); } }
+  if (ally.on && ally.st !== 'sinking') { const ax = Math.round(clamp(X(ally.x), 2, 125)), az = Math.round(clamp(Z(ally.z), 2, 125)); g.fillStyle = '#1b1030'; g.fillRect(ax-2, az-2, 5, 5); g.fillStyle = '#8be04e'; g.fillRect(ax-1, az-1, 3, 3); }
+  const f = shipFwd(), x = X(ship.x), z = Z(ship.z);
   g.fillStyle = '#ffffff';
   for (let k=0;k<6;k++) g.fillRect(Math.round(x + f.x*(3-k*0.8)), Math.round(z + f.z*(3-k*0.8)), 2, 2);
   g.fillStyle = '#ff3b3b'; g.fillRect(Math.round(x + f.x*3)-1, Math.round(z + f.z*3)-1, 3, 3);
@@ -6990,8 +7024,8 @@ function genJob(p, src) {
   // куда: не к врагу этой державы
   const ok = PORTS.filter(q => q !== p && ENEMY[p.nat] !== q.nat && ENEMY[q.nat] !== p.nat && (kind !== 'cargo' || q.sells !== p.sells));
   if (!ok.length) return null;
-  const q = ok[Math.floor(Math.random()*ok.length)], d = Math.hypot(q.o.x - p.o.x, q.o.z - p.o.z);
-  j.to = PORTS.indexOf(q); j.time = Math.round(240 + d*2.2);
+  const q = ok[Math.floor(Math.random()*ok.length)], D = Math.hypot(q.o.x - p.o.x, q.o.z - p.o.z), d = D/WK*1.8;   // d — плата за дальность, D — настоящий путь
+  j.to = PORTS.indexOf(q); j.time = Math.round(240 + D*1.1);
   if (kind === 'mail') { j.reward = Math.round(25 + d*0.22); j.rep = 6; }
   else if (kind === 'pass') { j.who = PASSENGERS[Math.floor(Math.random()*PASSENGERS.length)]; j.reward = Math.round(20 + d*0.28); j.rep = 3; }
   else { j.good = p.sells; j.n0 = j.n = 2 + Math.floor(Math.random()*3); j.per = p.buyPrice*1.5; j.base = 15 + d*0.18; j.reward = Math.round(j.n*j.per + j.base); j.rep = src === 'gov' ? 6 : 3; j.time += 60; fitJob(j); }
@@ -7506,7 +7540,7 @@ const r1 = v => Math.round(v*10)/10;
 function saveGame(why) {
   if (!canSave()) return false;
   const s = {
-    v:1, at:Date.now(), why:why || '', gold, tut, won, goalPort,
+    v:1, wk:WK, at:Date.now(), why:why || '', gold, tut, won, goalPort,
     ship:{ x:r3(ship.x), z:r3(ship.z), psi:r3(ship.psi), yard:r3(ship.yard), area:r3(ship.area), areaT:r3(ship.areaT), rudder:r3(ship.rudder),
       hull:r1(ship.hull), sail:r1(ship.sail), water:r1(ship.water), ammo:ship.ammo, morale:r1(ship.morale || 0),
       food:r1(ship.food), fresh:r1(ship.fresh), limes:r1(ship.limes), planks:ship.planks, lines:ship.lines | 0, reef:ship.reef | 0, canvas:ship.canvas | 0, fish:ship.fish | 0, hot:Math.round(ship.hot || 0), bandages:ship.bandages | 0, rods:ship.rods | 0, anchorDown:!!ship.anchorDown, tallow:ship.tallow | 0, powderDamp:r2(ship.powderDamp || 0), grease:GUNS.map(gn => r2(gn.grease ?? 0.7)), ropeWear:(ship.ropeWear || [0,0]).map(r1), scurvy:r1(ship.scurvy), starve:r1(ship.starve), seaT:Math.round(ship.seaT || 0),
@@ -7533,7 +7567,8 @@ function loadGame() {
     const sh = s.ship, num = (v, d, lo, hi) => { const x = Number(v); return isFinite(x) ? clamp(x, lo, hi) : d; };
     gold = Math.max(0, Math.round(num(s.gold, 60, 0, 1e7)));
     tut = clamp(Math.round(num(s.tut, 0, 0, TUT.length)), 0, TUT.length); won = !!s.won; goalPort = clamp(s.goalPort | 0, 0, PORTS.length - 1);
-    Object.assign(ship, { x:num(sh.x, ship.x, 10, WS - 10), z:num(sh.z, ship.z, 10, WS - 10), psi:num(sh.psi, ship.psi, -1e3, 1e3), u:0, v:0, r:0,
+    const oldK = Number(s.wk) || 1, sc = WK/oldK;      // сохранение из мира другого размера: корабль туда же, где был, в новом масштабе
+    Object.assign(ship, { x:num(Number(sh.x)*sc, ship.x, 10, WS - 10), z:num(Number(sh.z)*sc, ship.z, 10, WS - 10), psi:num(sh.psi, ship.psi, -1e3, 1e3), u:0, v:0, r:0,
       yard:num(sh.yard, 0, -YARD_MAX, YARD_MAX), area:num(sh.area, 0, 0, 1), areaT:num(sh.areaT, 0, 0, 1), rudder:num(sh.rudder, 0, -1, 1),
       hull:num(sh.hull, 100, 1, 100), sail:num(sh.sail, 100, 0, 100), water:num(sh.water, 0, 0, 100), ammo:Math.round(num(sh.ammo, 10, 0, 30)), morale:num(sh.morale, 60, 0, 100),
       food:num(sh.food, 20, 0, SUP.food), fresh:num(sh.fresh, 20, 0, SUP.fresh), limes:num(sh.limes, 4, 0, SUP.limes), planks:Math.round(num(sh.planks, 4, 0, SUP.planks)), lines:Math.round(num(sh.lines, 2, 0, SUP.lines)), reef:Math.round(num(sh.reef, 0, 0, 2)), canvas:Math.round(num(sh.canvas, 2, 0, SUP.canvas)), tallow:Math.round(num(sh.tallow, 2, 0, SUP.tallow)), bandages:Math.round(num(sh.bandages, 3, 0, SUP.bandages)), rods:Math.round(num(sh.rods, 1, 0, SUP.rods)), anchorDown:!!sh.anchorDown, powderDamp:num(sh.powderDamp, 0, 0, 1), fish:Math.round(num(sh.fish, 0, 0, 20)), hot:num(sh.hot, 0, 0, HOT_TIME),
@@ -7548,11 +7583,21 @@ function loadGame() {
     fixCargoCells(); ship.cargo = ship.cargo.slice(0, cap()); updateCrates();
     ship.jobs = Array.isArray(sh.jobs) ? sh.jobs.filter(j => j && JOB_KINDS.includes(j.kind)).slice(0, JOB_MAX) : [];
     ship.maps = Array.isArray(sh.maps) ? sh.maps.filter(m => m && isFinite(m.x) && isFinite(m.z)).slice(0, 12) : [];
+    if (sc !== 1) {
+      ship.maps.forEach(m => { const sp = ISL[m.isl] && treasureSpot(m.isl); if (sp) { m.x = sp.x; m.z = sp.z; } else { m.x *= sc; m.z *= sc; } });
+      ship.jobs.forEach(j => { j.until = (Number(j.until) || 0) + (j.time || 600)*(sc - 1); });   // пути стали длиннее — и сроки тоже
+      if (!ship.jobs.length && !Number.isFinite(ship.x)) ship.x = ship.z = WS/2;
+    }
+    // сухопутные клетки: если в новом мире там суша, отходим в ближайшую воду
+    if (lvlAt(ship.x, ship.z) > 0) { const pr = PORTS.slice().sort((a, b) => Math.hypot(a.o.x - ship.x, a.o.z - ship.z) - Math.hypot(b.o.x - ship.x, b.o.z - ship.z))[0], c = pr.local(PIER.L + 8, 0); ship.x = c.x; ship.z = c.z; ship.psi = pr.ang; }
     ship.stats = Object.assign({ jobs:0, chests:0 }, sh.stats || {});
     if (Array.isArray(s.seq)) { jobSeq = Math.max(jobSeq, s.seq[0] | 0); mapSeq = Math.max(mapSeq, s.seq[1] | 0); }
     applyFlag(); applyUpgrades(); updateCrates();
     // канаты: на те же кнехты, что были
     ropes[0] = ropes[1] = null;
+    if (sc !== 1 && Array.isArray(s.ropes)) {   // стоял у причала в старом мире — ставим к тому же причалу в новом
+      const r0 = s.ropes.find(r => r && BOLLARDS[r[0] | 0]); if (r0) { const bl = BOLLARDS[r0[0] | 0], p = bl.port, side = bl.b < 0 ? -1 : 1, c = p.local(11.2, side*(PIER.W/2 + 2.62)); ship.x = c.x; ship.z = c.z; ship.psi = p.ang; s.ropes = s.ropes.map(r => r && [r[0], 0]); }
+    }
     (Array.isArray(s.ropes) ? s.ropes : []).forEach((r, i) => { if (i > 1 || !r) return; const bl = BOLLARDS[r[0] | 0]; if (!bl) return; const w = shipLocal(ATTACH[i]); ropes[i] = { bl, L:clamp(Number(r[1]) || Math.hypot(bl.x - w.x, bl.z - w.z), 2.4, 16), T:0, prevD:0 }; });
     // время, погода, ветер
     if (s.env) { env.T = num(s.env.T, 0, 0, 1e9); env.tod = num(s.env.tod, 9, 0, 24) % 24; env.wx = WX.includes(s.env.wx) ? s.env.wx : 'clear'; env.wxT = num(s.env.wxT, 150, 1, 400); env.rain = num(s.env.rain, 0, 0, 1); env.fog = num(s.env.fog, 0, 0, 1); env.night = dayK() < 0.45; }
@@ -7566,6 +7611,7 @@ function loadGame() {
     // боты и подсказки
     if (Array.isArray(s.bots)) s.bots.forEach(rid => hireBot(String(rid), true));
     if (Array.isArray(s.hints)) s.hints.forEach(k => hintFlags[k] = true);
+    if (sc !== 1 && s.ally && typeof s.ally === 'object') { s.ally.x = Number(s.ally.x)*sc; s.ally.z = Number(s.ally.z)*sc; }
     allyLoad(s.ally);
     if (s.me) { const L = ['', 'lost', 'peg'], A = ['', 'lost', 'hook']; Object.assign(crew, { hp:Math.round(num(s.me.hp, 10, 1, 10)), leg:L.includes(s.me.leg) ? s.me.leg : '', arm:A.includes(s.me.arm) ? s.me.arm : '', bleed:!!s.me.bleed, stump:!!s.me.stump, tq:num(s.me.tq, 0, 0, 150), bleedT:0 }); }
     camPos.x = ship.x; camPos.z = ship.z;
