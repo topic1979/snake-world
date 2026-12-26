@@ -1148,7 +1148,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-10';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-11';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -4413,6 +4413,8 @@ function barrel(model) {
 }
 let ballSeq = 0;
 function muzzle(p, ex, ez) { for (let i=0;i<12;i++) spawn(p.x + ex*0.3, p.y, p.z + ez*0.3, ex*R(1,4) + R(-0.6,0.6), R(0.2,1.0), ez*R(1,4) + R(-0.6,0.6), R(0.9,1.7), i < 3 ? '#ffb347' : '#d8d8d8', 2, R(1.2,2.1)); }
+// камера следит за своим ядром от пушки до всплеска или попадания, потом возвращается к прицелу
+var ballCam = null;
 function launchBall(p, hx, hz, th, owner, sp, bv) {
   const yaw = R(-sp, sp), t2 = th + R(-sp, sp)*0.6;
   const c = Math.cos(yaw), sn = Math.sin(yaw), ex = hx*c - hz*sn, ez = hx*sn + hz*c, h = Math.cos(t2)*BALL_V;
@@ -4432,7 +4434,8 @@ function updateBalls(dt) {
   for (let i=balls.length-1; i>=0 && dt>0; i--) {
     const b = balls[i]; b.t += dt;
     b.vy -= G_ACC*dt; b.x += b.vx*dt; b.y += b.vy*dt; b.z += b.vz*dt;
-    if (Math.random() < dt*25) spawn(b.x, b.y, b.z, 0, 0.2, 0, 0.5, '#bdbdbd', 2, 0.55);
+    if (b.owner === 'me') { spawn(b.x, b.y, b.z, R(-0.1, 0.1), 0.25, R(-0.1, 0.1), 1.0, '#ececec', 2, 0.45); if (Math.random() < 0.5) spawn(b.x, b.y, b.z, 0, 0.1, 0, 0.25, '#ffb347', 2, 0.3); }      // дымный след и искры
+    else if (Math.random() < dt*25) spawn(b.x, b.y, b.z, 0, 0.2, 0, 0.5, '#bdbdbd', 2, 0.55);
     let res = null, toAlly = false;
     if (net.client) res = null;
     else if ((b.owner === 'me' || b.owner === 'ally') && foe.on && foe.state !== 'sinking') res = hullTest(b, foe.x, foe.z, foe.psi, foeG.position.y, foe.area, SHIP_K);
@@ -4448,7 +4451,7 @@ function updateBalls(dt) {
   }
   for (let i=0;i<BALL_MAX;i++) {
     const b = balls[i];
-    if (b) { dummy.position.set(b.x,b.y,b.z); dummy.rotation.set(0,0,0); dummy.scale.set(1,1,1); dummy.updateMatrix(); ballMesh.setMatrixAt(i, dummy.matrix); }
+    if (b) { const sc = b.owner === 'me' ? 1.9 : 1.2; dummy.position.set(b.x,b.y,b.z); dummy.rotation.set(0,0,0); dummy.scale.set(sc,sc,sc); dummy.updateMatrix(); ballMesh.setMatrixAt(i, dummy.matrix); }
     else ballMesh.setMatrixAt(i, HIDE);
   }
   ballMesh.instanceMatrix.needsUpdate = true;
@@ -4806,7 +4809,7 @@ function gunWork(gn, U, dt, who = crew) {
 }
 function fireGun(gn, who = crew) {
   if (gn.st !== 'loaded' || gn.broken) return;
-  if (net.client) { netEv({ k:'fire', g:GUNS.indexOf(gn) }); return; }
+  if (net.client) { netEv({ k:'fire', g:GUNS.indexOf(gn) }); if (who === crew) { const br = barrel(gn.model); ballCam = { id:-1, t0:simT, end:0, x:br.p.x, y:br.p.y, z:br.p.z, vx:br.hx, vy:0.2, vz:br.hz }; } return; }
   gn.st = gn.rust > 0.4 ? 'dirty' : 'clean'; gn.prog = 0;        // банником чистят, только когда ствол заржавел
   if (gn.damp > 0.45 && Math.random() < gn.damp) { toast('Осечка: порох отсырел. Прочисти, заряди снова и просуши порох в бочках', 'warn', 2600); sfx('click'); return; }
   if ((gn.grease ?? 0.7) < 0.2 && Math.random() < 0.35) { gn.st = 'loaded'; toast('Лафет заело без смазки: пушку не выкатить. Ещё раз ' + actName() + ', а потом смажь салом (↓)', 'warn', 2600); sfx('click'); return; }
@@ -4825,6 +4828,7 @@ function fireGun(gn, who = crew) {
   if (r > 0.45 && Math.random() < (r - 0.4)*0.9) { toast('Пушку заклинило: ржавчина. Чисти банником', 'warn', 2600); sfx('click'); return; }
   const br = barrel(gn.model), f = shipFwd(), rr = shipRight();
   launchBall(br.p, br.hx, br.hz, br.th, 'me', 0.02 + r*0.07, { x:f.x*ship.u + rr.x*ship.v, z:f.z*ship.u + rr.z*ship.v });
+  if (who === crew) ballCam = { id:ballSeq, t0:simT, end:0, x:br.p.x, y:br.p.y, z:br.p.z, vx:br.hx, vy:0.2, vz:br.hz };    // камера проводит ядро
   gn.recoil = 1; gn.rust = Math.min(1, r + 0.06); gn.grease = Math.max(0, (gn.grease ?? 0.7) - 0.18); shake = Math.max(shake, 0.25);
 }
 // метка падения ядра у заряженной пушки
@@ -8861,6 +8865,23 @@ function frameRest(dt, now, live, running) {
     fpCam.position.copy(_fe);
     fpCam.lookAt(_fe.x + Math.sin(a)*30, _fe.y - 0.6, _fe.z + Math.cos(a)*30);
     ftx = _fe.x + Math.sin(a)*20; ftz = _fe.z + Math.cos(a)*20;
+  } else if (fpOn && gunSt && ballCam && simT - ballCam.t0 < 7) {
+    // ядро в полёте: камера идёт за ним чуть сзади и сверху; после всплеска секунду смотрим на место падения
+    if (ballCam.id < 0) {          // у гостя ядро приходит от капитана: берём своё самое свежее рядом с пушкой
+      const nb = balls.filter(q => q.owner === 'me' && Math.hypot(q.x - ballCam.x, q.z - ballCam.z) < 8).sort((a, b) => b.id - a.id)[0];
+      if (nb) ballCam.id = nb.id; else if (simT - ballCam.t0 > 1.5) ballCam.end = ballCam.end || simT;
+    }
+    const b = ballCam.id >= 0 ? balls.find(q => q.id === ballCam.id) : null;
+    if (b) Object.assign(ballCam, { x:b.x, y:b.y, z:b.z, vx:b.vx, vy:b.vy, vz:b.vz });
+    else if (!ballCam.end && ballCam.id >= 0) ballCam.end = simT;
+    if (ballCam.end && simT - ballCam.end > 1.1) ballCam = null;
+    else {
+      const hv = Math.hypot(ballCam.vx, ballCam.vz) || 1, dx = ballCam.vx/hv, dz = ballCam.vz/hv, back = ballCam.end ? 7 : 4.5;
+      fpCam.position.set(ballCam.x - dx*back, Math.max(ballCam.y, waveH(ballCam.x, ballCam.z) + 0.6) + 1.4, ballCam.z - dz*back);
+      fpCam.lookAt(ballCam.x + dx*4, ballCam.y + (ballCam.end ? 0 : 0.2), ballCam.z + dz*4);
+      ftx = ballCam.x; ftz = ballCam.z;
+    }
+    if (!ballCam) { const m = gunSt.model; m.grp.localToWorld(_fe.set(-m.side*0.62, 1.12/SHIP_K, 0)); fpCam.position.copy(_fe); }
   } else if (fpOn) {
     const m = gunSt.model, br = barrel(m);
     m.grp.localToWorld(_fe.set(-m.side*0.62, 1.12/SHIP_K, 0));
