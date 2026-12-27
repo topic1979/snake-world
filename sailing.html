@@ -1226,7 +1226,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-32';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-33';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -2018,7 +2018,13 @@ function applySky(dt = 0) {
 let simT = 0;
 // по его слову 27.12: волны и пятна не несутся навстречу — фаза медленнее; в шторм поверх идёт длинная высокая зыбь
 const WAVE_SLOW = 0.55;
-const swellAmp = () => 0.62*clamp(wind.storm, 0, 1);
+const swellAmp = () => 1.7*clamp(wind.storm, 0, 1) + 0.25*clamp(wind.str - 1, 0, 1);   // в шторм — высокие длинные волны, корабль на них взлетает и падает
+// волна «для корпуса»: длинные составляющие без мелкой ряби — корпус не дрожит на коротких волнах
+function waveHull(x, z, t = simT) {
+  t *= WAVE_SLOW;
+  const c1 = Math.sin(wind.waveDir), s1 = Math.cos(wind.waveDir), c2 = Math.sin(wind.waveDir+0.7), s2 = Math.cos(wind.waveDir+0.7);
+  return wind.amp*(0.55*Math.sin(0.33*(x*c1+z*s1) - 1.5*t) + 0.12*Math.sin(0.57*(x*c2+z*s2) - 2.1*t + 1.3)) + swellAmp()*Math.sin(0.12*(x*c1+z*s1) - 0.5*t);
+}
 function waveH(x, z, t = simT) {
   t *= WAVE_SLOW;
   const c1 = Math.sin(wind.waveDir), s1 = Math.cos(wind.waveDir);
@@ -2829,7 +2835,8 @@ function physicsStep(dt) {
   // крен от бокового давления паруса
   const stab = 1 + ship.cargo.length*0.06;
   const heelT = clamp(F.Fr*0.07/stab, -0.42, 0.42);
-  ship.heel += (heelT - ship.heel)*Math.min(1, dt*1.6);
+  ship.heelT = ship.heelT === undefined ? heelT : ship.heelT + (heelT - ship.heelT)*Math.min(1, dt*0.9);   // порывы сглажены: крен плавный
+  ship.heel += (ship.heelT - ship.heel)*Math.min(1, dt*1.1);
 
   // движение и столкновения
   const prev = { x:ship.x, z:ship.z, psi:ship.psi };
@@ -4833,7 +4840,7 @@ function anchorWork(s, U, dt, who) {
   const want = U < 0;                        // ↓ отдать, ↑ выбрать
   if (want === !!ship.anchorDown) { s.prog = 0; return; }
   if (want && mooredState().ok) { stMsg(s, who, 'У причала якорь не нужен: стоим на канатах'); return; }
-  if (want && Math.hypot(ship.u, ship.v) > 3) { stMsg(s, who, 'На таком ходу якорь не удержит. Убери парус и сбавь ход'); return; }
+  if (want && Math.hypot(ship.u, ship.v) > 4.5) { stMsg(s, who, 'На таком ходу якорь не удержит. Убери парус и сбавь ход'); return; }
   who.work = true;
   if (net.client) return;
   s.prog = (s.prog || 0) + dt/(want ? 1.2 : 3.5)*moraleK()*workK(who);
@@ -5933,10 +5940,10 @@ function updateFoeVisual(dt) {
   if (!foe.on) { foeG.visible = false; return; }
   foeG.visible = true;
   const f = { x:Math.sin(foe.psi), z:Math.cos(foe.psi) }, r = { x:-Math.cos(foe.psi), z:Math.sin(foe.psi) };
-  const hb = waveH(foe.x + f.x*5, foe.z + f.z*5), hs = waveH(foe.x - f.x*5, foe.z - f.z*5);
-  const hr = waveH(foe.x + r.x*2, foe.z + r.z*2), hl = waveH(foe.x - r.x*2, foe.z - r.z*2);
-  const k = Math.min(1, dt*3);
-  foe.pitch = lerp(foe.pitch, Math.atan2(hs - hb, 10), k); foe.roll = lerp(foe.roll, Math.atan2(hr - hl, 4), k);
+  const hb = waveHull(foe.x + f.x*6.5, foe.z + f.z*6.5), hs = waveHull(foe.x - f.x*6.5, foe.z - f.z*6.5);
+  const hr = waveHull(foe.x + r.x*3, foe.z + r.z*3), hl = waveHull(foe.x - r.x*3, foe.z - r.z*3);
+  const k = Math.min(1, dt*1.4);
+  foe.pitch = lerp(foe.pitch, clamp(Math.atan2(hs - hb, 13), -0.32, 0.32), k); foe.roll = lerp(foe.roll, clamp(Math.atan2(hr - hl, 6), -0.3, 0.3), k);
   let y = (hb + hs + hr + hl)/4 + 0.42;
   const tgtArea = foe.state === 'captured' || foe.state === 'sinking' ? 0 : foe.state === 'grappled' ? 0.35 : 1;
   foe.area += clamp(tgtArea - foe.area, -dt*0.4, dt*0.4);
@@ -6359,10 +6366,10 @@ function updateAllyVisual(dt) {
   if (!ally.on) { if (allyG.visible) allyG.visible = false; return; }
   allyG.visible = true;
   const f = { x:Math.sin(ally.psi), z:Math.cos(ally.psi) }, r = { x:-Math.cos(ally.psi), z:Math.sin(ally.psi) };
-  const hb = waveH(ally.x + f.x*5, ally.z + f.z*5), hs = waveH(ally.x - f.x*5, ally.z - f.z*5);
-  const hr = waveH(ally.x + r.x*2, ally.z + r.z*2), hl = waveH(ally.x - r.x*2, ally.z - r.z*2);
-  const k = Math.min(1, dt*3);
-  ally.pitch = lerp(ally.pitch, Math.atan2(hs - hb, 10), k); ally.roll = lerp(ally.roll, Math.atan2(hr - hl, 4), k);
+  const hb = waveHull(ally.x + f.x*6.5, ally.z + f.z*6.5), hs = waveHull(ally.x - f.x*6.5, ally.z - f.z*6.5);
+  const hr = waveHull(ally.x + r.x*3, ally.z + r.z*3), hl = waveHull(ally.x - r.x*3, ally.z - r.z*3);
+  const k = Math.min(1, dt*1.4);
+  ally.pitch = lerp(ally.pitch, clamp(Math.atan2(hs - hb, 13), -0.32, 0.32), k); ally.roll = lerp(ally.roll, clamp(Math.atan2(hr - hl, 6), -0.3, 0.3), k);
   let y = (hb + hs + hr + hl)/4 + 0.42 - (ally.cargo.length || 0)*0.03;
   if (!net.client) {
     const tgtArea = ally.st === 'sinking' ? 0 : ally.human ? ally.sailT : ally.tgtSpd > 0.1 ? clamp(0.35 + ally.tgtSpd/3.4, 0.35, 1) : 0;
@@ -7825,6 +7832,7 @@ const BOT_ROLES = [
   { id:'boat',  st:'boat',    name:'ГРЕБЦЫ',       tag:'ШЛЮПКА',  desc:'при слабом или встречном ветре спускают шлюпку и выводят корабль из гавани' },
   { id:'look',  st:'mast',    name:'НА МАРСЕ',     tag:'МАРС',    desc:'смотрит вдаль: на карте открывается больше моря; в сильный шторм спускается и качает помпу' },
   { id:'cook',  st:'galley',  name:'КОК',          tag:'КАМБУЗ',  desc:'ловит рыбу с кормы и варит горячую еду' },
+  { id:'dive',  st:'anchor',  name:'НЫРЯЛЬЩИК',    tag:'НЫРОК',   desc:'у затонувших обломков сам просит убрать парус, отдаёт якорь, ныряет за добычей и выбирает якорь' },
 ];
 const BOT_COL = '#9aa3ad';
 let BOT_TRAIN = 1;    // знак доворота бота к цели
@@ -7877,8 +7885,32 @@ function aimLanding(gn) {
   const hitFoe = foe.on && foe.state !== 'sinking' && !!hullTest({ x:lx, y:foeG.position.y, z:lz }, foe.x, foe.z, foe.psi, foeG.position.y, 0);
   return { br, lx, lz, hitFoe };
 }
+// ныряльщик: какие обломки рядом стоит обыскать и можно ли сейчас нырять
+const DIVE_SPOT = { id:'diveSpot', x:1.75, z:0.6, face:Math.PI/2 };
+function diveTarget() {
+  if (crew.onLand || ropes[0] || ropes[1] || state !== 'play') return null;
+  const w = wreckNear(20); if (!w || w.done) return null;
+  if (wind.storm > 0.55 || (foe.on && foe.hostile && foe.state !== 'sinking' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < 70) || kraken.on || escOn()) return null;
+  return w;
+}
+const diverBusy = () => bots.some(b => b.role.id === 'dive' && (diveTarget() || b.diving || b.ownAnchor));
 function botWant(b) {
   const r = b.role.id;
+  if (r === 'dive') {
+    if (b.diving) return DIVE_SPOT;
+    const w = diveTarget();
+    if (w) {
+      if (Math.hypot(ship.u, ship.v) > 1.6 || !ship.anchorDown) {
+        const sailBot = bots.some(q => q.role.id === 'sail');
+        if (!ship.anchorDown && Math.hypot(ship.u, ship.v) < 4.5 && (sailBot || ship.areaT < 0.05)) return STN.anchor;          // отдать якорь
+        botSay(b, 'slow', 'у обломков «' + w.name + '» есть что поднять со дна: убираю парус, отдаём якорь');
+        return sailBot || ship.areaT < 0.05 ? STN.anchor : STN.halyard;                    // парусного нет — сам спускает парус
+      }
+      return DIVE_SPOT;
+    }
+    if (b.ownAnchor && ship.anchorDown) return STN.anchor;                               // добыча на борту — выбрать якорь, который сам отдал
+    b.ownAnchor = false; return null;
+  }
   if (r === 'carp') {
     let best = null, bd = 1e9;
     for (const h of holes) if (!h.by || h.by === b) { const d = Math.hypot(h.x - b.x, h.z - b.z); if (d < bd) { bd = d; best = h; } }
@@ -7968,6 +8000,7 @@ function botAct(b, s, dt) {
       break;
     }
     case 'halyard': {
+      if (b.role.id === 'dive') { if (ship.areaT > 0.02) { input.sail = clamp(input.sail - 1, -1, 1); b.work = true; } break; }
       const pd = Math.min(...PORTS.map(p => Math.hypot(ship.x - p.o.x, ship.z - p.o.z)));
       let tgt = 1;
       if (roped || foe.state === 'grappled' && foe.on || boat.out) tgt = 0;         // на буксире шлюпкой парус мешает
@@ -7981,6 +8014,7 @@ function botAct(b, s, dt) {
       if (!roped && wind.squall <= 0 && wind.squallT < 14 && !wind.warn) { tgt = Math.min(tgt, 0.6); botSay(b, 'sq', 'на горизонте шквал, заранее убираю часть паруса'); }
       if (ship.sail < 35) { tgt = Math.min(tgt, 0.5); botSay(b, 'torn', 'парус порван, держу его наполовину — плотник, зашей'); }
       if (!roped && !boat.out) tgt = Math.min(tgt, b.cap);
+      if (diverBusy() && (diveTarget() || ship.anchorDown)) tgt = 0;                // ныряльщику нужно стоять у обломков
       const d = tgt - ship.areaT;
       if (Math.abs(d) > 0.04) { input.sail = clamp(input.sail + Math.sign(d), -1, 1); b.work = true; }
       break;
@@ -8008,13 +8042,31 @@ function botAct(b, s, dt) {
     case 'boat': {
       let pi = 0, pd = 1e9; PORTS.forEach((p, i) => { const d = Math.hypot(ship.x - p.o.x, ship.z - p.o.z); if (d < pd) { pd = d; pi = i; } });
       const sp = Math.hypot(ship.u, ship.v), sailing = ship.area > 0.3 && ship.thrust > 0.55 && ship.u > 1.4;
-      if (!boat.out) { if (!roped && pd < 32 && !sailing && !foe.on) boatWork(1, 0, dt, b); else boatWork(0, 0, dt, b); break; }
+      const hold = ship.anchorDown || diverBusy() || (wreckNear(20) && !wreckNear(20).done && ship.area < 0.3);   // стоим у обломков или на якоре — шлюпку не спускаем
+      if (!boat.out) { if (!roped && pd < 32 && !sailing && !foe.on && !hold) boatWork(1, 0, dt, b); else boatWork(0, 0, dt, b); break; }
+      if (hold) { boatWork(-1, 0, dt, b); break; }
       if (roped) break;
       if (pd > 44 || sailing || foe.on) { boatWork(-1, 0, dt, b); break; }        // вышли на чистую воду — шлюпку на борт
       const is = ISL[PORTS[pi].isl], des = shipFree(Math.atan2(ship.x - is.x, ship.z - is.z));
       if (boat.end) { boatWork(1, 0, dt, b); break; }       // шлюпка на корме: человек сам решил тянуть назад, бот просто гребёт
       const rel = angDiff(boat.ang, des);
       boatWork(1, rel > 0.12 ? -1 : rel < -0.12 ? 1 : 0, dt, b);
+      break;
+    }
+    case 'anchor': if (b.role.id === 'dive') {
+      const w = diveTarget();
+      if (w && !ship.anchorDown) { if (Math.hypot(ship.u, ship.v) < 4.5) { anchorWork(s, -1, dt, b); if (ship.anchorDown) { b.ownAnchor = true; botSay(b, 'anch', 'якорь отдан у обломков «' + w.name + '»'); } } }
+      else if (!w && b.ownAnchor && ship.anchorDown) { anchorWork(s, 1, dt, b); if (!ship.anchorDown) { b.ownAnchor = false; botSay(b, 'up', 'якорь выбран, можно ставить парус'); } }
+    } break;
+    case 'diveSpot': {
+      const w = b.diving ? b.diving.w : diveTarget();
+      if (!b.diving) { if (!w || Math.hypot(ship.u, ship.v) > 1.6) break; b.diving = { w, t:0 }; sfx('splash'); botSay(b, 'dive' + w.name, 'ныряю к обломкам «' + w.name + '»'); }
+      b.diving.t += dt; b.work = true;
+      if (b.diving.t >= 4.5) {
+        const r = wreckLoot(WRECKS.indexOf(b.diving.w), b); sfx('splash');
+        toast(r && r.got ? 'Ныряльщик достал со дна: ' + r.got.join(', ') : 'Ныряльщик: у обломков «' + b.diving.w.name + '» пусто', r && r.got ? 'good' : '', 3200);
+        b.diving = null;
+      }
       break;
     }
     case 'hole':
@@ -8046,7 +8098,7 @@ function renderBots(dt) {
   const menu = isMenuState();
   for (const b of bots) {
     const m = b.model;
-    m.g.position.set(b.x, b.y, b.z); m.g.rotation.y = b.face;
+    m.g.position.set(b.x, b.y - (b.diving ? 3 : 0), b.z); m.g.rotation.y = b.face; m.g.visible = !b.diving;
     poseMate(m, b, dt);
     m.g.localToWorld(_bt.set(0, 1.45, 0)).project(viewCam);
     const sx = (_bt.x*0.5 + 0.5)*innerWidth, sy = (-_bt.y*0.5 + 0.5)*innerHeight;
@@ -9086,12 +9138,16 @@ const _q = new T.Vector3();
 function updateShipVisual(dt) {
   // ход по волнам: высота, дифферент и крен
   const f = shipFwd(), r = shipRight();
-  const hb = waveH(ship.x + f.x*5, ship.z + f.z*5), hs = waveH(ship.x - f.x*5, ship.z - f.z*5);
-  const hr = waveH(ship.x + r.x*2, ship.z + r.z*2), hl = waveH(ship.x - r.x*2, ship.z - r.z*2);
-  const h = (hb + hs + hr + hl)/4;
-  ship.pitch = lerp(ship.pitch, Math.atan2(hs - hb, 10), Math.min(1, dt*3));
-  ship.roll = lerp(ship.roll, Math.atan2(hr - hl, 4), Math.min(1, dt*3));
-  let y = h + 0.42 - ship.cargo.length*0.03 - ship.water*0.006;
+  // по его слову 27.12: без дрожи — корпус чувствует только длинные волны и откликается плавно, как тяжёлое судно
+  const L = 6.5*SHIP_K/1.6, B = 3*SHIP_K/1.6;
+  const hb = waveHull(ship.x + f.x*L, ship.z + f.z*L), hs = waveHull(ship.x - f.x*L, ship.z - f.z*L);
+  const hr = waveHull(ship.x + r.x*B, ship.z + r.z*B), hl = waveHull(ship.x - r.x*B, ship.z - r.z*B);
+  const h = (hb + hs + hr + hl)/4 + waveHull(ship.x, ship.z)*0.0;
+  const kP = Math.min(1, dt*1.4);
+  ship.pitch = lerp(ship.pitch, clamp(Math.atan2(hs - hb, 2*L), -0.32, 0.32), kP);
+  ship.roll = lerp(ship.roll, clamp(Math.atan2(hr - hl, 2*B), -0.3, 0.3), kP);
+  ship.hy = ship.hy === undefined ? h : lerp(ship.hy, h, Math.min(1, dt*2.2));
+  let y = ship.hy + 0.42 - ship.cargo.length*0.03 - ship.water*0.006;
   if (ship.sinking > 0) { ship.sinking += dt; y -= ship.sinking*0.7; ship.heel = lerp(ship.heel, 0.5, dt*0.5); }
   shipG.position.set(ship.x, y, ship.z);
   shipG.rotation.set(ship.pitch, ship.psi, ship.heel - ship.roll);
