@@ -253,6 +253,13 @@ a.gtile[href]:hover{transform:translateY(-3px);box-shadow:0 10px 24px #0008}
 .board.tilt .tok.pawn.cur::before{display:none}
 .board.tilt .tok.pawn.cur i img{filter:drop-shadow(0 0 .8cqi var(--pc)) drop-shadow(0 .5cqi .4cqi #000b)}
 #b-tilt[aria-pressed=true]{background:#ffd23dcc;color:#1a0b45;border-color:#ffd23d}
+/* кнопки: шрифт игры, ровная высота, аккуратный перенос */
+button{font-family:Unbounded,Inter,system-ui,sans-serif;font-weight:500;letter-spacing:.01em;line-height:1.2;text-wrap:balance}
+.btn-main,.btn-good,.btn-gold{font-weight:700}
+.box .btns{gap:10px}
+.box .btns button{flex:1 1 170px;min-height:54px;padding:8px 14px;font-size:14px}
+.box .btns .btn-main{font-size:15px}
+@media(max-width:520px){.box .btns button{flex-basis:128px;min-height:50px;padding:8px 10px;font-size:13px}.box .btns .btn-main{font-size:14px}}
 .board{background:linear-gradient(180deg,#7cc8ff 0,#bfe6ff 46%,#e8f6ff 58%,#6d7480 58.2%,#5d636d 100%)!important}
 .board::before{content:'';position:absolute;inset:12.5%;border-radius:1.2cqi;background:radial-gradient(ellipse 9% 4% at 22% 40%,#fff 60%,#fff0 62%),radial-gradient(ellipse 12% 4.5% at 27% 38%,#fff 60%,#fff0 62%),radial-gradient(ellipse 10% 4% at 76% 42%,#fff 60%,#fff0 62%),repeating-linear-gradient(90deg,#fff0 0 3%,#ffffffd0 3% 6%) 0 66%/100% 6% no-repeat,linear-gradient(180deg,#0000 0 52%,#3d6a8a 52% 53%,#9aa7b5 53% 58%,#4b525c 58% 100%);box-shadow:inset 0 0 0 .5cqi #1a1a2a;pointer-events:none}
 .board::after{content:'';position:absolute;left:50%;top:50%;width:53cqi;height:53cqi;box-sizing:border-box;transform:translate(-50%,-50%);border-radius:50%;border:8.6cqi solid #1c1c2a;box-shadow:0 0 0 .6cqi #ffd23d,inset 0 0 0 .6cqi #ffd23d,0 1cqi 2cqi #0008;pointer-events:none}

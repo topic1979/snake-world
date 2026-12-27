@@ -253,6 +253,13 @@ a.gtile[href]:hover{transform:translateY(-3px);box-shadow:0 10px 24px #0008}
 .board.tilt .tok.pawn.cur::before{display:none}
 .board.tilt .tok.pawn.cur i img{filter:drop-shadow(0 0 .8cqi var(--pc)) drop-shadow(0 .5cqi .4cqi #000b)}
 #b-tilt[aria-pressed=true]{background:#ffd23dcc;color:#1a0b45;border-color:#ffd23d}
+/* кнопки: шрифт игры, ровная высота, аккуратный перенос */
+button{font-family:Unbounded,Inter,system-ui,sans-serif;font-weight:500;letter-spacing:.01em;line-height:1.2;text-wrap:balance}
+.btn-main,.btn-good,.btn-gold{font-weight:700}
+.box .btns{gap:10px}
+.box .btns button{flex:1 1 170px;min-height:54px;padding:8px 14px;font-size:14px}
+.box .btns .btn-main{font-size:15px}
+@media(max-width:520px){.box .btns button{flex-basis:128px;min-height:50px;padding:8px 10px;font-size:13px}.box .btns .btn-main{font-size:14px}}
 </style>
 </head>
 <body>
