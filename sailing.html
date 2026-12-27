@@ -1226,7 +1226,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-33';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-34';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -5699,11 +5699,14 @@ function foeLocal(ax, az) { ax *= SHIP_K; az *= SHIP_K; const c = Math.cos(foe.p
 function foeAnchor(ax, az) { const a = { foe:true, ax, az, x:0, z:0, y:1.6 }; foeAnchorUpdate(a); return a; }
 function foeAnchorUpdate(a) { const w = foeLocal(a.ax, a.az); a.x = w.x; a.z = w.z; a.y = foeG.position.y + 1.15*SHIP_K; }
 const freeWater = (x, z) => x > 12 && z > 12 && x < WS-12 && z < WS-12 && lvlAt(x, z) === 0;
+// у портовых островов с тавернами безопасно: пираты там не появляются и бросают погоню
+const SAFE_R = 110;
+const portSafe = (x, z) => PORTS.some(p => Math.hypot(p.o.x - x, p.o.z - z) < SAFE_R);
 function spawnFoe() {
   for (let k=0;k<40;k++) {
     const d = R(150, 185);                       // сначала далеко на горизонте
     const x = foeTip ? foeTip.x + R(-25, 25) : ship.x + Math.sin(ship.psi + R(-1.2,1.2))*d, z = foeTip ? foeTip.z + R(-25, 25) : ship.z + Math.cos(ship.psi + R(-1.2,1.2))*d;
-    if (!freeWater(x, z) || PORTS.some(p => Math.hypot(p.o.x - x, p.o.z - z) < 45)) continue;
+    if (!freeWater(x, z) || portSafe(x, z)) continue;
     let ok = true;
     for (let t=0;t<12 && ok;t++) { const aa = t/12*Math.PI*2; for (const rr of [4, 8]) if (!freeWater(x + Math.sin(aa)*rr, z + Math.cos(aa)*rr)) ok = false; }
     if (!ok) continue;
@@ -5789,7 +5792,7 @@ function announceFoe() {
 function updateFoe(dt) {
   if (!foe.on) {
     const dPort = Math.min(...PORTS.map(p => Math.hypot(ship.x - p.o.x, ship.z - p.o.z)));
-    if (dPort > 45 && !mooredAt()) { foeTimer -= dt; if (foeTimer <= 0) { if (spawnFoe()) announceFoe(); else foeTimer = 5; } }
+    if (dPort > SAFE_R + 10 && !mooredAt()) { foeTimer -= dt; if (foeTimer <= 0) { if (spawnFoe()) announceFoe(); else foeTimer = 5; } }
     return;
   }
   const dS = Math.hypot(ship.x - foe.x, ship.z - foe.z);
@@ -5811,7 +5814,7 @@ function updateFoe(dt) {
   let des, spd = 1;
   if (foe.state === 'pass') { des = foe.route; spd = 0.75; }
   else if (foe.state === 'flee' || foe.state === 'grappled') des = toP + Math.PI;
-  else if (pd < 34) { des = toP + Math.PI; spd = 0.6; if (simT - foe.portWarn > 30 && dS < 40) { foe.portWarn = simT; toast(foeName(true) + ' не суётся под пушки форта', '', 2200); } }
+  else if (pd < SAFE_R || portSafe(tg.x, tg.z)) { des = toP + Math.PI; spd = 0.7; if (simT - (foe.portWarn ?? -99) > 30 && dS < 90 && foe.hostile) { foe.portWarn = simT; toast(foeName(true) + ' не суётся под пушки форта: у порта безопасно', 'good', 2600); } }
   else if (d > 17) { const lt = d/4; des = Math.atan2(dx + tg.vx*lt*0.5, dz + tg.vz*lt*0.5); }
   else {
     const a1 = toP + Math.PI/2, a2 = toP - Math.PI/2, first = Math.abs(angDiff(foe.psi, a1)) < Math.abs(angDiff(foe.psi, a2));
@@ -5826,7 +5829,7 @@ function updateFoe(dt) {
   if (foe.state === 'pass' && foe.desPsi !== des) foe.route = foe.desPsi;
   if ((foe.state === 'flee' && d > 160 && dS > 160) || (foe.state === 'pass' && dS > 230) || dS > 240) { if (foe.state !== 'pass') toast(foeName(true) + ' ушёл за горизонт', '', 2500); despawnFoe(R(70, 110)); return; }
   // залпы бортом
-  if ((foe.state === 'hunt' || foe.state === 'flee') && foe.hostile) {
+  if ((foe.state === 'hunt' || foe.state === 'flee') && foe.hostile && pd >= SAFE_R && !portSafe(tg.x, tg.z)) {
     [1, -1].forEach((side, k) => {
       foe.reload[k] -= dt;
       if (foe.reload[k] > 0) return;
@@ -9276,7 +9279,14 @@ const DOLPHS = Array.from({ length:4 }, (_, i) => Object.assign(buildDolphin(), 
 const WHALE = Object.assign(buildWhale(), { on:false, x:0, z:0, y:-8, psi:0, t:0, dive:0, blow:0 });
 const fauna = { podOn:false, podT:0, podSide:1, podNext:25, whaleNext:70, cryT:6 };
 GULLS.forEach(q => q.g.visible = false); DOLPHS.forEach(d => d.g.visible = false); WHALE.g.visible = false;
-function landAround(x, z, r) { for (let a = 0; a < 6.28; a += 0.785) if (lvlAt(x + Math.cos(a)*r, z + Math.sin(a)*r) > 0) return true; return lvlAt(x, z) > 0; }
+// есть ли суша в круге радиуса r: проверяем весь круг кольцами, а не только 8 точек по краю (маленький остров между лучами раньше не замечали)
+// старая проверка по краю — только для раскладки мира (обломки, лагеря), чтобы мир и сохранения не сдвинулись
+function landRim(x, z, r) { for (let a = 0; a < 6.28; a += 0.785) if (lvlAt(x + Math.cos(a)*r, z + Math.sin(a)*r) > 0) return true; return lvlAt(x, z) > 0; }
+function landAround(x, z, r) {
+  if (lvlAt(x, z) > 0) return true;
+  for (const f of [0.2, 0.4, 0.6, 0.8, 1]) { const rr = r*f, n = Math.max(8, Math.ceil(rr*6.283/12)); for (let i = 0; i < n; i++) { const a = i/n*6.283; if (lvlAt(x + Math.cos(a)*rr, z + Math.sin(a)*rr) > 0) return true; } }
+  return false;
+}
 const wh0 = d => waveH(d.x, d.z);
 function faunaTexts() { return { gulls:GULLS.filter(q => q.on).length, pod:fauna.podOn, whale:WHALE.on }; }
 function updateFauna(dt) {
@@ -9439,10 +9449,14 @@ function updateKraken(dt) {
   if (!inGame) { kraken.on = false; krG.visible = false; return; }
   // появление: только у капитана, в сильный шторм, вдали от берега и без боя с пиратом
   if (!net.client && !kraken.on && state === 'play' && simT > kraken.next && (wind.storm || 0) > 0.55 && !(foe.on && foe.state !== 'flee') && !crew.onLand && !crew.ally
-      && !landAround(ship.x, ship.z, 80) && Math.random() < dt/25) startKraken(Math.random() < 0.5 ? 1 : -1);
+      && !landAround(ship.x, ship.z, 90) && !portSafe(ship.x, ship.z) && Math.random() < dt/25) startKraken(Math.random() < 0.5 ? 1 : -1);
   krG.visible = kraken.on;
   if (!kraken.on) return;
   const K = kraken; K.t += dt;
+  if (!net.client && K.phase !== 'leave') {            // кракен живёт только на глубокой воде: у берега или над мелью уходит
+    const r = shipRight(), o = 6.3*SHIP_K;
+    if (landAround(ship.x + r.x*o, ship.z + r.z*o, 14) || landAround(ship.x - r.x*o, ship.z - r.z*o, 14) || landAround(ship.x, ship.z, 40)) { kraken.next = simT + 120; K.phase = 'leave'; K.t = 0; K.tent.forEach(tn => { if (tn.st !== 'off') tn.st = 'cut'; }); toast('Кракен ушёл на глубину: у берега ему мелко', 'good', 2600); }
+  }
   krHead.scale.x = K.side;
   let hy = -1.9;
   if (K.phase === 'warn') {
@@ -9580,7 +9594,8 @@ function updateEscorts(dt) {
         e.parts.flag.visible = foe.known || !foe.on;
         const tg = escTarget(e), dx = tg.x - e.x, dz = tg.z - e.z, d = Math.hypot(dx, dz), b = Math.atan2(dx, dz);
         let des;
-        if (e.state === 'flee') des = b + Math.PI;
+        const safe = portSafe(tg.x, tg.z);
+        if (e.state === 'flee' || safe) des = b + Math.PI;
         else if (d > 36) des = b + e.side*0.35;
         else { const s1 = b + Math.PI/2, s2 = b - Math.PI/2; des = Math.abs(angDiff(e.psi, s1)) < Math.abs(angDiff(e.psi, s2)) ? s1 : s2; }   // бортом к цели
         des = escFreeDir(e, des);
@@ -9593,7 +9608,7 @@ function updateEscorts(dt) {
           if (od < 16 && od > 0.01) { e.vx += ox/od*(16 - od)*1.0; e.vz += oz/od*(16 - od)*1.0; }
         }
         const nx = e.x + e.vx*dt, nz = e.z + e.vz*dt; if (freeWater(nx, nz)) { e.x = nx; e.z = nz; }
-        if (e.state === 'hunt' && foe.known) for (const s of [1, -1]) {
+        if (e.state === 'hunt' && foe.known && !safe) for (const s of [1, -1]) {
           const k = s > 0 ? 0 : 1; e.reload[k] -= dt;
           if (e.reload[k] > 0 || d < 10 || d > 62) continue;
           const rx = -Math.cos(e.psi)*s, rz = Math.sin(e.psi)*s;
@@ -9798,7 +9813,7 @@ var WRECKS = [];
     const is = ISL[i];
     for (let t = 0; t < 10; t++) {
       const a = rnd()*6.283, d = is.r + 4 + rnd()*3, x = is.x + Math.cos(a)*d, z = is.z + Math.sin(a)*d;
-      if (!freeWater(x, z) || landAround(x, z, 3.5) || PORTS.some(p => Math.hypot(p.o.x - x, p.o.z - z) < 90) || WRECKS.some(w => Math.hypot(w.x - x, w.z - z) < 140)) continue;
+      if (!freeWater(x, z) || landRim(x, z, 3.5) || PORTS.some(p => Math.hypot(p.o.x - x, p.o.z - z) < 90) || WRECKS.some(w => Math.hypot(w.x - x, w.z - z) < 140)) continue;
       const n = WRECKS.length, deep = n % 3 === 2;
       WRECKS.push({ i:n, x, z, name:WRECK_NAMES[n % WRECK_NAMES.length], psi:a + Math.PI/2 + (rnd() - 0.5)*0.8, deep,
         roll:(rnd() < 0.5 ? -1 : 1)*(deep ? 0.12 + rnd()*0.1 : 0.42 + rnd()*0.18), pitch:deep ? 0.05 : -(0.14 + rnd()*0.1),
