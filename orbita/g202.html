@@ -223,7 +223,9 @@ aside{display:flex;flex-direction:column;gap:14px}
 .gtile.on{border-color:#ffc928;background:#ffc92822}.gtile.soon{opacity:.55}a.gtile[href]:hover{border-color:#ff8fa3;background:#ff8fa322}
 .view.lights{animation:bulbs .22s steps(2) infinite}
 @keyframes bulbs{0%{border-color:#ffe066;box-shadow:0 0 0 3px #0006,0 0 26px 6px #ffc928,0 0 60px 10px #ff3d9a88,inset 0 0 30px #ffc92866}100%{border-color:#ff3d9a;box-shadow:0 0 0 3px #0006,0 0 34px 10px #ff3d9a,0 0 70px 16px #ffc92888,inset 0 0 40px #ff3d9a55}}
-.view.shake{animation:shake .5s cubic-bezier(.36,.07,.19,.97);filter:saturate(.35) brightness(.85)}
+.view.shake{animation:shake .5s cubic-bezier(.36,.07,.19,.97)}
+.view.shake::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:9;border-radius:inherit;box-shadow:inset 0 0 5cqi #ff3b5c99;animation:redflash .9s ease-out forwards}
+@keyframes redflash{0%{opacity:1}100%{opacity:0}}
 @keyframes shake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-8px) rotate(-.4deg)}40%,60%{transform:translateX(8px) rotate(.4deg)}}
 .jack{position:fixed;inset:0;z-index:72;pointer-events:none;display:grid;place-items:center;background:radial-gradient(circle,#fff6b0cc 0,#ffc92855 25%,transparent 60%);animation:jfl 2s ease-out forwards}
 .jack b{font:900 clamp(34px,9vw,96px)/1 Unbounded,sans-serif;color:#fff2a8;-webkit-text-stroke:2px #8a5a00;text-shadow:0 0 12px #ffc928,0 0 40px #ff3d9a,0 6px 0 #b8860b;animation:jtx 1.6s cubic-bezier(.2,1.6,.4,1) forwards;text-align:center;padding:0 12px}
@@ -231,7 +233,7 @@ aside{display:flex;flex-direction:column;gap:14px}
 .jack.big b{font-size:clamp(42px,12vw,130px)}
 @keyframes jfl{0%{opacity:0}8%{opacity:1}20%{opacity:.75}30%{opacity:1}75%{opacity:1}100%{opacity:0}}
 @keyframes jtx{0%{transform:scale(.2) rotate(-8deg)}35%{transform:scale(1.15) rotate(3deg)}55%{transform:scale(.95)}70%,100%{transform:scale(1)}}
-.sad{position:fixed;inset:0;z-index:72;pointer-events:none;display:grid;place-items:center;background:radial-gradient(circle,transparent 30%,#2a003f99 75%,#000c 100%);animation:sfd 1.9s ease-out forwards}
+.sad{position:fixed;inset:0;z-index:72;pointer-events:none;display:grid;place-items:center;background:radial-gradient(circle,transparent 50%,#ff3b5c22 80%,#7a001a55 100%);animation:sfd 1.6s ease-out forwards}
 .sad b{font:800 clamp(26px,6vw,60px) Unbounded,sans-serif;color:#c9b8e8;text-shadow:0 4px 18px #000;animation:sdr 1.9s ease-in forwards}
 @keyframes sfd{0%{opacity:0}12%,70%{opacity:1}100%{opacity:0}}
 @keyframes sdr{0%{transform:translateY(-30px);opacity:0}20%{transform:translateY(0);opacity:1}60%{transform:translateY(8px) rotate(-2deg)}100%{transform:translateY(90px) rotate(-6deg);opacity:0}}
@@ -659,7 +661,7 @@ function casino(kind,level,text,opt={}){
   }else{
     sfx(level>=2?'biglose':'lose');
     if(rm)return;
-    if(v){v.classList.remove('shake');void v.offsetWidth;v.classList.add('shake')}
+    if(v){v.classList.remove('shake');void v.offsetWidth;v.classList.add('shake');clearTimeout(casino.st);casino.st=setTimeout(()=>v.classList.remove('shake'),950)}
     if(level>=2){const o=document.createElement('div');o.className='sad';o.innerHTML=`<b>${esc(text||'')}</b>`;document.body.append(o);setTimeout(()=>o.remove(),1900)}
   }
 }
