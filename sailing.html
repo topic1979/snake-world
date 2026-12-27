@@ -29,8 +29,13 @@
   #hud .good span { color:#8be04e; }
   #bigMap { position:fixed; inset:0; z-index:6; background:rgba(12,12,22,.28); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; cursor:pointer; }
   #bigMap.hidden { display:none; }
+  /* открыта карта: всё лишнее прячем, карта начинается под верхней строкой */
+  body.mapOpen #compassBar, body.mapOpen #krBar, body.mapOpen #tips, body.mapOpen #questBar, body.mapOpen #mapWrap, body.mapOpen #act, body.mapOpen #foeTag, body.mapOpen #allyTag, body.mapOpen .nameTag { display:none !important; }
+  #bigMap { padding:calc(var(--hudH, 46px) + 4px) 0 8px; box-sizing:border-box; justify-content:flex-start; gap:6px; }
+  #bigMap .panelTitle { font-size:clamp(8px,1vw,11px); margin:0; letter-spacing:2px; }
   #bigMapC { width:min(92vw, calc(100dvh - 130px)); height:auto; aspect-ratio:1; image-rendering:pixelated; opacity:.82; border:4px solid #ffd84a; box-shadow:0 6px 0 rgba(0,0,0,.5); }
-  #bigMapNote, #bigMapHint { font-size:clamp(7px,1vw,10px); color:#fff3d6; text-align:center; max-width:92vw; line-height:1.6; }
+  #bigMapNote, #bigMapHint { font-size:clamp(7px,0.85vw,9px); color:#fff3d6; text-align:center; max-width:min(92vw, calc(100dvh - var(--hudH, 46px) - 110px)); line-height:1.6; }
+  #bigMapHint { opacity:.85; }
   #bigMapHint { color:#ffd84a; }
   #bigMap .panelTitle, #bigMapNote, #bigMapHint { text-shadow:0 0 3px #000, 1px 1px 0 #000; }
   #mapWrap { cursor:pointer; }
@@ -415,7 +420,7 @@
   #mapBtn i { position:absolute; left:9px; top:50%; width:15px; height:12px; margin-top:-6px; background:#e8d4a2; border-top:2px solid #6b4423; border-bottom:2px solid #6b4423; box-shadow:inset 3px 2px 0 #9fbf6a, inset -4px -3px 0 #b3201b; }
   #mapHeld { position:relative; padding:6px 10px; background:#e8d4a2; box-shadow:0 10px 30px rgba(0,0,0,.55), inset 0 0 22px rgba(120,80,30,.45); border-radius:3px; animation:mapOpen .28s ease-out; }
   @keyframes mapOpen { from { transform:scaleY(.15) translateY(30px); opacity:.3; } to { transform:none; opacity:1; } }
-  #mapHeld #bigMapC { border:none; box-shadow:none; opacity:.95; width:min(84vw, calc(100dvh - 170px)); display:block; }
+  #mapHeld #bigMapC { border:none; box-shadow:none; opacity:.95; width:min(84vw, calc(100dvh - var(--hudH, 46px) - 150px)); display:block; }
   #mapHeld .mRoll { height:12px; margin:0 -16px; background:linear-gradient(#8a5a34, #5a3a22 60%, #3e2716); border-radius:6px; box-shadow:0 2px 0 rgba(0,0,0,.35); }
   #mapHeld .mRoll:first-child { margin-bottom:6px; } #mapHeld .mRoll:nth-child(3) { margin-top:6px; }
   #mapHeld .mHand { position:absolute; top:50%; width:44px; height:58px; margin-top:-29px; background:#e3ad7c; border-radius:6px;
@@ -1221,7 +1226,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-31';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-32';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -3712,7 +3717,7 @@ const bigBase = document.createElement('canvas'); bigBase.width = bigBase.height
 function toggleBigMap(on = !bigMapOn) {
   if (on && isMenuState()) return;
   if (on && !canMap()) { toastL('Карта у капитана ' + capName() + ': он ведёт корабль, ты — его команда', '', 1800); return; }
-  bigMapOn = on; $('bigMap').classList.toggle('hidden', !on); bigMapCache = '';
+  bigMapOn = on; $('bigMap').classList.toggle('hidden', !on); bigMapCache = ''; document.body.classList.toggle('mapOpen', on);
   if (on) drawBigMap();
 }
 function drawBigMap() {
@@ -3734,31 +3739,30 @@ function drawBigMap() {
     const x = p.o.x*s, z = p.o.z*s;
     g.fillStyle = p === gp ? '#ffd84a' : '#fff3d6'; g.fillRect(Math.round(x)-3, Math.round(z)-3, 7, 7);
     g.fillStyle = '#1d140c'; g.fillRect(Math.round(x)-1, Math.round(z)-1, 3, 3);
-    const up = z > 40 ? -1 : 1, ty = z + up*12;
     const t1 = p.name + ' · ' + NAT[p.nat].name + (portWelcome(p) ? ' ✖' : '') + (p === gp ? ' ★' : ''), t2 = '↑' + GOODS[p.sells].name + ' ' + priceBuy(p) + (p.ev === 'glut' ? '!' : '') + '  ↓' + GOODS[p.wants].name + ' ' + priceSell(p) + (p.ev === 'short' ? '!' : priceSell(p) < p.base*0.8 ? '▼' : '') + (p.rent ? '  ▣' + (p.store || []).length : '');
-    const w = Math.max(g.measureText(t1).width, g.measureText(t2).width) + 8;
-    const bx = clamp(x, w/2 + 2, BIG - w/2 - 2);
-    g.fillStyle = 'rgba(12,12,22,.82)'; g.fillRect(bx - w/2, ty - 9 - (up < 0 ? 10 : 0), w, 22);
-    g.fillStyle = p === gp ? '#ffd84a' : '#fff3d6'; g.fillText(t1, bx, ty - (up < 0 ? 10 : 0));
-    g.fillStyle = '#8be04e'; g.fillText(t2, bx, ty + 10 - (up < 0 ? 10 : 0));
+    const qtP = questTarget(), isQ = qtP && Math.hypot(qtP.x - p.o.x, qtP.z - p.o.z) < 1;
+    const lines = [{ t:t1, c:p === gp || isQ ? '#ffd84a' : '#fff3d6' }, { t:t2, c:'#8be04e' }];
+    if (isQ) { const c = courseTo(p.o.x, p.o.z); lines.push({ t:'★ ЦЕЛЬ · КУРС ' + c.deg + '° ' + c.short, c:'#ffe9b0' }); }
+    mapLab(x, z, lines, isQ ? 'rgba(90,14,10,.9)' : 'rgba(12,12,22,.82)', isQ ? 9 : 5);
   }
   drawMapMarks(g, s);
   { const t = questTarget(); if (t) {           // цель капитана: красный круг и курс
     const x = Math.round(t.x*s), z = Math.round(t.z*s), c = courseTo(t.x, t.z), pul = 7 + (Math.floor(performance.now()/300) % 2)*2;
     g.strokeStyle = '#b3201b'; g.lineWidth = 2; g.beginPath(); g.arc(x, z, pul, 0, 6.283); g.stroke(); g.beginPath(); g.arc(x, z, pul + 4, 0, 6.283); g.stroke();
     g.setLineDash ? g.setLineDash([3, 3]) : 0; g.strokeStyle = 'rgba(179,32,27,.7)'; g.beginPath(); g.moveTo(ship.x*s, ship.z*s); g.lineTo(x, z); g.stroke(); g.setLineDash ? g.setLineDash([]) : 0;
-    const lb = 'ЦЕЛЬ: ' + t.name + ' · КУРС ' + c.deg + '° ' + c.short; const w = (g.measureText ? g.measureText(lb).width : 120) + 8, bx = clamp(x, w/2 + 2, BIG - w/2 - 2), by = z + (z > BIG - 30 ? -22 : 20);
-    g.fillStyle = 'rgba(90,14,10,.88)'; g.fillRect(bx - w/2, by - 9, w, 13); g.fillStyle = '#ffe9b0'; g.fillText(lb, bx, by);
+    if (!known.some(p => Math.hypot(t.x - p.o.x, t.z - p.o.z) < 1)) mapLab(x, z, [{ t:'★ ЦЕЛЬ: ' + t.name + ' · КУРС ' + c.deg + '° ' + c.short, c:'#ffe9b0' }], 'rgba(90,14,10,.9)', 9);
   } }
-  if (ally.on && ally.st !== 'sinking') { const ax = Math.round(ally.x*s), az = Math.round(ally.z*s); g.fillStyle = '#1b1030'; g.fillRect(ax-3, az-3, 7, 7); g.fillStyle = '#8be04e'; g.fillRect(ax-2, az-2, 5, 5); g.fillText(allyName(), ax, az - 7); }
+  if (ally.on && ally.st !== 'sinking') { const ax = Math.round(ally.x*s), az = Math.round(ally.z*s); g.fillStyle = '#1b1030'; g.fillRect(ax-3, az-3, 7, 7); g.fillStyle = '#8be04e'; g.fillRect(ax-2, az-2, 5, 5); mapLab(ax, az, [{ t:allyName(), c:'#8be04e' }], 'rgba(12,12,22,.7)', 4); }
   // корабль
   const f = shipFwd(), x = ship.x*s, z = ship.z*s;
   g.fillStyle = '#ffffff'; for (let k=0;k<8;k++) g.fillRect(Math.round(x + f.x*(4-k)), Math.round(z + f.z*(4-k)), 2, 2);
   g.fillStyle = '#ff3b3b'; g.fillRect(Math.round(x + f.x*4)-2, Math.round(z + f.z*4)-2, 4, 4);
   if (foe.on && foe.state !== 'sinking' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < (crew.nest ? 105 : 45)) { g.fillStyle = '#ff3b3b'; g.fillRect(Math.round(foe.x*s)-2, Math.round(foe.z*s)-2, 5, 5); }
+  mapLabDraw(g);
   const unk = PORTS.length - known.length;
   const qt = $('questBar').textContent;            // задание видно только здесь, на карте капитана
-  $('bigMapNote').textContent = (qt ? qt + '. ' : '') + (unk ? 'Неизвестных портов: ' + unk + '. Плыви в туман, чтобы их найти. ' : 'Все порты открыты. ') + '↑ — продаёт, ↓ — берёт. Пунктир — выгодный путь.' + ((ship.jobs || []).some(j => j.to >= 0) ? ' Синяя рамка — порт поручения.' : '') + (ally.on ? ' Зелёная точка — твой бриг.' : '') + ((ship.maps || []).some(m => !m.found) ? ' Красный крест — клад: подойди к острову, спусти парус и сойди на шлюпке.' : '');
+  $('bigMapNote').textContent = qt || (unk ? 'Неизвестных портов: ' + unk + '. Плыви в туман, чтобы их найти' : 'Все порты открыты');
+  $('bigMapHint').textContent = '↑ продаёт · ↓ берёт · пунктир — выгодный путь' + (qt && unk ? ' · неизвестных портов: ' + unk : '') + ((ship.jobs || []).some(j => j.to >= 0) ? ' · синяя рамка — порт поручения' : '') + (ally.on ? ' · зелёная точка — твой бриг' : '') + ((ship.maps || []).some(m => !m.found) ? ' · Красный крест — клад' : '') + ' · N — свернуть';
 }
 var MINI_ON = false;       // мини-карта в углу убрана: карта — у капитана в руках (N, кнопка КАРТА, SELECT)
 var heldMapMesh = null;
@@ -8881,16 +8885,40 @@ function applyMapWire(a) {
   bigMapCache = '';
 }
 // крест на большой карте
+// подписи на карте капитана: раскладываются так, чтобы не налезать друг на друга и на метки
+let mapLabs = [];
+function mapLab(x, z, lines, bg, pri) { mapLabs.push({ x, z, lines, bg, pri:pri || 0 }); }
+function mapLabDraw(g) {
+  const L = mapLabs.sort((a, b) => b.pri - a.pri); mapLabs = [];
+  const placed = [], pts = L.map(l => [l.x, l.z]);
+  pts.push([ship.x*BIG/WS, ship.z*BIG/WS]);
+  const over = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) + 2) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) + 2);
+  g.font = '7px "Press Start 2P", monospace'; g.textAlign = 'center';
+  for (const l of L) {
+    const w = Math.max(...l.lines.map(q => g.measureText ? g.measureText(q.t).width : q.t.length*7)) + 8, h = l.lines.length*10 + 4;
+    const cand = [[-w/2, -9 - h], [-w/2, 9], [9, -h/2], [-9 - w, -h/2], [-w/2, -21 - h], [-w/2, 21], [12, -h - 6], [12, 6], [-12 - w, -h - 6], [-12 - w, 6], [-w/2, -33 - h], [-w/2, 33]];
+    let best = null, bs = 1e18;
+    for (const [ox, oy] of cand) {
+      const r = { x:clamp(l.x + ox, 1, BIG - w - 1), y:clamp(l.z + oy, 1, BIG - h - 1), w, h };
+      let sc = 0; for (const p of placed) sc += over(r, p)*10;
+      for (const [px, pz] of pts) if (px > r.x - 4 && px < r.x + r.w + 4 && pz > r.y - 4 && pz < r.y + r.h + 4) sc += 400;
+      if (sc < bs) { bs = sc; best = r; if (sc === 0) break; }
+    }
+    placed.push(best);
+    g.fillStyle = l.bg; g.fillRect(best.x, best.y, best.w, best.h);
+    l.lines.forEach((q, i) => { g.fillStyle = q.c; g.fillText(q.t, best.x + best.w/2, best.y + 10 + i*10); });
+  }
+}
 function drawMapMarks(g, s) {
-  if (castaway.on && (castaway.seen || castaway.told)) { const x = Math.round(castaway.x*s), z = Math.round(castaway.z*s); g.fillStyle = '#ff7a1a'; g.beginPath(); g.arc(x, z, 4, 0, 6.283); g.fill(); g.fillStyle = '#8a4a10'; g.fillText('ДЫМ: ЧЕЛОВЕК', x, z - 9); }
-  if (castaway.tip) { const x = Math.round(castaway.tip.x*s), z = Math.round(castaway.tip.z*s); g.fillStyle = '#141414'; g.beginPath(); g.arc(x, z, 6, 0, 6.283); g.fill(); g.fillStyle = '#fff'; g.fillRect(x - 3, z - 2, 2, 2); g.fillRect(x + 1, z - 2, 2, 2); g.fillStyle = '#8a1f1f'; g.fillText('ПИРАТ С ДОБЫЧЕЙ', x, z - 11); }
-  for (const w of WRECKS) { if (!w.seen) continue; const x = Math.round(w.x*s), z = Math.round(w.z*s); g.fillStyle = w.done || !w.loot ? '#6b6458' : '#b08a3a'; g.fillRect(x - 1, z - 6, 2, 10); g.fillRect(x - 5, z - 3, 10, 2); g.fillStyle = '#5a4a34'; g.fillText(w.done ? 'ОБЛОМКИ' : '«' + w.name + '»', x, z + 14); }
+  if (castaway.on && (castaway.seen || castaway.told)) { const x = Math.round(castaway.x*s), z = Math.round(castaway.z*s); g.fillStyle = '#ff7a1a'; g.beginPath(); g.arc(x, z, 4, 0, 6.283); g.fill(); mapLab(x, z, [{ t:'ДЫМ: ЧЕЛОВЕК', c:'#ffd0a0' }], 'rgba(90,40,10,.8)', 6); }
+  if (castaway.tip) { const x = Math.round(castaway.tip.x*s), z = Math.round(castaway.tip.z*s); g.fillStyle = '#141414'; g.beginPath(); g.arc(x, z, 6, 0, 6.283); g.fill(); g.fillStyle = '#fff'; g.fillRect(x - 3, z - 2, 2, 2); g.fillRect(x + 1, z - 2, 2, 2); mapLab(x, z, [{ t:'ПИРАТ С ДОБЫЧЕЙ', c:'#ffb0b0' }], 'rgba(60,10,10,.8)', 7); }
+  for (const w of WRECKS) { if (!w.seen) continue; const x = Math.round(w.x*s), z = Math.round(w.z*s); g.fillStyle = w.done || !w.loot ? '#6b6458' : '#b08a3a'; g.fillRect(x - 1, z - 6, 2, 10); g.fillRect(x - 5, z - 3, 10, 2); mapLab(x, z, [{ t:w.done ? 'ОБЛОМКИ' : '«' + w.name + '»', c:'#e8d4a2' }], 'rgba(40,30,20,.72)', 3); }
   for (const m of ship.maps || []) {
     if (m.found) continue;
     const x = Math.round(m.x*s), z = Math.round(m.z*s);
     g.strokeStyle = '#1d140c'; g.lineWidth = 4; g.beginPath(); g.moveTo(x-5, z-5); g.lineTo(x+5, z+5); g.moveTo(x+5, z-5); g.lineTo(x-5, z+5); g.stroke();
     g.strokeStyle = '#ff3b3b'; g.lineWidth = 2; g.beginPath(); g.moveTo(x-5, z-5); g.lineTo(x+5, z+5); g.moveTo(x+5, z-5); g.lineTo(x-5, z+5); g.stroke();
-    g.fillStyle = '#ff6b6b'; g.fillText('КЛАД', x, z - 9);
+    mapLab(x, z, [{ t:'КЛАД', c:'#ffb0b0' }], 'rgba(60,10,10,.8)', 7);
   }
   // порты поручений
   for (const j of ship.jobs || []) {
