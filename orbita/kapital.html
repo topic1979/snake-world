@@ -1262,7 +1262,7 @@ const GAMES=[
  {id:'g202',n:'Инвест-марафон',d:'По правилам 202: опционы, короткие продажи, сетевой бизнес, франшизы.',href:'g202.html'},
  {id:'orbita',n:'Орбита богатства',d:'По правилам «Денежного потока»: круг будней и орбита свободы.',href:'index.html'},
  {id:'krizis',n:'Игра про кризис',d:'По «Крысиным бегам III»: как пережить кризис и заработать на нём. Скоро.',soon:1},
- {id:'kb4',n:'Три круга карьеры',d:'По «Крысиным бегам IV»: учёба и подработка, курсы и карьера, потом бизнес. Скоро.',soon:1}
+ {id:'kb4',n:'Три круга карьеры',d:'По «Крысиным бегам IV»: учёба и курсы, бизнес и земля, отдых и вилла мечты.',href:'karera.html'}
 ];
 function gamesHTML(){return `<div class="panel games"><h3>Во что играем</h3><div class="glist">${GAMES.map((g,k)=>`<a class="gtile${g.id===GAME_ID?' on':''}${g.soon?' soon':''}" ${g.soon||g.id===GAME_ID?'aria-disabled="true"':`href="${g.href}"`} ${g.id===GAME_ID?'aria-current="page"':''}><b>${k+1}. ${esc(g.n)}</b><small>${esc(g.d)}</small>${g.id===GAME_ID?'<i>Выбрана</i>':g.soon?'<i>Скоро</i>':'<i>Открыть</i>'}</a>`).join('')}</div></div>`}
 function renderSetup(saved){
