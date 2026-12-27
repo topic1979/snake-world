@@ -1328,7 +1328,7 @@ const GAMES=[
  {id:'g202',n:'Денежный поток 2 (Инвестиции)',d:'По правилам 202: опционы, короткие продажи, сетевой бизнес, франшизы.',href:'g202.html'},
  {id:'krizis',n:'Денежный поток 3 (Кризис)',d:'По «Крысиным бегам III»: как пережить кризис и заработать на нём.',href:'krizis.html'},
  {id:'kb4',n:'Крысиная гонка IV',d:'По «Крысиным бегам IV»: учёба и курсы, бизнес и земля, отдых и вилла мечты.',href:'karera.html'},
- {id:'potok',n:'Денежный поток',d:'Классическое поле: круг крысиных бегов и быстрый путь к мечте.',soon:1}
+ {id:'potok',n:'Денежный поток',d:'Классическое поле: круг крысиных бегов и быстрый путь к мечте.',href:'potok.html'}
 ];
 function gamesHTML(){return `<div class="panel games"><h3>Во что играем</h3><div class="glist">${GAMES.map(g=>`<a class="gtile${g.id===GAME_ID?' on':''}${g.soon?' soon':''}" ${g.soon||g.id===GAME_ID?'aria-disabled="true"':`href="${g.href}"`} ${g.id===GAME_ID?'aria-current="page"':''}>${GTH[g.id]?`<img class="gimg" src="${GTH[g.id]}" alt="">`:''}<b>${esc(g.n)}</b><small>${esc(g.d)}</small>${g.id===GAME_ID?'<i>Выбрана</i>':g.soon?'<i>Скоро</i>':'<i>Открыть</i>'}</a>`).join('')}</div></div>`}
 function renderSetup(saved){
