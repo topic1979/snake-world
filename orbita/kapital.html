@@ -239,7 +239,7 @@ aside{display:flex;flex-direction:column;gap:14px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .board{background:linear-gradient(180deg,#7cc8ff 0,#bfe6ff 46%,#e8f6ff 58%,#6d7480 58.2%,#5d636d 100%)!important}
 .board::before{content:'';position:absolute;inset:12.5%;border-radius:1.2cqi;background:radial-gradient(ellipse 9% 4% at 22% 24%,#fff 60%,#fff0 62%),radial-gradient(ellipse 12% 4.5% at 27% 22%,#fff 60%,#fff0 62%),radial-gradient(ellipse 10% 4% at 76% 30%,#fff 60%,#fff0 62%),repeating-linear-gradient(90deg,#fff0 0 3%,#ffffffd0 3% 6%) 0 82%/100% 6% no-repeat,linear-gradient(180deg,#0000 0 52%,#3d6a8a 52% 53%,#9aa7b5 53% 58%,#4b525c 58% 100%);box-shadow:inset 0 0 0 .5cqi #1a1a2a;pointer-events:none}
-.board::after{content:'';position:absolute;left:50%;top:50%;width:52cqi;height:52cqi;transform:translate(-50%,-50%);border-radius:50%;border:8.6cqi solid #1c1c2a;box-shadow:0 0 0 .6cqi #ffd23d,inset 0 0 0 .6cqi #ffd23d,0 1cqi 2cqi #0008;pointer-events:none}
+.board::after{content:'';position:absolute;left:50%;top:50%;width:53cqi;height:53cqi;box-sizing:border-box;transform:translate(-50%,-50%);border-radius:50%;border:8.6cqi solid #1c1c2a;box-shadow:0 0 0 .6cqi #ffd23d,inset 0 0 0 .6cqi #ffd23d,0 1cqi 2cqi #0008;pointer-events:none}
 .cell.in{border-radius:.5cqi;z-index:2;transform:rotate(var(--rot));box-shadow:0 .2cqi .4cqi #0006}
 .cell.in svg{width:2.2cqi;height:2.2cqi}.cell.in b{font-size:.95cqi}
 .cell.in.lit,.cell.in:hover{transform:rotate(var(--rot)) scale(1.15)}
@@ -256,6 +256,9 @@ aside{display:flex;flex-direction:column;gap:14px}
 #decks .dkw small{font-size:max(8px,1.45cqi)!important;color:#1a0f1f!important;text-shadow:none!important;background:#fffd;border-radius:1cqi;padding:.2cqi .8cqi}
 .ktitle{position:absolute;right:14.5%;bottom:14%;z-index:2;text-align:end;font:900 3cqi/0.95 Unbounded,sans-serif;color:#fff;text-shadow:0 .35cqi 0 #b8325a,0 .8cqi 1.4cqi #0009}
 .ktitle span{display:block;color:#ffd23d;font-size:2.2cqi;text-shadow:0 .3cqi 0 #7a4a00,0 .8cqi 1.4cqi #0009}
+
+#decks .deck:not([style*=url]) + small{display:none}
+#decks .dkn{font-size:max(9px,1.6cqi)!important}
 
 </style>
 </head>
