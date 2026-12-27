@@ -1221,7 +1221,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-30';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-31';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -3825,9 +3825,18 @@ function audioInit() {
   const buf = AC.createBuffer(1, AC.sampleRate*2, AC.sampleRate), d = buf.getChannelData(0);
   for (let i=0;i<d.length;i++) d[i] = Math.random()*2 - 1;
   const mk = (type, freq, gain) => { const src = AC.createBufferSource(); src.buffer = buf; src.loop = true; const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = freq; const g = AC.createGain(); g.gain.value = gain; src.connect(f); f.connect(g); g.connect(master); src.start(); return g; };
-  windGain = mk('bandpass', 700, 0); waveGain = mk('lowpass', 380, 0);
   AC.noiseBuf = buf;
+  // море: «коричневый» шум (мягче белого), три волны накатывают и отходят каждая в своём ритме, на гребне — шипение пены
+  const bb = AC.createBuffer(1, AC.sampleRate*6, AC.sampleRate), bd = bb.getChannelData(0);
+  { let v = 0, mx = 0; for (let i = 0; i < bd.length; i++) { v = (v + (Math.random()*2 - 1)*0.02)*0.998; bd[i] = v; mx = Math.max(mx, Math.abs(v)); } for (let i = 0; i < bd.length; i++) bd[i] /= mx; }
+  const voice = (b, type, freq, q, off) => { const src = AC.createBufferSource(); src.buffer = b; src.loop = true; const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = AC.createGain(); g.gain.value = 0; src.connect(f); f.connect(g); g.connect(master); src.start(0, off); return { f, g }; };
+  seaV = [ { P:7.1, ph:0.0 }, { P:9.4, ph:2.1 }, { P:12.3, ph:4.0 } ].map((w, i) => Object.assign(w, voice(bb, 'lowpass', 400, 0.7, i*1.9)));
+  seaHiss = voice(buf, 'highpass', 2800, 0.5, 0.3);
+  windV = voice(buf, 'bandpass', 700, 0.9, 1.1);
+  rumbleV = voice(bb, 'lowpass', 130, 0.6, 3.3);
+  windGain = windV.g; waveGain = seaV[0].g;
 }
+let seaV = [], seaHiss = null, windV = null, rumbleV = null;
 function sfx(type) {
   if (!AC || !S.sound) return;
   const t = AC.currentTime, g = AC.createGain(); g.connect(master);
@@ -3856,8 +3865,20 @@ function sfx(type) {
 function updateAudio() {
   if (!AC || !windGain) return;
   master.gain.value = S.sound && state !== 'menu' ? 0.6 : 0;
-  windGain.gain.value = 0.02 + wind.str*0.05 + wind.storm*0.06 + env.rain*0.03;
-  waveGain.gain.value = 0.12 + wind.amp*0.25 + Math.min(1, Math.hypot(ship.u, ship.v)/5)*0.12;
+  // по его слову 27.12: не ровный шум, а волны — накат и откат; ветер поверх: тихий в штиль, крепчает со ступенью ветра, сильный в шторм
+  const t = AC.currentTime, k = 0.25, st = clamp(wind.storm, 0, 1), sea = crew.onLand ? 0.45 : 1;
+  const spd = Math.min(1, Math.hypot(ship.u, ship.v)/5), sw = 1 + st*0.35;            // в шторм волны чаще и тяжелее
+  let crest = 0;
+  for (const v of seaV) {
+    const e = Math.pow(0.5 + 0.5*Math.sin(2*Math.PI*simT*sw/v.P + v.ph), 2.2); crest = Math.max(crest, e);
+    v.g.gain.setTargetAtTime(sea*(0.05 + 0.13*e)*(1 + 0.6*st + 0.3*spd), t, k);
+    v.f.frequency.setTargetAtTime(260 + 1100*e*(0.7 + 0.5*st), t, k);
+  }
+  seaHiss.g.gain.setTargetAtTime(sea*Math.pow(crest, 4)*(0.012 + 0.03*st + 0.015*spd), t, k);
+  const ws = Math.max(0, wind.str - 0.45), gust = 0.7 + 0.3*Math.sin(simT*0.37) * Math.sin(simT*0.13 + 1);
+  windV.g.gain.setTargetAtTime((0.003 + ws*0.045 + st*0.075 + env.rain*0.012)*gust, t, k);
+  windV.f.frequency.setTargetAtTime(520 + 380*gust + 300*st, t, 0.6);
+  rumbleV.g.gain.setTargetAtTime(sea*st*0.22, t, k);
 }
 
 // ================= Меню =================
@@ -7791,14 +7812,14 @@ function netFromLink() {
 // Ботов нанимает капитан (или ты в одиночной игре). Бот сам идёт к своему посту и работает.
 // Если на пост встаёт живой игрок, бот уступает и ждёт рядом, а потом возвращается.
 const BOT_ROLES = [
-  { id:'helm',  st:'helm',    name:'РУЛЕВОЙ',      tag:'РУЛЬ',    desc:'держит курс, обходит мели, в бою ставит борт к пирату' },
-  { id:'sail',  st:'halyard', name:'ПАРУСНЫЙ',     tag:'ФАЛ',     desc:'ставит парус, убавляет у порта и перед шквалом' },
+  { id:'helm',  st:'helm',    name:'РУЛЕВОЙ',      tag:'РУЛЬ',    desc:'ведёт к цели поручения, обходит мели, против ветра идёт в бейдевинд, в бою ставит борт к пирату' },
+  { id:'sail',  st:'halyard', name:'ПАРУСНЫЙ',     tag:'ФАЛ',     desc:'следит за нагрузкой: парус трещит — убавляет, перед шквалом и в шторм берёт рифы, стихло — ставит снова' },
   { id:'brace', st:'braceL',  name:'БРАСОВЫЙ',     tag:'БРАСЫ',   desc:'поворачивает рею по ветру' },
   { id:'gunL',  st:'gunL',    name:'КАНОНИР ЛЕВ.', tag:'ПУШКА Л', desc:'чистит, заряжает и стреляет с левого борта' },
   { id:'gunR',  st:'gunR',    name:'КАНОНИР ПР.',  tag:'ПУШКА П', desc:'чистит, заряжает и стреляет с правого борта' },
   { id:'carp',  st:'pump',    name:'ПЛОТНИК',      tag:'ПЛОТНИК', desc:'заделывает пробоины, откачивает воду, в море чинит корпус на верстаке' },
   { id:'boat',  st:'boat',    name:'ГРЕБЦЫ',       tag:'ШЛЮПКА',  desc:'при слабом или встречном ветре спускают шлюпку и выводят корабль из гавани' },
-  { id:'look',  st:'mast',    name:'НА МАРСЕ',     tag:'МАРС',    desc:'смотрит вдаль: на карте открывается больше моря' },
+  { id:'look',  st:'mast',    name:'НА МАРСЕ',     tag:'МАРС',    desc:'смотрит вдаль: на карте открывается больше моря; в сильный шторм спускается и качает помпу' },
   { id:'cook',  st:'galley',  name:'КОК',          tag:'КАМБУЗ',  desc:'ловит рыбу с кормы и варит горячую еду' },
 ];
 const BOT_COL = '#9aa3ad';
@@ -7872,6 +7893,11 @@ function botWant(b) {
     if ((ship.rods | 0) > 0 && !mooredState().p && Math.hypot(ship.u, ship.v) < 3.5 && (ship.fish || 0) < 6) { const mine = FISH_SLOTS().find(q => q.by === b || (q.act && q.owner === b)); if (mine) return mine; if (rodsFree() > 0) { const q = FISH_SLOTS().find(q => !q.act); if (q) return placeFishSlot(q.home, b); } }
     return STN.galley;
   }
+  if (r === 'look' && wind.storm > 0.5) {      // в сильный шторм на марсе опасно: спускается и качает помпу
+    if (ship.water > 3 && STN.pump && (!STN.pump.by || STN.pump.by === b)) return STN.pump;
+    return null;
+  }
+  if (r === 'carp' && wind.storm > 0.4 && ship.water > 5) return STN.pump;   // волны через борт: сначала откачать
   if (r === 'brace') { const L = STN.braceL; return L.by && L.by !== b && !L.by.bot ? STN.braceR : L; }
   return STN[b.role.st];
 }
@@ -7911,6 +7937,9 @@ function botWork(dt) {
     b.sk = b.st ? stKey(b.st) : '';
   }
 }
+// бот коротко говорит, что делает сам (не чаще раза в 25 с на одну тему)
+const botSaid = {};
+function botSay(b, key, text) { if (state !== 'play' || simT - (botSaid[key] ?? -99) < 25) return; botSaid[key] = simT; toastL(b.role.name + ': ' + text, '', 2600); }
 function botAct(b, s, dt) {
   const threat = foe.on && foe.hostile && (foe.state === 'hunt' || foe.state === 'flee');
   const roped = !!(ropes[0] || ropes[1]);
@@ -7918,6 +7947,9 @@ function botAct(b, s, dt) {
     case 'helm': {
       if (roped) { b.hdg = ship.psi; break; }
       if (boat.out && boat.rowing) { b.hdg = ship.psi; const err = angDiff(boatBase(), boat.ang), wR = clamp(-err*2, -1, 1) * (ship.u >= -0.05 ? 1 : -1); if (Math.abs(wR - ship.rudder) > 0.06) { input.rud = clamp(input.rud + Math.sign(wR - ship.rudder), -1, 1); b.work = true; } break; }
+      { const qt = questTarget(), dq = qt ? Math.hypot(qt.x - ship.x, qt.z - ship.z) : 0;        // умный рулевой: ведёт к цели поручения (капитан командует курс по карте)
+        if (qt && dq > 26 && !threat) { b.navT = (b.navT || 0) - dt; if (b.navT <= 0) { b.navT = 2; b.hdg = Math.atan2(qt.x - ship.x, qt.z - ship.z); botSay(b, 'nav' + qt.name, 'держу курс на ' + qt.name + ' (' + courseTo(qt.x, qt.z).deg + '°)'); } }
+        else if (qt && dq <= 26 && b.navT !== undefined) { b.navT = undefined; botSay(b, 'arr' + qt.name, qt.name + ' рядом, швартоваться будем вручную'); } }
       { const upw = wind.th + Math.PI, off = angDiff(upw, b.hdg);                 // прямо против ветра не пройти: идём в бейдевинд
         if (Math.abs(off) < 1.05) b.hdg = upw + (off >= 0 ? 1.1 : -1.1); }
       let des = b.hdg;
@@ -7938,6 +7970,13 @@ function botAct(b, s, dt) {
       else if (wind.storm > 0.15 || wind.warn) tgt = 0.45;
       else if (reefWanted() > (ship.reef | 0)) tgt = REEF_CAP[(ship.reef | 0) + 1];
       else if (pd < 24) tgt = 0.35;
+      // умный парусный: следит за нагрузкой на парус — трещит, убавляет; стихло — понемногу ставит снова
+      b.cap = b.cap ?? 1;
+      if (ship.sailLoad > 0.82) { if (b.cap > ship.area - 0.12) { b.cap = Math.max(0.2, ship.area - 0.15); botSay(b, 'load', 'ветер крепчает, убавляю парус, чтобы не порвало'); } b.calm = 0; }
+      else if (ship.sailLoad < 0.55 && b.cap < 1) { b.calm = (b.calm || 0) + dt; if (b.calm > 6) { b.calm = 0; b.cap = Math.min(1, b.cap + 0.15); if (b.cap >= 1) botSay(b, 'calm', 'ветер ровный, ставлю парус полностью'); } }
+      if (!roped && wind.squall <= 0 && wind.squallT < 14 && !wind.warn) { tgt = Math.min(tgt, 0.6); botSay(b, 'sq', 'на горизонте шквал, заранее убираю часть паруса'); }
+      if (ship.sail < 35) { tgt = Math.min(tgt, 0.5); botSay(b, 'torn', 'парус порван, держу его наполовину — плотник, зашей'); }
+      if (!roped && !boat.out) tgt = Math.min(tgt, b.cap);
       const d = tgt - ship.areaT;
       if (Math.abs(d) > 0.04) { input.sail = clamp(input.sail + Math.sign(d), -1, 1); b.work = true; }
       break;
@@ -7978,7 +8017,7 @@ function botAct(b, s, dt) {
       b.work = true; s.prog += dt*holeRate(); if (s.prog >= 1) patchHole(s, true);
       break;
     case 'bench': benchWork(s, 1, dt, b); break;
-    case 'reef': reefWork(s, Math.sign(reefWanted() - (ship.reef | 0)), dt, b); break;
+    case 'reef': { const sg = Math.sign(reefWanted() - (ship.reef | 0)); if (sg > 0) botSay(b, 'reef+', 'шторм близко, беру риф'); else if (sg < 0) botSay(b, 'reef-', 'ветер стих, отдаю риф'); reefWork(s, sg, dt, b); break; }
     case 'sailmend': mendWork(s, 1, dt, b); break;
     case 'magazine': magWork(s, 1, dt, b); break;
     case 'galley': cookWork(s, 1, dt, b); break;
