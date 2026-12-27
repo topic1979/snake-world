@@ -649,12 +649,12 @@ function camFollow(pid){
   const VW=v.clientWidth/(b.offsetWidth||1)*100,VH=v.clientHeight/(b.offsetHeight||1)*100;
   v.classList.toggle('tilt',CAM.tilt);b.classList.toggle('tilt',CAM.tilt);const tb=$('#b-tilt');if(tb)tb.setAttribute('aria-pressed',CAM.tilt);
   if(CAM.tilt){
-    let x=VW/2,y=VH/2;const Z=CAM.peek||!q?Math.max(1,CAM.tz*.72):CAM.tz;
-    if(q){const[px,py]=ringPos(q.ring,q.pos);if(!CAM.peek){x=px;y=py}const sd=camSide(px,py,VW,VH);if(sd!=null){let d=sd-CAM.rz;d=((d%360)+540)%360-180;CAM.rz+=d}}
+    let x=50,y=50;const Z0=CAM.peek||!q?Math.max(1,CAM.tz*.72):CAM.tz,fit=Z0<=1.05,Z=fit?.8:Z0;CAM.rz=0;
+    if(q&&!CAM.peek&&!fit){const[px,py]=ringPos(q.ring,q.pos),h=50/Z0;x=Math.min(100-h,Math.max(h,px));y=Math.min(100-h*.7,Math.max(h*.7,py))}
     v.style.perspective=Math.round(Math.max(v.clientWidth,v.clientHeight)*1.5)+'px';
     b.style.setProperty('--crz',CAM.rz+'deg');b.style.setProperty('--ctx',TILT+'deg');
     b.style.transformOrigin=`${x.toFixed(2)}% ${y.toFixed(2)}%`;
-    b.style.transform=`translate(${(VW/2-x).toFixed(2)}%,${(VH*(CAM.peek?.5:.7)-y).toFixed(2)}%) rotateX(${TILT}deg) rotateZ(${CAM.rz}deg) scale(${Z.toFixed(3)})`;
+    b.style.transform=`translate(${(VW/2-x).toFixed(2)}%,${(VH*(fit||CAM.peek?.5:.62)-y).toFixed(2)}%) rotateX(${TILT}deg) rotateZ(${CAM.rz}deg) scale(${Z.toFixed(3)})`;
     b.classList.toggle('zoomed',Z>=1.3);camBtn();return;
   }
   v.style.perspective='';b.style.transformOrigin='';
