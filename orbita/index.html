@@ -249,6 +249,12 @@ a.gtile[href]:hover{transform:translateY(-3px);box-shadow:0 10px 24px #0008}
 .view.tilt{background:radial-gradient(ellipse at 50% 20%,#3b2a7a 0,#1a0d40 55%,#0b0620 100%)}
 .board.tilt{transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,.8,.3,1),transform-origin .6s cubic-bezier(.3,.8,.3,1);box-shadow:0 0 5cqi #000d,0 0 0 .4cqi #ffd23d88}
 .board.tilt #cells{position:absolute;inset:0;filter:saturate(1.3) brightness(1.08) contrast(1.05)}
+.cw{display:contents}
+.board.tilt .cell>.cw{position:absolute;left:50%;top:50%;width:var(--cww);height:var(--cwh);box-sizing:border-box;display:flex;flex-direction:inherit;align-items:inherit;justify-content:inherit;gap:inherit;padding:inherit;border-radius:inherit;transform:translate(-50%,-50%) rotate(calc(-1*var(--crz,0deg) - var(--rot,0deg)));transition:transform .6s cubic-bezier(.3,.8,.3,1)}
+.board.tilt.r90 .cell>.cw{width:var(--cwh);height:var(--cww)}
+.board.tilt .cell.has-art{background:var(--cc)}
+.board.tilt .cell.has-art>.cw{background:linear-gradient(180deg,#0000 0,#0000 38%,color-mix(in srgb,var(--cc),#000 25%) 82%),var(--art) center/cover no-repeat}
+.board.tilt .hub,.board.tilt #decks .dkw{transform:rotate(calc(-1*var(--crz,0deg)));transition:transform .6s cubic-bezier(.3,.8,.3,1)}
 .board.tilt #toks{position:absolute;inset:0;transform-style:preserve-3d;pointer-events:none}
 .board.tilt .tok{transform-origin:50% 100%;transform:translate(-50%,-100%) rotateZ(calc(-1*var(--crz,0deg))) rotateX(calc(-1*var(--ctx,0deg)))}
 .board.tilt .tok:not(.pawn){transform:translate(-50%,-50%) rotateZ(calc(-1*var(--crz,0deg)))}
@@ -555,21 +561,28 @@ const CAM={z:1,peek:false,tilt:false,tz:1.7,rz:0},TILT=34;
 try{CAM.z=Math.max(1,Math.min(3.5,+localStorage.getItem('orbita-zoom')||1));CAM.tilt=localStorage.getItem('orbita-tilt')==='1';CAM.tz=Math.max(1,Math.min(3.5,+localStorage.getItem('orbita-tz')||1.7))}catch(e){}
 const camZ=()=>CAM.tilt?CAM.tz:CAM.z;
 function camSide(x,y,VW,VH){const dx=(x-VW/2)/(VW/2),dy=(y-VH/2)/(VH/2);if(Math.max(Math.abs(dx),Math.abs(dy))<.42)return null;return Math.abs(dx)*VW/VH>Math.abs(dy)?(dx<0?-90:90):(dy<0?180:0)}
+function tiltWrap(b,on){const r90=on&&Math.abs(Math.round(CAM.rz/90))%2===1;b.classList.toggle('r90',r90);
+  b.querySelectorAll('.cell').forEach(c=>{let w=c.firstElementChild&&c.firstElementChild.classList.contains('cw')?c.firstElementChild:null;
+    if(!on){if(w){w.replaceWith(...w.childNodes)}return}
+    if(!w){w=document.createElement('div');w.className='cw';w.append(...c.childNodes);c.append(w)}
+    c.style.setProperty('--cww',c.offsetWidth+'px');c.style.setProperty('--cwh',c.offsetHeight+'px')})}
 function camFollow(pid){
   const b=$('#board'),v=$('#view');if(!b||!v)return;
   const q=(S&&S.players&&(pById(pid)||(S.phase==='play'||S.phase==='over'?P():null)));
   const VW=v.clientWidth/(b.offsetWidth||1)*100,VH=v.clientHeight/(b.offsetHeight||1)*100;
   v.classList.toggle('tilt',CAM.tilt);b.classList.toggle('tilt',CAM.tilt);const tb=$('#b-tilt');if(tb)tb.setAttribute('aria-pressed',CAM.tilt);
   if(CAM.tilt){
-    let x=50,y=50;const Z0=CAM.peek||!q?Math.max(1,CAM.tz*.72):CAM.tz,fit=Z0<=1.05,Z=fit?.8:Z0;CAM.rz=0;
-    if(q&&!CAM.peek&&!fit){const[px,py]=ringPos(q.ring,q.pos),h=50/Z0;x=Math.min(100-h,Math.max(h,px));y=Math.min(100-h*.7,Math.max(h*.7,py))}
+    let x=50,y=50;const Z0=CAM.peek||!q?Math.max(1,CAM.tz*.72):CAM.tz,fit=Z0<=1.05,Z=fit?.8:Z0;
+    if(q){const[px,py]=ringPos(q.ring,q.pos);const sd=camSide(px,py,100,100);if(sd!=null){let d=sd-CAM.rz;d=((d%360)+540)%360-180;CAM.rz+=d}
+      if(!CAM.peek&&!fit){const h=50/Z0;x=Math.min(100-h,Math.max(h,px));y=Math.min(100-h*.7,Math.max(h*.7,py))}}
+    tiltWrap(b,true);
     v.style.perspective=Math.round(Math.max(v.clientWidth,v.clientHeight)*1.5)+'px';
     b.style.setProperty('--crz',CAM.rz+'deg');b.style.setProperty('--ctx',TILT+'deg');
     b.style.transformOrigin=`${x.toFixed(2)}% ${y.toFixed(2)}%`;
     b.style.transform=`translate(${(VW/2-x).toFixed(2)}%,${(VH*(fit||CAM.peek?.5:.62)-y).toFixed(2)}%) rotateX(${TILT}deg) rotateZ(${CAM.rz}deg) scale(${Z.toFixed(3)})`;
     b.classList.toggle('zoomed',Z>=1.3);camBtn();return;
   }
-  v.style.perspective='';b.style.transformOrigin='';
+  tiltWrap(b,false);v.style.perspective='';b.style.transformOrigin='';
   const Z=CAM.peek?1:CAM.z;
   if(Z<=1.01||!q){b.style.transform='none';b.classList.remove('zoomed');camBtn();return}
   const[x,y]=ringPos(q.ring,q.pos),cl=v=>Math.min(0,Math.max(VH-VH*Z,v)),clx=v=>Math.min(0,Math.max(VW-VW*Z,v));
