@@ -20,7 +20,7 @@
     font-size:clamp(7px,0.82vw,10px); line-height:1.7; color:#ffd84a; z-index:3; text-align:center; }
   #hud .hi { white-space:nowrap; }
   #buildTag { font-size:7px; color:rgba(255,243,214,.55); flex:none; margin-top:4px; }
-  #compassBar { position:fixed; left:50%; top:calc(var(--hudH, 46px) + 2px); transform:translateX(-50%); width:min(420px, 46vw); height:30px; z-index:3; pointer-events:none; border:2px solid rgba(255,216,74,.6); image-rendering:pixelated; }
+  #compassBar { position:fixed; left:50%; top:calc(var(--hudH, 46px) + 2px); transform:translateX(-50%); width:min(640px, 58vw); height:46px; z-index:3; pointer-events:none; border:2px solid rgba(255,216,74,.6); image-rendering:pixelated; }
   #questBar { position:fixed; left:50%; top:52px; transform:translateX(-50%); max-width:min(560px, max(42vw, calc(100vw - 420px))); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
     background:rgba(12,12,22,.8); border:2px solid #ffd84a; padding:3px 10px; font-size:clamp(7px,0.75vw,9px); line-height:1.6; color:#fff3d6; z-index:3; pointer-events:none; }
   #questBar.late { border-color:#ff8a8a; color:#ffb0b0; }
@@ -325,7 +325,7 @@
   /* телефон (и узкое окно): всё компактно — компас слева и меньше, порт свёрнут в кнопку, джойстики и кнопки меньше */
   @media (pointer:coarse), (max-width:820px) {
     body:not(.tab) #hud { font-size:7px; column-gap:8px; row-gap:0; padding:4px 6px; padding-top:calc(4px + env(safe-area-inset-top,0px)); line-height:1.6; }
-    body:not(.tab) #compassBar { width:max(100px, min(360px, calc(100vw - 250px))); height:24px; }
+    body:not(.tab) #compassBar { width:max(120px, min(440px, calc(100vw - 230px))); height:34px; }
     body:not(.tab) #questBar { max-width:max(100px, calc(100vw - 250px)); font-size:7px; padding:2px 6px; }
     body:not(.tab) #helm { top:calc(var(--hudH, 46px) + 6px); left:calc(6px + env(safe-area-inset-left,0px)); right:auto; bottom:auto; width:104px; padding:4px;
       font-size:6px; line-height:1.5; border-width:2px; box-shadow:0 0 0 2px #1b1030; pointer-events:auto; cursor:pointer; }
@@ -363,7 +363,7 @@
   }
   /* телефон боком: экран низкий — всё ещё мельче, кнопки сверху справа в две колонки, правый джойстик слева от кнопок */
   @media (pointer:coarse) and (max-height:520px), (max-width:820px) and (max-height:520px) {
-    body:not(.tab) #compassBar { width:min(300px, calc(100vw - 340px)); }
+    body:not(.tab) #compassBar { width:min(380px, calc(100vw - 320px)); }
     body:not(.tab) #questBar { max-width:min(420px, calc(100vw - 340px)); }
     body:not(.tab) #helm { width:90px; top:calc(var(--hudH, 30px) + 4px); }
     body:not(.tab) #compass { width:62px; height:62px; }
@@ -533,6 +533,7 @@
     <button id="mJobs" class="big alt hidden" type="button">ЖУРНАЛ</button>
     <button id="mFleet" class="big alt2 hidden" type="button">ФЛОТ</button>
     <button id="mRestart" class="big alt hidden" type="button">НОВАЯ ИГРА</button>
+    <button id="mShare" class="big alt hidden" type="button">ПОЗВАТЬ ДРУЗЕЙ</button>
     <button id="mLeave" class="big alt2 hidden" type="button">ВЫЙТИ ИЗ КОМАНДЫ</button>
   </div>
   <div class="panel hidden" id="panelOnline">
@@ -1194,7 +1195,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-26';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-27';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -3707,7 +3708,8 @@ function drawBigMap() {
   g.fillStyle = '#ff3b3b'; g.fillRect(Math.round(x + f.x*4)-2, Math.round(z + f.z*4)-2, 4, 4);
   if (foe.on && foe.state !== 'sinking' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < (crew.nest ? 105 : 45)) { g.fillStyle = '#ff3b3b'; g.fillRect(Math.round(foe.x*s)-2, Math.round(foe.z*s)-2, 5, 5); }
   const unk = PORTS.length - known.length;
-  $('bigMapNote').textContent = (unk ? 'Неизвестных портов: ' + unk + '. Плыви в туман, чтобы их найти. ' : 'Все порты открыты. ') + '↑ — продаёт, ↓ — берёт. Пунктир — выгодный путь.' + ((ship.jobs || []).some(j => j.to >= 0) ? ' Синяя рамка — порт поручения.' : '') + (ally.on ? ' Зелёная точка — твой бриг.' : '') + ((ship.maps || []).some(m => !m.found) ? ' Красный крест — клад: подойди к острову, спусти парус и сойди на шлюпке.' : '');
+  const qt = $('questBar').textContent;            // задание видно только здесь, на карте капитана
+  $('bigMapNote').textContent = (qt ? qt + '. ' : '') + (unk ? 'Неизвестных портов: ' + unk + '. Плыви в туман, чтобы их найти. ' : 'Все порты открыты. ') + '↑ — продаёт, ↓ — берёт. Пунктир — выгодный путь.' + ((ship.jobs || []).some(j => j.to >= 0) ? ' Синяя рамка — порт поручения.' : '') + (ally.on ? ' Зелёная точка — твой бриг.' : '') + ((ship.maps || []).some(m => !m.found) ? ' Красный крест — клад: подойди к острову, спусти парус и сойди на шлюпке.' : '');
 }
 var MINI_ON = false;       // мини-карта в углу убрана: карта — у капитана в руках (N, кнопка КАРТА, SELECT)
 var heldMapMesh = null;
@@ -3912,6 +3914,7 @@ function goMenu(title, msg, playLabel='ИГРАТЬ') {
   $('saveNote').classList.toggle('hidden', !sv);
   $('mOnline').classList.toggle('hidden', net.active);
   $('mLeave').classList.toggle('hidden', !net.active);
+  $('mShare').classList.toggle('hidden', !net.active || !net.code); if (net.active && net.code) $('mShare').textContent = 'ПОЗВАТЬ ДРУЗЕЙ · КОД ' + net.code + ' · НА БОРТУ ' + (net.mates.size + 1);
   $('mBots').classList.toggle('hidden', !started || state === 'over');
   $('mLeave').textContent = net.host ? 'ЗАКРЫТЬ КОМАНДУ' : 'ВЫЙТИ ИЗ КОМАНДЫ';
   updateModeTag();
@@ -7697,9 +7700,10 @@ function netFrame(dt, now) {
 function updateNetBar() {
   const bar = $('netBar');
   if (!net.active) { bar.classList.add('hidden'); document.body.classList.remove('net'); return; }
-  bar.classList.remove('hidden'); document.body.classList.add('net');
+  bar.classList.add('hidden'); document.body.classList.add('net');    // плашку команды с экрана убрали: код и «позвать друзей» — в меню паузы
   const n = net.mates.size + 1, txt = 'КОМАНДА ' + net.code + ' · НА БОРТУ ' + n;
   if ($('netInfo').textContent !== txt) $('netInfo').textContent = txt;
+  const ms = $('mShare'); if (ms) { ms.classList.toggle('hidden', !net.code); ms.textContent = 'ПОЗВАТЬ ДРУЗЕЙ · КОД ' + net.code + ' · НА БОРТУ ' + n; }
 }
 async function shareTeam() {
   const url = teamLink(), text = 'Залезай ко мне на корабль! Код команды ' + net.code;
@@ -7713,6 +7717,7 @@ $('btnHost').addEventListener('click', () => { audioInit(); netCreate(); });
 $('btnJoin').addEventListener('click', () => { audioInit(); netJoin(); });
 $('mLeave').addEventListener('click', () => netLeave());
 $('netShare').addEventListener('click', () => shareTeam());
+$('mShare').addEventListener('click', () => shareTeam());
 $('lobbyShare').addEventListener('click', () => shareTeam());
 $('lobbyStart').addEventListener('click', () => { audioInit(); hostStart(); });
 $('lobbyLeave').addEventListener('click', () => netLeave());
@@ -8470,6 +8475,7 @@ function updateJobHud() {
 }
 // узкая плашка текущего задания по центру сверху: ближайшее по сроку поручение, иначе цель
 let questCache = '', hudHC = 0;
+var QUEST_BAR_ON = false;   // по его слову 27.12: плашки задания на экране нет, задание — только на карте капитана
 function updateQuestBar() {
   const el = $('questBar'); if (!el) return;
   { const h = Math.round($('hud').getBoundingClientRect().bottom); if (h !== hudHC && h > 0) { hudHC = h; document.documentElement.style.setProperty('--hudH', h + 'px'); } }
@@ -8487,7 +8493,7 @@ function updateQuestBar() {
     }
   }
   const key = t + late;
-  if (key !== questCache) { questCache = key; el.textContent = t; el.classList.toggle('hidden', !t); el.classList.toggle('late', late); }
+  if (key !== questCache) { questCache = key; el.textContent = t; el.classList.toggle('hidden', !t || !QUEST_BAR_ON); el.classList.toggle('late', late); if (bigMapOn) bigMapCache = ''; }
   if (t) {   // под верхней строкой; если учебная подсказка тоже сверху (телефон) — под ней
     let top = $('hud').getBoundingClientRect().bottom;
     { const cb = $('compassBar'); if (cb && !cb.classList.contains('hidden')) top = Math.max(top, cb.getBoundingClientRect().bottom); }
@@ -8541,9 +8547,9 @@ function drawCompassBar() {
   const el = $('compassBar'); if (!el) return;
   const on = state === 'play' && !crew.onLand;
   el.classList.toggle('hidden', !on); if (!on) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.max(200, el.clientWidth || 360), H = 30;
-  if (!cbarCtx || cbarW !== W*dpr) { el.width = cbarW = Math.round(W*dpr); el.height = Math.round(H*dpr); cbarCtx = el.getContext('2d'); }
-  const g = cbarCtx; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const dpr = Math.min(2, window.devicePixelRatio || 1), PW = Math.max(200, el.clientWidth || 360), PH = Math.max(24, el.clientHeight || 30), k = PH/30, W = PW/k, H = 30;
+  if (!cbarCtx || cbarW !== PW*dpr || el.height !== Math.round(PH*dpr)) { el.width = cbarW = Math.round(PW*dpr); el.height = Math.round(PH*dpr); cbarCtx = el.getContext('2d'); }
+  const g = cbarCtx; g.setTransform(dpr*k, 0, 0, dpr*k, 0, 0); g.clearRect(0, 0, W, H);
   const src = crew.ally && ally.on ? ally : ship, hd = bearingDeg(Math.sin(src.psi), Math.cos(src.psi));
   const span = 150, px = W/span, X = d => W/2 + angDiff(hd*Math.PI/180, d*Math.PI/180)*180/Math.PI*px;
   g.fillStyle = 'rgba(12,12,22,.72)'; g.fillRect(0, 0, W, H);
