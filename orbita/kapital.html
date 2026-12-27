@@ -260,6 +260,8 @@ aside{display:flex;flex-direction:column;gap:14px}
 #decks .deck:not([style*=url]) + small{display:none}
 #decks .dkn{font-size:max(9px,1.6cqi)!important}
 
+.camctl{top:13.6%!important;right:auto!important;left:50%;transform:translateX(-50%)}
+
 </style>
 </head>
 <body>
@@ -469,7 +471,7 @@ const BUY=[
  {k:'plane',n:'Бизнес-джет',c:2000000,up:5000,d:'Летите куда угодно без пересадок.'}
 ];
 const DK={mb:MB,sb:SB,kb:KB,chance:CHANCE,market:MARKET,spend:SPEND,buy:BUY};
-const DECK={biz:['Бизнес','var(--c-big)'],mb:['Малый бизнес','var(--c-big)'],sb:['Средний бизнес','var(--c-risk)'],kb:['Крупный бизнес','var(--c-biz)'],chance:['Шанс!','var(--c-deal)'],market:['События на рынке','var(--c-market)'],spend:['Растраты','var(--c-spend)'],buy:['Покупки','#ff8a3d'],lux:['Роскошь','#ffc928']};
+const DECK={biz:['Малый и средний бизнес','var(--c-big)'],mb:['Малый бизнес','var(--c-big)'],sb:['Средний бизнес','var(--c-risk)'],kb:['Крупный бизнес','var(--c-biz)'],chance:['Шанс!','var(--c-deal)'],market:['События на рынке','var(--c-market)'],spend:['Растраты','var(--c-spend)'],buy:['Покупки','#ff8a3d'],lux:['Роскошь','#ffc928']};
 const TAGC={stock:'var(--c-market)',land:'#c8e27a',house:'#9be27a',mb:'var(--c-big)',sb:'var(--c-risk)',kb:'var(--c-biz)',car:'#ffb36b',apt:'#7db8ff',cot:'#7db8ff',yacht:'#ffd36b',villa:'#ffd36b',plane:'#ffd36b'};
 const TAGN={stock:'Акции',land:'Земля',house:'Дом',mb:'МБ',sb:'СБ',kb:'КБ',car:'Авто',apt:'Квартира',cot:'Коттедж',yacht:'Яхта',villa:'Вилла',plane:'Самолёт'};
 const LUXN={yacht:'яхта',villa:'вилла',plane:'самолёт'};
@@ -488,7 +490,7 @@ const M=()=>MODES[S.mode];
 const P=()=>S.players[S.cur];
 const pById=id=>S.players.find(p=>p.id===id);
 const newDecks=()=>Object.fromEntries(Object.entries(DK).map(([k,L])=>[k,shuffle(range(L.length))]));
-function draw(d){if(!S.decks[d]||!S.decks[d].length)S.decks[d]=shuffle(range(DK[d].length));pulseDeck(['mb','sb','kb'].includes(d)?'biz':d);return DK[d][S.decks[d].pop()]}
+function draw(d){if(!S.decks[d]||!S.decks[d].length)S.decks[d]=shuffle(range(DK[d].length));pulseDeck(['mb','sb'].includes(d)?'biz':d);return DK[d][S.decks[d].pop()]}
 const FIGS=['Красная крыса','Синяя крыса','Зелёная крыса','Золотая крыса','Фиолетовая крыса','Оранжевая крыса','Белая крыса','Серая крыса'];
 const FIGC=['#ff4d5e','#3d8bff','#2fcf7a','#ffc928','#a565ff','#ff8a2a','#f4f4f4','#8d8d9c'];
 const figImg=k=>IMG['fig-'+k]||'';
@@ -580,9 +582,9 @@ function buildBoard(){
   INNER.forEach((t,i)=>{const[n,c,ic]=CELL[t];html.push(`<div class="cell in" id="c-in-${i}" style="${pos('in',i)};--cc:${c};--rot:${ringRect(i).rot.toFixed(1)}deg" title="${esc(n)}">${cimg(t)||svgI(ic)}<b>${SHORT[t]}</b></div>`)});
   OUTER.forEach((o,i)=>{const[,c,ic]=CELL[o.t];const ak=o.t==='dream'?'d-'+o.d:o.t==='lux'?'o-'+i:'',au=ak&&IMG['a-'+ak];html.push(`<div class="cell out${cornerCls('out',i)}${au?' has-art':''}" id="c-out-${i}" style="${pos('out',i)};--cc:${c}${au?`;--art:url(${au})`:''}" title="${esc(cellTitle('out',i))}">${au?'':cimg(o.t)||svgI(ic)}<b>${outShort(o)}</b>${o.n?`<i>${esc(o.n)}</i>`:o.t==='dream'?`<i>${esc(DREAMS[o.d].n)}</i>`:''}</div>`)});
   $('#cells').innerHTML=html.join('');
-  const DPOS={biz:'left:14.5%;top:14.5%',chance:'left:14.5%;top:29%',market:'right:14.5%;top:14.5%',buy:'right:14.5%;top:29%',spend:'left:14.5%;bottom:14%'};
-  $('#board').append($('#decks'));$('#board').insertAdjacentHTML('beforeend','<div class="ktitle">Гонка<span>за капиталом</span></div>');
-  $('#decks').innerHTML=['biz','chance','market','spend','buy'].map(k=>[k,DECK[k]]).map(([k,[n,c]])=>`<div class="dkw" style="${DPOS[k]}"><div class="deck" id="dk-${k}" style="--dc:${c}${IMG['deck-'+k]?`;background:url(${IMG['deck-'+k]})`:''}" title="${n}">${IMG['deck-'+k]?'':`<span class="dkn">${n}</span>`}</div><small>${n}</small></div>`).join('');
+  const DPOS={biz:'left:14.5%;top:14.5%',chance:'left:14.5%;top:29%',market:'right:14.5%;top:14.5%',buy:'right:14.5%;top:29%',spend:'left:14.5%;bottom:14%',kb:'right:14.5%;bottom:14%'};
+  $('#board').append($('#decks'));
+  $('#decks').innerHTML=['biz','chance','market','spend','buy','kb'].map(k=>[k,DECK[k]]).map(([k,[n,c]])=>`<div class="dkw" style="${DPOS[k]}"><div class="deck" id="dk-${k}" style="--dc:${c}${IMG['deck-'+k]?`;background:url(${IMG['deck-'+k]})`:''}" title="${n}">${IMG['deck-'+k]?'':`<span class="dkn">${n}</span>`}</div><small>${n}</small></div>`).join('');
   if(IMG.logo)$('#logoimg').src=IMG.logo;else $('#logoimg').remove();
   if(IMG.banknote)document.documentElement.style.setProperty('--note',`url(${IMG.banknote})`);
   
