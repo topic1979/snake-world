@@ -308,6 +308,15 @@ select.mini{max-width:46%}
 .palm{width:13cqi!important;height:18cqi!important}
 .layerbtn{display:none!important}
 
+/* широкое поле: на компьютере на всю ширину экрана, панели под полем */
+main{max-width:none!important}
+.view{width:100%!important;max-width:none!important;min-width:0!important}
+@media(min-width:981px){
+ main{grid-template-columns:minmax(0,1fr)!important}
+ aside{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));align-items:start}
+}
+.stage .bar{position:sticky;bottom:10px;z-index:30}
+
 </style>
 </head>
 <body>
