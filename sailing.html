@@ -77,6 +77,24 @@
   #hint { position:fixed; right:10px; left:auto; bottom:28px; transform:none; background:rgba(12,12,22,.82); padding:5px 10px;
     font-size:clamp(7px,0.75vw,9px); line-height:1.6; text-align:left; border:2px solid #ffd84a; z-index:3; display:none; max-width:min(300px,30vw); }
   #hint b { color:#8be04e; font-weight:normal; }
+  /* полезные подсказки справа: полоски не гаснут, клик (I, на геймпаде B в море) — развернуть/свернуть; задача светится, пока не выполнена */
+  #hint { display:none !important; }
+  #tips { position:fixed; right:10px; bottom:28px; z-index:3; display:flex; flex-direction:column; align-items:flex-end; gap:5px; width:min(300px,30vw); pointer-events:none; }
+  #tips.hidden { display:none !important; }
+  .tip { pointer-events:auto; cursor:pointer; width:100%; box-sizing:border-box; background:rgba(12,12,22,.82); border:2px solid rgba(255,243,214,.45); padding:4px 9px 4px 20px;
+    font-size:clamp(7px,0.75vw,9px); line-height:1.6; color:#fff3d6; position:relative; text-align:left; }
+  .tip::before { content:'▸'; position:absolute; left:7px; top:4px; color:#ffd84a; }
+  .tip.open::before { content:'▾'; }
+  .tip .tt { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+  .tip .tb { display:none; margin-top:3px; }
+  .tip.open .tt { display:none; }
+  .tip.open .tb { display:block; }
+  .tip b { color:#8be04e; font-weight:normal; }
+  .tip.task { border-color:#ffd84a; animation:tipGlow 1.6s ease-in-out infinite; }
+  .tip.done { border-color:#8be04e; color:#c8ff9a; animation:none; }
+  .tip.done::before { content:'✓'; color:#8be04e; }
+  @keyframes tipGlow { 0%,100% { box-shadow:0 0 0 0 rgba(255,216,74,0); } 50% { box-shadow:0 0 10px 1px rgba(255,216,74,.65); } }
+  @media (prefers-reduced-motion:reduce) { .tip.task { animation:none; } }
   #toast { position:fixed; right:10px; left:auto; top:240px; transform:none; background:rgba(12,12,22,.86); padding:5px 10px;
     font-size:clamp(7px,0.75vw,9px); line-height:1.6; border:2px solid #8be04e; z-index:6; display:none; max-width:min(300px,30vw); text-align:left; }
   #toast.bad { border-color:#ff6b6b; }
@@ -265,8 +283,9 @@
   @media (pointer:coarse), (max-width:820px) {
     #touch:not(.off) { display:block; }
     #toast { left:50%; right:auto; transform:translateX(-50%); max-width:90vw; text-align:center; font-size:clamp(8px,1vw,11px); padding:8px 12px; }   /* на телефоне и планшете справа кнопки: сообщение по центру, как было */
-    #hint { bottom:auto; top:calc(54px + env(safe-area-inset-top,0px)); left:8px; right:132px; transform:none; max-width:none; font-size:clamp(7px,2.2vw,10px); padding:7px 10px; line-height:1.7; }
-    body.moored #hint { display:none !important; }
+    #hint, #tips { bottom:auto; top:calc(54px + env(safe-area-inset-top,0px)); left:8px; right:132px; transform:none; max-width:none; font-size:clamp(7px,2.2vw,10px); padding:7px 10px; line-height:1.7; }
+    body.moored #hint, body.moored #tips { display:none !important; }
+    #tips { width:auto; align-items:stretch; }
     #port { top:calc(54px + env(safe-area-inset-top,0px)); left:calc(8px + env(safe-area-inset-left,0px)); width:min(300px, calc(100vw - 150px)); }
     .pgrp { grid-template-columns:1fr 1fr; }
     #port { max-height:calc(100vh - 64px - env(safe-area-inset-top,0px)); }
@@ -307,8 +326,9 @@
   body.tab.net #tTop { top:calc(var(--hudH, 46px) + 222px); max-height:calc(100vh - var(--hudH, 46px) - 222px - 260px); }
   body.tab #tTop button { width:46px; height:36px; font-size:15px; }
   body.tab #tTop #tBots, body.tab #tTop #tFlag, body.tab #tTop #tJobs, body.tab #tTop #tFleet, body.tab #tTop #tPistol { font-size:8px; }
-  body.tab #hint { top:auto; bottom:calc(14px + env(safe-area-inset-bottom,0px)); left:50%; right:auto; transform:translateX(-50%); max-width:min(520px, calc(100vw - 380px)); font-size:9px; padding:8px 12px; line-height:1.7; }   /* как на компьютере: внизу по центру, между джойстиком и кнопками */
-  body.tab.moored #hint { display:none !important; }
+  body.tab #hint, body.tab #tips { top:auto; bottom:calc(14px + env(safe-area-inset-bottom,0px)); left:50%; right:auto; transform:translateX(-50%); max-width:min(520px, calc(100vw - 380px)); font-size:9px; padding:8px 12px; line-height:1.7; }   /* как на компьютере: внизу по центру, между джойстиком и кнопками */
+  body.tab.moored #hint, body.tab.moored #tips { display:none !important; }
+  body.tab #tips { width:min(520px, calc(100vw - 380px)); }
   body.tab #tLeft { grid-template-columns:repeat(3, 54px); grid-auto-rows:48px; gap:5px; }
   body.tab #tRight { grid-template-columns:100px 60px; grid-auto-rows:48px; gap:6px; }
   body.tab #tAct { font-size:10px !important; } body.tab #tFire { font-size:9px !important; }
@@ -352,7 +372,7 @@
     body:not(.tab) #netBar { top:calc(var(--hudH, 46px) + 232px); left:calc(6px + env(safe-area-inset-left,0px)); right:auto; width:112px; font-size:6px; padding:3px 4px; border-width:2px; }
     body:not(.tab) #netBar button { font-size:6px; padding:4px; }
     body:not(.tab) #toast { top:34%; max-width:min(330px, 86vw); font-size:8px; padding:7px 10px; border-width:2px; }
-    body:not(.tab) #hint { top:auto; bottom:calc(140px + env(safe-area-inset-bottom,0px)); left:8px; right:132px; transform:none; max-width:none; font-size:7px; padding:6px 8px; line-height:1.6; }
+    body:not(.tab) #hint, body:not(.tab) #tips { top:auto; bottom:calc(140px + env(safe-area-inset-bottom,0px)); left:8px; right:132px; transform:none; max-width:none; font-size:7px; padding:6px 8px; line-height:1.6; }
     body:not(.tab) #tStickL { width:104px; height:104px; left:calc(8px + env(safe-area-inset-left,0px)); bottom:calc(10px + env(safe-area-inset-bottom,0px)); }
     body:not(.tab) .stick .knob { width:44px; height:44px; margin:-22px 0 0 -22px; }
     body:not(.tab) .stick .tag { font-size:6px; top:-12px; white-space:nowrap; }
@@ -378,7 +398,7 @@
     body:not(.tab) #netBar { top:calc(var(--hudH, 30px) + 172px); width:96px; }
     body:not(.tab) #port { width:min(300px, 46vw); max-height:calc(100vh - var(--hudH, 30px) - 12px); }
     body:not(.tab) #toast { top:30%; }
-    body:not(.tab) #hint { bottom:calc(10px + env(safe-area-inset-bottom,0px)); left:112px; right:240px; }
+    body:not(.tab) #hint, body:not(.tab) #tips { bottom:calc(10px + env(safe-area-inset-bottom,0px)); left:112px; right:240px; }
     body:not(.tab) #tStickL { width:88px; height:88px; bottom:calc(8px + env(safe-area-inset-bottom,0px)); }
     body:not(.tab) #tStickR { width:76px; height:76px; right:calc(142px + env(safe-area-inset-right,0px)); bottom:calc(10px + env(safe-area-inset-bottom,0px)); }
     body:not(.tab) #tStickR .knob { width:32px; height:32px; margin:-16px 0 0 -16px; }
@@ -468,6 +488,7 @@
 <div id="foeTag"></div>
 <div id="allyTag"></div>
 <div id="hint"></div>
+<div id="tips" class="hidden"></div>
 <div id="toast"></div>
 <div id="port" class="hidden">
   <button type="button" id="portClose" aria-label="Свернуть">✕</button>
@@ -513,6 +534,8 @@
     <button type="button" id="tZoomIn" aria-label="Приблизить">+</button>
     <button type="button" id="tZoomOut" aria-label="Отдалить">&#x2212;</button>
     <button type="button" id="tCam" aria-label="Камера">&#x25CE;</button>
+    <button type="button" id="tTiltU" aria-label="Камера выше">&#x21E7;</button>
+    <button type="button" id="tTiltD" aria-label="Камера ниже">&#x21E9;</button>
     <button type="button" id="tBots" aria-label="Боты">БОТ</button>
     <button type="button" id="tFlag" aria-label="Флаг">ФЛАГ</button>
     <button type="button" id="tJobs" aria-label="Журнал">ЖУРН</button>
@@ -1198,7 +1221,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-28';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-30';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -1388,17 +1411,29 @@ scene.background = SKY_CALM.clone();
 scene.fog = new T.Fog('#b9c4cc', 1e4, 2e4);          // туман и дымка: включает applySky
 const camera = new T.OrthographicCamera(-1,1,1,-1,-300,500);
 var FP_FOV = 60;
-const fpCam = new T.PerspectiveCamera(60, 1, 0.1, 700);   // вид от первого лица у пушки
+const fpCam = new T.PerspectiveCamera(60, 1, 0.1, 700);
+const lowCam = new T.PerspectiveCamera(45, 1, 0.3, 1600);   // низкий наклон: корабль чуть сзади, парус и горизонт   // вид от первого лица у пушки
 let viewCam = camera, fpOn = false, helmFpWas = false;
 let viewSize = TOUCH ? 23 : 30, viewMul = 1;
 function applyCam() {
   const a = innerWidth / innerHeight, vs = viewSize*viewMul;
   camera.left = -vs*a/2; camera.right = vs*a/2; camera.top = vs/2; camera.bottom = -vs/2;
   camera.updateProjectionMatrix();
+  lowCam.aspect = a; lowCam.updateProjectionMatrix();
   fpCam.aspect = a; FP_FOV = a < 1 ? 75 : 60; fpCam.fov = scopeOn && crew.nest ? 9 : FP_FOV; fpCam.updateProjectionMatrix();
 }
 function resize() { renderer.setSize(innerWidth, innerHeight); applyCam(); }
 const ZOOM_MIN = 4.5;          // можно приблизить вплотную к матросу
+// наклон камеры в изометрии (по его слову 27.12): [ ] или PageUp/PageDown, на геймпаде правый стик вверх-вниз, на экране кнопки
+const TILT_MIN = 6, TILT_MAX = 82, TILT_DEF = 46.7, TILT_PERSP = 32;
+if (!(S.tilt >= TILT_MIN && S.tilt <= TILT_MAX)) S.tilt = TILT_DEF;
+var camTilt = S.tilt;
+const tiltWant = () => state === 'menu' ? TILT_DEF : S.tilt;
+function tiltBy(d, quiet) {
+  const v = clamp(Math.round((S.tilt + d)*10)/10, TILT_MIN, TILT_MAX); if (v === S.tilt) return;
+  S.tilt = v; saveSettings();
+  if (!quiet) toastL('Наклон камеры: ' + Math.round(v) + '°' + (v >= 70 ? ' — сверху' : v < TILT_PERSP ? ' — корабль сзади, виден горизонт' : ''), '', 900);
+}
 function zoomBy(f) { viewSize = clamp(viewSize * f, ZOOM_MIN, QUAL[S.quality].maxView); resize(); }
 addEventListener('resize', resize); resize();
 
@@ -1819,16 +1854,16 @@ buildWater();
 // дальнее море за краем воксельной сетки
 // дальнее море рисует видеокарта: те же клетки по метру, та же формула волн, оттенки, пена на гребнях и тёмные ступеньки,
 // поэтому за краем воксельной сетки нет плоского «квадрата»; совсем далеко рябь мягко сглаживается
-const farUni = { uT:{ value:0 }, uAmp:{ value:0.25 }, uDir:{ value:0 }, uC:{ value:new T.Vector2() } };
+const farUni = { uT:{ value:0 }, uAmp:{ value:0.25 }, uDir:{ value:0 }, uC:{ value:new T.Vector2() }, uSw:{ value:0 }, uSt:{ value:0 } };
 const farSea = new T.Mesh(new T.PlaneGeometry(WS*3, WS*3), new T.MeshLambertMaterial({ color:'#2a6fae' }));
 const FAR_WAVES = !(TOUCH && !TAB);          // на телефоне всё видно и так — там дальнее море как было
 if (FAR_WAVES) farSea.material.onBeforeCompile = sh => {
   Object.assign(sh.uniforms, farUni);
   sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-  sh.fragmentShader = `varying vec3 vWp; uniform float uT, uAmp, uDir; uniform vec2 uC;
+  sh.fragmentShader = `varying vec3 vWp; uniform float uT, uAmp, uDir, uSw, uSt; uniform vec2 uC;
 float fwh(vec2 p) {
   vec2 d1 = vec2(sin(uDir), cos(uDir)), d2 = vec2(sin(uDir + 0.7), cos(uDir + 0.7)), d3 = vec2(sin(uDir - 0.9), cos(uDir - 0.9));
-  return uAmp * (0.55*sin(0.33*dot(p, d1) - 1.5*uT) + 0.3*sin(0.57*dot(p, d2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p, d3) - 2.9*uT + 0.4));
+  return uAmp * (0.55*sin(0.33*dot(p, d1) - 1.5*uT) + 0.3*sin(0.57*dot(p, d2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p, d3) - 2.9*uT + 0.4)) + uSw*sin(0.12*dot(p, d1) - 0.5*uT);
 }
 float qh(vec2 c) { return floor(fwh(c)/0.1 + 0.5)*0.1; }
 ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -1840,8 +1875,8 @@ float qh(vec2 c) { return floor(fwh(c)/0.1 + 0.5)*0.1; }
     if ((fr.x > 0.92 && h > hx + 0.05) || (fr.y > 0.92 && h > hz + 0.05)) shade *= 0.8;          // ступенька, как у клеток рядом с кораблём
     float far = smoothstep(260.0, 520.0, length(vWp.xz - uC));
     diffuseColor.rgb *= mix(shade, 0.955, far);
-    float fo = clamp((h - uAmp*0.62)/(uAmp*0.4 + 1e-3), 0.0, 0.8) * (1.0 - far);
-    if (h > uAmp*0.62) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.918, 0.965, 1.0), fo);
+    float fo = clamp((h - uAmp*0.62 - uSw*0.7)/(uAmp*0.4 + 1e-3), 0.0, 0.8) * (1.0 - far) * (0.25 + 0.75*uSt) * step(0.45, fract(sin(dot(cell, vec2(12.99, 78.23)))*43758.55));   // барашки клочками, не плитами
+    if (h > uAmp*0.62 + uSw*0.7) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.918, 0.965, 1.0), fo);
   }`);
 };
 farSea.rotation.x = -Math.PI/2; farSea.position.set(WS/2, -0.06, WS/2); farSea.receiveShadow = true; scene.add(farSea);
@@ -1976,18 +2011,23 @@ function applySky(dt = 0) {
   }
 }
 let simT = 0;
+// по его слову 27.12: волны и пятна не несутся навстречу — фаза медленнее; в шторм поверх идёт длинная высокая зыбь
+const WAVE_SLOW = 0.55;
+const swellAmp = () => 0.62*clamp(wind.storm, 0, 1);
 function waveH(x, z, t = simT) {
+  t *= WAVE_SLOW;
   const c1 = Math.sin(wind.waveDir), s1 = Math.cos(wind.waveDir);
   const c2 = Math.sin(wind.waveDir+0.7), s2 = Math.cos(wind.waveDir+0.7);
   const c3 = Math.sin(wind.waveDir-0.9), s3 = Math.cos(wind.waveDir-0.9);
-  return wind.amp * (0.55*Math.sin(0.33*(x*c1+z*s1) - 1.5*t) + 0.3*Math.sin(0.57*(x*c2+z*s2) - 2.1*t + 1.3) + 0.15*Math.sin(1.05*(x*c3+z*s3) - 2.9*t + 0.4));
+  return wind.amp * (0.55*Math.sin(0.33*(x*c1+z*s1) - 1.5*t) + 0.3*Math.sin(0.57*(x*c2+z*s2) - 2.1*t + 1.3) + 0.15*Math.sin(1.05*(x*c3+z*s3) - 2.9*t + 0.4))
+    + swellAmp()*Math.sin(0.12*(x*c1+z*s1) - 0.5*t);
 }
 const DEEP = new T.Color('#2d7ac0'), SHALLOW = new T.Color('#43c2d0'), FOAM = new T.Color('#eaf6ff'), DEEP_ST = new T.Color('#1f4f78');
 const wc = new T.Color(), deepNow = new T.Color();
 // ---------- мелкая вода вокруг своего корабля: клетки 0,5, пена у бортов, бурун у носа и след за кормой (как в демо) ----------
 // Считает видеокарта: высота волн — та же формула waveH, что у крупной воды и у физики корабля.
 const HW = { cell:0.5, half: S.quality > 0 ? 14 : 10 };
-const hwUni = { uT:{ value:0 }, uAmp:{ value:0.25 }, uDir:{ value:0 }, uShip:{ value:new T.Vector3() }, uK:{ value:1.6 }, uDeep:{ value:new T.Color('#2d7ac0') }, uSpd:{ value:0 } };
+const hwUni = { uSw:{ value:0 }, uSt:{ value:0 }, uT:{ value:0 }, uAmp:{ value:0.25 }, uDir:{ value:0 }, uShip:{ value:new T.Vector3() }, uK:{ value:1.6 }, uDeep:{ value:new T.Color('#2d7ac0') }, uSpd:{ value:0 } };
 const hwMesh = (() => {
   const c = HW.cell, half = HW.half, pts = [];
   for (let z = -half; z < half; z += c) for (let x = -half; x < half; x += c) pts.push(x + c/2, z + c/2);
@@ -1999,9 +2039,9 @@ const hwMesh = (() => {
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, hwUni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-      uniform float uT, uAmp, uDir, uK, uSpd; uniform vec3 uShip, uDeep; attribute vec2 aIn; varying vec3 vWC;
+      uniform float uT, uAmp, uDir, uK, uSpd, uSw, uSt; uniform vec3 uShip, uDeep; attribute vec2 aIn; varying vec3 vWC;
       float waveH(vec2 p){ vec2 c1 = vec2(sin(uDir), cos(uDir)), c2 = vec2(sin(uDir+0.7), cos(uDir+0.7)), c3 = vec2(sin(uDir-0.9), cos(uDir-0.9));
-        return uAmp*(0.55*sin(0.33*dot(p,c1) - 1.5*uT) + 0.3*sin(0.57*dot(p,c2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p,c3) - 2.9*uT + 0.4)); }
+        return uAmp*(0.55*sin(0.33*dot(p,c1) - 1.5*uT) + 0.3*sin(0.57*dot(p,c2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p,c3) - 2.9*uT + 0.4)) + uSw*sin(0.12*dot(p,c1) - 0.5*uT); }
       float prof(float t){ return t > 0.6 ? sqrt(max(0.0, 1.0 - pow((t-0.6)/0.42, 2.0))) : (t < 0.1 ? 0.78 + max(0.0,t)/0.1*0.22 : 1.0); }
       float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
       float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -2020,7 +2060,7 @@ const hwMesh = (() => {
         vec3 foam = vec3(0.918, 0.965, 1.0), shallow = vec3(0.263, 0.761, 0.816);
         float par = mod(floor(sp.x/0.5 + 0.001) + floor(sp.z/0.5 + 0.001), 2.0);
         vec3 c = mix(uDeep, shallow, aIn.y*0.22)*(0.93 + par*0.05 + h*0.25);
-        c = mix(c, foam, clamp((h - uAmp*0.62)/(uAmp*0.4), 0.0, 0.8));
+        c = mix(c, foam, clamp((h - uAmp*0.62 - uSw*0.7)/(uAmp*0.4), 0.0, 0.8)*(0.25 + 0.75*uSt)*step(0.45, hsh(floor(sp.xz))));
         float n = vnoise(sp.xz*2.3) + 0.5*vnoise(sp.xz*5.7 + vec2(uT*0.9, 0.0));
         float sp01 = clamp(uSpd/2.5, 0.0, 1.0), f = 0.0;
         f = max(f, smoothstep(0.42, 0.0, d)*step(0.55 + 0.25*(1.0 - sp01), n));                        // пена у бортов
@@ -2048,7 +2088,7 @@ function updateHDWater(cx, cz) {
     for (let i = 0; i < P.length/2; i++) { const x = Math.round(sx + P[i*2]), z = Math.round(sz + P[i*2+1]), ins = inW(x, z); A[i*2] = ins && land[LI(x, z)] ? 1 : 0; A[i*2+1] = ins ? shore[LI(x, z)] : 0; }
     hwMesh.geometry.attributes.aIn.needsUpdate = true;
   }
-  hwUni.uT.value = simT; hwUni.uAmp.value = wind.amp; hwUni.uDir.value = wind.waveDir; hwUni.uK.value = SHIP_K;
+  hwUni.uT.value = simT*WAVE_SLOW; hwUni.uSw.value = swellAmp(); hwUni.uSt.value = clamp(wind.storm, 0, 1); hwUni.uAmp.value = wind.amp; hwUni.uDir.value = wind.waveDir; hwUni.uK.value = SHIP_K;
   hwUni.uShip.value.set(ship.x, ship.z, ship.psi); hwUni.uSpd.value = Math.hypot(ship.u, ship.v);
   hwUni.uDeep.value.copy(deepNow);
   return true;
@@ -2057,7 +2097,7 @@ function updateWater(cx, cz) {
   const half = G >> 1, gx0 = Math.round(cx) - half, gz0 = Math.round(cz) - half;
   deepNow.copy(DEEP).lerp(DEEP_ST, Math.max(wind.storm, env.rain*0.5));
   farSea.material.color.copy(deepNow).multiplyScalar(FAR_WAVES ? 1 : 0.95);                             // море до горизонта того же цвета и с той же рябью, без «квадрата»
-  farUni.uT.value = simT; farUni.uAmp.value = wind.amp; farUni.uDir.value = wind.waveDir; farUni.uC.value.set(ship.x, ship.z);
+  farUni.uT.value = simT*WAVE_SLOW; farUni.uSw.value = swellAmp(); farUni.uSt.value = clamp(wind.storm, 0, 1); farUni.uAmp.value = wind.amp; farUni.uDir.value = wind.waveDir; farUni.uC.value.set(ship.x, ship.z);
   const hd = updateHDWater(ship.x, ship.z), hx = hwMesh.position.x, hz = hwMesh.position.z, hh = HW.half - 0.5;
   const a = water.instanceMatrix.array, col = water.instanceColor.array;
   const amp = wind.amp, t = simT;
@@ -2072,8 +2112,8 @@ function updateWater(cx, cz) {
     wc.copy(deepNow).lerp(SHALLOW, sh*0.22);
     const shade = 0.93 + ((x+z)&1)*0.05 + h*0.25;
     wc.multiplyScalar(shade);
-    if (h > amp*0.62) wc.lerp(FOAM, clamp((h - amp*0.62)/(amp*0.4), 0, 0.8));
-    if (sh === 3 && Math.sin(t*2.2 + x*0.9 + z*0.7) > 0.2) wc.lerp(FOAM, 0.75);
+    { const sw = swellAmp(); if (h > amp*0.62 + sw*0.7) wc.lerp(FOAM, clamp((h - amp*0.62 - sw*0.7)/(amp*0.4), 0, 0.8)*(0.25 + 0.75*clamp(wind.storm, 0, 1))*(((x*7 + z*13) & 3) ? 1 : 0)); }
+    if (sh === 3 && Math.sin(t*WAVE_SLOW*2.2 + x*0.9 + z*0.7) > 0.2) wc.lerp(FOAM, 0.75);
     col[i*3] = wc.r; col[i*3+1] = wc.g; col[i*3+2] = wc.b;
   }
   water.instanceMatrix.needsUpdate = true; water.instanceColor.needsUpdate = true;
@@ -3341,7 +3381,11 @@ const TUT = [
 const keyText = s => s.replace(/\{FIRE\}/g, '<b>' + fireName() + '</b>').replace(/\{E\}/g, actName()).replace(/\{MOVE\}/g, TOUCH ? (S.touch === 'btn' ? 'кнопками <b>▲◀▶▼</b>' : '<b>левым джойстиком</b>') : pad.on ? '<b>левым стиком</b>' : '<b>WASD</b> или стрелками');
 const TUT3_AUTO = 'Рея поворачивается сама (её можно и тянуть <b>БРАСАМИ</b> у бортов). Рули на корме у <b>ШТУРВАЛА</b>: <b>←/→</b>. Держи нос на <b>зелёную</b> дугу компаса: туда ветер несёт лучше всего. Голубая стрелка — ветер.';
 const tutText = n => n === 3 && autoTrim() ? TUT3_AUTO : TUT[n];
-function setTut(n) { tut = n; tutShownAt = simT; if (tut < TUT.length) showHint(keyText(tutText(tut))); }
+function setTut(n) {
+  const was = tut; tut = n; tutShownAt = simT;
+  tips.filter(q => /^tut\d/.test(q.id) && q.id !== 'tut' + n).forEach(q => { if (n > was) tipDone(q.id, 'Шаг ' + (+q.id.slice(3) + 1) + ': сделано!'); else tipDrop(x => x === q); });
+  if (tut < TUT.length) { const h = keyText(tutText(tut)); showHint(h); tipSet('tut' + n, h, { task:true, title:'Шаг ' + (n + 1) + ' из ' + TUT.length + ': ' + tipTitle(h) }); }
+}
 function tutTargets() {
   if (state !== 'play') return [];
   if (tut === 1 && !foe.on) return [ropes[0] ? 'bow' : null, ropes[1] ? 'stern' : null];
@@ -3367,7 +3411,7 @@ function updateTut() {
   if (tut === 4 && dB < 40) setTut(5);
   if (tut === 5 && dB < 22 && ship.area < 0.3) setTut(6);
   if (tut >= 3 && tut <= 6 && ms.ok && ms.p === B) setTut(7);
-  if (tut === 8 && simT - tutShownAt > 12) { tut = 9; hideHint(); }
+  if (tut === 8 && simT - tutShownAt > 12) { tut = 9; tipDone('tut8', 'Обучение пройдено!'); }
 }
 
 // ================= Интерфейс =================
@@ -3385,11 +3429,12 @@ function toastL(text, kind='', ms=2000) {
   const el = $('toast'); el.textContent = text; el.className = kind; el.style.display = 'block';
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.style.display = 'none', ms);
 }
-function showHint(html) { const el = $('hint'); el.innerHTML = html; el.style.display = 'block'; hintBox.on = true; hintBox.at = performance.now(); hintBox.html = html; hintBox.off = 0; }
-function hideHint() { $('hint').style.display = 'none'; hintBox.on = false; hintBox.html = ''; }
+function showHint(html) { const el = $('hint'); el.innerHTML = html; hintBox.on = true; hintBox.at = performance.now(); hintBox.html = html; hintBox.off = 0; }
+function hideHint() { $('hint').style.display = 'none'; hintBox.on = false; hintBox.html = ''; if (typeof tipDrop === 'function') tipDrop(q => /^tut\d/.test(q.id)); }
 // подсказка обучения гаснет через 12 с и напоминает о себе раз в 45 с, пока шаг не сделан
 const hintBox = { on:false, at:0, html:'', off:0 };
 function updateHintFade() {
+  return;                                  // подсказки больше не гаснут по таймеру: они полосками справа (tips)
   if (!hintBox.html || state !== 'play') return;
   const now = performance.now(), el = $('hint');
   if (hintBox.on && now - hintBox.at > 12000) { hintBox.on = false; hintBox.off = now; el.style.display = 'none'; }
@@ -3864,6 +3909,8 @@ $('helpText').innerHTML = [
   '<div><i>ТАВЕРНА.</i> Когда пришвартован, у борта со стороны пирса светится оранжевая метка <b>СХОДНИ В ТАВЕРНУ</b> (или кнопка <b>ТАВЕРНА</b> на панели порта). Пока сидишь там, время в порту идёт в 12 раз быстрее, и видно, когда сменится ветер. Кости на 5, 10 или 25 золота — против трактирщика, ботов команды и друзей за столом. Кружка рома за 1 золотой поднимает <b>ДУХ</b> команды (с ним быстрее заряжают, качают и гребут), но после третьей кружки матроса шатает.</div>',
   '<div><i>БОТЫ.</i> <b>R</b> или кнопка <b>БОТ</b> (в меню — <b>БОТЫ В КОМАНДЕ</b>): найми ботов на роли — рулевой, парусный, брасовый, два канонира, плотник, марсовый. Бот сам идёт на свой пост и работает: рулевой держит курс и в бою ставит борт к пирату, канониры сами заряжают и стреляют. Встанешь на пост бота — он уступит. В команде ботов нанимает капитан.</div>',
   '<div><i>КАМЕРА</i> следит за твоим матросом. У пушки вид от первого лица: смотришь с борта вдоль ствола, метка показывает, куда упадёт ядро. Заряженную пушку можно довернуть <b>←/→</b> на 15° в каждую сторону. У <b>ШТУРВАЛА</b> приблизь камеру до упора (колесо мыши, <b>+</b> или правый стик вверх): море видно глазами рулевого, правым стиком вбок можно посмотреть по сторонам. Отдали камеру — вернётся вид сверху.</div>',
+  '<div><i>НАКЛОН КАМЕРЫ.</i> Клавиши <b>]</b> и <b>[</b> (или PageUp/PageDown), на геймпаде правый стик вверх-вниз, на экране кнопки ⇧ ⇩: выше — корабль сверху, ниже — корабль чуть сзади, с парусом и горизонтом. Приближение — <b>+</b>/<b>−</b>, на геймпаде LB/RB.</div>' +
+  '<div><i>ПОДСКАЗКИ.</i> Справа висят полоски подсказок. Нажми на полоску (или <b>I</b>, на геймпаде <b>B</b> в море), чтобы развернуть или свернуть. Подсказка-задача светится жёлтым, пока ты её не выполнил, а потом уходит с зелёной галочкой.</div>' +
   '<div><i>КТО КАПИТАН.</i> В игре по сети все сначала матросы. После старта команда тянет спички: самая длинная — у капитана. Только капитан открывает <b>карту</b> (<b>N</b>, кнопка КАРТА, на геймпаде <b>SELECT</b>) и говорит, куда плыть; к <b>штурвалу</b> может встать любой. Если капитан ушёл из игры, карта открывается всем. В одиночку капитан — ты.</div>' +
   '<div><i>КАРТА МИРА.</i> Шесть портов, у каждого свой товар и свои цены. Сначала известны два, остальные откроются, когда подплывёшь к ним. Капитан разворачивает карту двумя руками: <b>N</b>, кнопка <b>КАРТА</b> в углу (на геймпаде <b>SELECT</b>). На ней отмечена цель и курс к ней: там видно, кто что продаёт (↑) и что берёт (↓), а пунктир показывает выгодные пути. Цель вверху ведёт к ближайшему известному порту, который берёт твой груз.</div>',
   '<div><i>СХОД НА БЕРЕГ.</i> У причала со стороны пирса светится метка <b>СХОДНИ НА БЕРЕГ</b>: дойди до борта и шагай дальше по трапу на причал (или нажми <b>E</b>). Ходи по пирсу и острову, по ступеням вверх и вниз, мимо домов и деревьев. На <b>складе у крана</b> <b>E</b> покупает ящик, и ты несёшь его на руках, а свой ящик там же продаёшь. Ящик с руками ставят на любую свободную клетку палубы (кроме постов и пушек): пока несёшь, клетки подсвечиваются зелёным, а та, куда он встанет, ярче — подойди и <b>E</b>. Взять ящик с клетки — подойди и <b>E</b>. В трюм ящики убирают у метки <b>ТРЮМ</b>: там 4 места, улучшение трюма на верфи даёт 6 и 8. В таверну можно зайти через дверь дома. Вернуться — поднимись по трапу или подойди к борту и нажми <b>E</b>.</div>',
@@ -3953,6 +4000,9 @@ addEventListener('keydown', e => {
   if (c === 'KeyG' && !e.repeat) portKey();
   if (c === 'KeyH' && !e.repeat) portRepair();
   if (c === 'KeyB' && !e.repeat) portAmmo();
+  if (c === 'KeyI' && !e.repeat) { tipsToggle(); return; }
+  if (c === 'BracketRight' || c === 'PageUp') { e.preventDefault(); tiltBy(5); return; }
+  if (c === 'BracketLeft' || c === 'PageDown') { e.preventDefault(); tiltBy(-5); return; }
   if (c === 'KeyV' && !e.repeat) portSupply();
   if (c === 'KeyC' && !e.repeat && crew.nest) { toggleScope(); return; }
   if (c === 'KeyV' && !e.repeat) { toggleWalkFp(); return; }
@@ -3993,6 +4043,7 @@ pressHold($('tLf'), ...holdKey('lf')); pressHold($('tRt'), ...holdKey('rt'));
 pressHold($('tAct'), () => interact());
 pressHold($('tPause'), null, () => { togglePause(); if (isMenuState()) { const ov = $('overlay'); ov.style.pointerEvents = 'none'; setTimeout(() => ov.style.pointerEvents = '', 450); } });   // МЕНЮ: открывается, когда отпустишь палец, и тот же тап не жмёт кнопку меню
 pressHold($('tZoomIn'), () => zoomBy(0.8)); pressHold($('tZoomOut'), () => zoomBy(1.25));
+pressHold($('tTiltU'), () => tiltBy(4)); pressHold($('tTiltD'), () => tiltBy(-4));
 pressHold($('tCam'), () => { if (crew.nest) { toggleScope(); return; } lookYaw = 0; S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); });
 
 // ---------- Экранные джойстики ----------
@@ -4592,7 +4643,7 @@ function updatePrompt() {
   if (txt !== promptCache) { promptCache = txt; el.innerHTML = txt; el.style.display = txt ? 'block' : 'none'; }
   if (!txt) return;
   if (fpOn || crew.ally) { el.style.left = Math.round(innerWidth/2) + 'px'; el.style.top = Math.round(innerHeight*0.8) + 'px'; return; }   // у пушки — внизу по центру
-  sailor.g.localToWorld(_sp.set(0, 1.35, 0)).project(camera);
+  sailor.g.localToWorld(_sp.set(0, 1.35, 0)).project(viewCam);
   el.style.left = Math.round((_sp.x*0.5 + 0.5)*innerWidth) + 'px';
   el.style.top = Math.round((-_sp.y*0.5 + 0.5)*innerHeight - 8) + 'px';
 }
@@ -4602,7 +4653,7 @@ const G_ACC = 9.8, BALL_V = 17;
 const GUNS = [ { id:'gunL' }, { id:'gunR' }, { id:'gunL2' }, { id:'gunR2' } ];
 const holes = [], patches = [], balls = [];
 let bHintT = 0, hintFlags = {};
-function battleHint(key, html) { if (hintFlags[key]) return; hintFlags[key] = true; showHint(keyText(html)); bHintT = simT + 14; }
+function battleHint(key, html) { if (hintFlags[key]) return; hintFlags[key] = true; const h = keyText(html); showHint(h); tipSet('b_' + key, h); bHintT = simT + 14; }
 
 // ---------- Ядра ----------
 const BALL_MAX = 24;
@@ -6738,7 +6789,7 @@ const PAD_ACTIONS = [
   { k:'rt',     name:'ВПРАВО →' },
   { k:'act',    name:'ДЕЙСТВИЕ (E)' },
   { k:'port',   name:'МЕНЮ ПОРТА: ТОРГОВЛЯ, ВЕРФЬ, ГУБЕРНАТОР (G)' },
-  { k:'ammo',   name:'ЗАРЯДЫ В ПОРТУ (B)' },
+  { k:'ammo',   name:'ЗАРЯДЫ В ПОРТУ (B) / ПОДСКАЗКИ В МОРЕ (I)' },
   { k:'repair', name:'ОГОНЬ У ПУШКИ / РЕМОНТ В ПОРТУ (H)' },
   { k:'supply', name:'ПРИПАСЫ В ПОРТУ (V)' },
   { k:'map',    name:'КАРТА КАПИТАНА (N)' },
@@ -6793,7 +6844,7 @@ function captureBind(gp, axesOnly) {
   return null;
 }
 const padHit = {
-  act: () => interact(), port: () => { if (mooredState().p) portPadSet(true); else portKey(); }, ammo: () => portAmmo(), repair: () => { if (!gunFireKey()) portRepair(); }, supply: () => portSupply(), map: () => toggleBigMap(), flag: () => cycleFlag(),
+  act: () => interact(), port: () => { if (mooredState().p) portPadSet(true); else portKey(); }, ammo: () => { if (mooredState().p) portAmmo(); else tipsToggle(); }, repair: () => { if (!gunFireKey()) portRepair(); }, supply: () => portSupply(), map: () => toggleBigMap(), flag: () => cycleFlag(),
   cam: () => { S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); },
   zin: () => zoomBy(0.85), zout: () => zoomBy(1.18), pause: () => togglePause(), pistol: () => pistolKey(),
 };
@@ -10111,12 +10162,13 @@ function updateHeadwind(dt) {
   if (state !== 'play' || ropes[0] || ropes[1] || ship.anchorDown || ship.area < 0.2 || crew.onLand) { headwind.t = 0; return; }
   const rel = Math.abs(angDiff(ship.psi, wind.th + Math.PI));         // угол между носом и направлением, откуда дует
   if (rel < 0.7 && Math.abs(ship.u) < 1.6) headwind.t += dt; else headwind.t = 0;
+  if (tipHas('tack')) { if (rel > 0.8 && rel < 1.75) headwind.ok = (headwind.ok || 0) + dt; else headwind.ok = 0; if (headwind.ok > 1.5) { headwind.ok = 0; tipDone('tack', 'Так держать: ветер тянет парус!'); } }
   if (headwind.t > 4 && simT - headwind.lastTip > 60) {
     headwind.lastTip = simT; headwind.t = 0;
     const c = courseTo(ship.x + Math.sin(wind.th + Math.PI)*10, ship.z + Math.cos(wind.th + Math.PI)*10);
     const L = (Math.round(c.deg - 55 + 360) % 360), Rr = (Math.round(c.deg + 55) % 360);
-    toast('Ветер дует прямо в нос, отсюда парус почти не тянет — корабль ползёт малым ходом. Иди галсами: курс ' + L + '° или ' + Rr + '° (в 55° от ветра, зелёно-жёлтая дуга на компасе), а потом поворот на другой галс', 'warn', 7000);
-    battleHint('tack', '<b>Против ветра — галсами.</b> Встань к <b>ШТУРВАЛУ</b> и поверни так, чтобы ветер дул под углом 50–60° к носу: стрелка курса на компасе в зелёной или жёлтой дуге. Пройди немного и поверни на другой галс — зигзагом корабль продвигается против ветра. Рею ставит авторея, или брасы у бортов. Нет ветра или он в лоб у причала — шлюпка на корме выведет корабль на буксире');
+    // раньше было сообщение посреди экрана; теперь подсказка-задача справа светится, пока курс не выровнен
+    tipSet('tack', keyText('<b>Против ветра — галсами.</b> Встань к <b>ШТУРВАЛУ</b> и поверни так, чтобы ветер дул под углом 50–60° к носу: стрелка курса на компасе в зелёной или жёлтой дуге. Пройди немного и поверни на другой галс — зигзагом корабль продвигается против ветра. Рею ставит авторея, или брасы у бортов. Нет ветра или он в лоб у причала — шлюпка на корме выведет корабль на буксире'), { task:true, title:'Ветер в нос: поверни на ' + L + '° или ' + Rr + '°' });
   }
 }
 // ---------- Жеребьёвка капитана: в начале все матросы, тянут спички, у кого длиннее — тот капитан ----------
@@ -10246,6 +10298,57 @@ function updateLots(dt) {
 $('lots').addEventListener('click', () => lotsSkip());
 $('lotsFist').addEventListener('click', e => { const s = e.target.closest('.straw'); if (!s) return; lots.sel = +s.dataset.i; lotsMyPull(lots.sel); renderLots(); });
 
+// ---------- Подсказки справа: полоски не гаснут, по клику разворачиваются; задача светится, пока не выполнена ----------
+var tips = [];
+const TIP_OPEN = 10, TIP_DONE = 2.2, TIP_MAX = 4;
+function tipTitle(html) {
+  const b = /<b>([^<]{2,60})<\/b>/.exec(html), plain = String(html).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  const t = b && plain.indexOf(b[1]) < 12 ? b[1] : plain;
+  return t.length > 46 ? t.slice(0, 44).replace(/\s+\S*$/, '') + '…' : t;
+}
+function tipSet(id, html, o = {}) {
+  let t = tips.find(q => q.id === id);
+  if (!t) { t = { id }; tips.push(t); }
+  Object.assign(t, { html, title:o.title || tipTitle(html), task:!!o.task, open:true, born:simT, done:0 });
+  const extra = tips.filter(q => !q.task && !q.done);
+  if (extra.length > TIP_MAX) tips.splice(tips.indexOf(extra[0]), 1);
+  renderTips();
+  return t;
+}
+function tipDone(id, msg) { const t = tips.find(q => q.id === id); if (!t || t.done) return; t.done = simT; t.open = false; t.task = false; if (msg) t.title = msg; renderTips(); sfx('clunk'); }
+function tipDrop(pred) { const n = tips.length; tips = tips.filter(q => !pred(q)); if (tips.length !== n) renderTips(); }
+function tipHas(id) { return tips.some(q => q.id === id && !q.done); }
+function tipsToggle() {
+  const live = tips.filter(q => !q.done); if (!live.length) { toastL('Подсказок нет', '', 1000); return; }
+  const anyOpen = live.some(q => q.open);
+  live.forEach(q => q.open = false);
+  if (!anyOpen) { const t = live[live.length - 1]; t.open = true; t.born = simT; }
+  renderTips();
+}
+let tipsKey = '';
+function renderTips() {
+  const el = $('tips'); if (!el) return;
+  const on = state === 'play' && tips.length > 0 && !lotsOpen();
+  el.classList.toggle('hidden', !on);
+  const key = on ? tips.map(q => q.id + (q.open ? 1 : 0) + (q.task ? 't' : '') + (q.done ? 'd' : '') + q.title + q.html).join('|') : '';
+  if (key === tipsKey) return; tipsKey = key;
+  if (!on) return;
+  el.innerHTML = tips.map(q => '<div class="tip' + (q.open ? ' open' : '') + (q.task ? ' task' : '') + (q.done ? ' done' : '') + '" data-id="' + q.id + '"><span class="tt">' + (q.done ? q.title : q.title.replace(/[<>&]/g, '')) + '</span><div class="tb">' + q.html + '</div></div>').join('');
+}
+function updateTips() {
+  let ch = false;
+  for (const q of tips) if (q.open && !q.done && simT - q.born > TIP_OPEN) { q.open = false; ch = true; }
+  const n = tips.length; tips = tips.filter(q => !q.done || simT - q.done < TIP_DONE); if (tips.length !== n) ch = true;
+  if (ch) tipsKey = '';
+  renderTips();
+}
+$('tips').addEventListener('click', e => {
+  const d = e.target.closest('.tip'); if (!d) return;
+  const t = tips.find(q => q.id === d.dataset.id); if (!t || t.done) return;
+  t.open = !t.open; if (t.open) t.born = simT + 1e6;          // развернул сам — не сворачиваем, пока не нажмёт снова
+  renderTips();
+});
+
 function simTick(dt, now, live, running) {
   if (running) {
     simT += dt;
@@ -10277,7 +10380,8 @@ function simTick(dt, now, live, running) {
     }
     if (state === 'sinking' && ship.sinking > 3.2 && !net.client) { state = 'over'; goMenu('КОРАБЛЬ<br>ЗАТОНУЛ', ship.sinkMsg + ' Золото: ' + gold + '.', 'ЕЩЁ РАЗ'); }
     updateHintFade();
-    if (bHintT && simT > bHintT) { bHintT = 0; if (tut < TUT.length) showHint(keyText(tutText(tut))); else hideHint(); }
+    if (bHintT && simT > bHintT) { bHintT = 0; if (tut < TUT.length) showHint(keyText(tutText(tut))); }
+    updateTips();
   } else if (state === 'menu') simT += dt*0.6, updateWind(0);
 }
 function frameRest(dt, now, live, running) {
@@ -10304,6 +10408,7 @@ function frameRest(dt, now, live, running) {
   updateWrecks(running ? dt : 0);
   updateCast(running ? dt : 0);
   updateLots(running ? dt : 0);
+  renderTips();
   updateMasts(dt); updateBattery(running ? dt : 0);
   updateDock(running ? dt : 0); updateHeadwind(running ? dt : 0);
   for (const pg of PEOPLE) { const sc = pg.parent === shipG || pg.parent === foeG || pg.parent === allyG ? pg.userData.base/SHIP_K : pg.userData.base; if (pg.scale.x !== sc) pg.scale.setScalar(sc); }
@@ -10317,7 +10422,8 @@ function frameRest(dt, now, live, running) {
   { const fv = scopeOn && crew.nest ? 9 : FP_FOV; if (fpCam.fov !== fv) { fpCam.fov = fv; fpCam.updateProjectionMatrix(); } }
   if (lookOn && !(gunSt)) {
     if (input.lookX && !helmZoom) lookYaw = angDiff(0, lookYaw - input.lookX*2.4*dt);
-    if (Math.abs(input.aim) > 0.3) { viewSize = clamp(viewSize*(1 - input.aim*dt*0.6), ZOOM_MIN, QUAL[S.quality].maxView); applyCam(); }
+    if (Math.abs(pad.ly) > 0.3 && !scopeOn && !helmZoom && !walkFp) tiltBy(pad.ly*dt*40, true);      // геймпад: правый стик вверх — камера выше, вниз — ниже
+    else if (Math.abs(input.aim) > 0.3) { viewSize = clamp(viewSize*(1 - input.aim*dt*0.6), ZOOM_MIN, QUAL[S.quality].maxView); applyCam(); }
   }
   fpLook += (((gunSt || helmZoom || scopeOn || walkFp) && lookOn ? input.lookX*(gunSt ? 1.05 : 1.4) : 0) - fpLook) * Math.min(1, dt*8);
   let ftx = ship.x, ftz = ship.z, wantYaw = (S.cam === 'iso' ? Math.PI/4 : (crew.ally && ally.on ? ally.psi : ship.psi) + Math.PI) + lookYaw, yawK = S.cam === 'iso' ? 3 : 1.6;
@@ -10384,7 +10490,8 @@ function frameRest(dt, now, live, running) {
   }
   sailor.g.visible = !fpOn && !crew.ally && !crew.dive;
   if (shipParts.wheel.userData.mat) setFade(shipParts.wheel.userData.mat, helmFp ? 0.45 : 1);     // штурвал не закрывает море рулевому
-  viewCam = fpOn ? fpCam : camera;
+  const lowOn = !fpOn && (state === 'play' || state === 'pause') && camTilt < TILT_PERSP;
+  viewCam = fpOn ? fpCam : lowOn ? lowCam : camera;
   const followK = fpOn ? 1 : Math.min(1, dt*(crew.moving ? 5 : 3));
   camPos.x += (ftx - camPos.x) * followK;
   camPos.z += (ftz - camPos.z) * followK;
@@ -10392,9 +10499,16 @@ function frameRest(dt, now, live, running) {
   let sx = 0, sz = 0; if (shake > 0) { shake -= dt; sx = R(-0.25,0.25)*shake*3; sz = R(-0.25,0.25)*shake*3; }
   const menuSpin = state === 'menu' ? now/9000 : 0;
   // наклон круче (≈47°) и картинка чуть ниже центра: высокие мачты бригантины и фрегата не прячутся под верхнее меню
-  const cy = camYaw + menuSpin, dist = 28.3, camH = 30, lift = state === 'play' || state === 'pause' ? viewSize*viewMul*0.17 : 0;
+  camTilt += (tiltWant() - camTilt) * Math.min(1, dt*5);
+  const tr = camTilt*Math.PI/180, CR = 41.24;            // наклон камеры: ↑ сверху, ↓ ниже — корабль чуть сзади, с парусом и горизонтом
+  const cy = camYaw + menuSpin, dist = CR*Math.cos(tr), camH = CR*Math.sin(tr), lift = state === 'play' || state === 'pause' ? viewSize*viewMul*0.17*Math.min(1, Math.sin(tr)/0.73) : 0;
   camera.position.set(camPos.x + Math.sin(cy)*dist + sx, camH + lift, camPos.z + Math.cos(cy)*dist + sz);
   camera.lookAt(camPos.x + sx, lift, camPos.z + sz);
+  if (camTilt < TILT_PERSP) {      // ниже 32° — перспектива: видно горизонт
+    const vs = viewSize*viewMul, d = vs*1.21, ty = Math.min(4.5, vs*0.12);
+    lowCam.position.set(camPos.x + Math.sin(cy)*Math.cos(tr)*d + sx, ty + Math.sin(tr)*d, camPos.z + Math.cos(cy)*Math.cos(tr)*d + sz);
+    lowCam.lookAt(camPos.x + sx, ty, camPos.z + sz); lowCam.updateMatrixWorld();
+  }
   // с марса обзор шире
   const vmT = crew.nest && state === 'play' ? 2.2 : 1;
   if (Math.abs(vmT - viewMul) > 0.003) { viewMul += (vmT - viewMul) * Math.min(1, dt*2.2); applyCam(); }
