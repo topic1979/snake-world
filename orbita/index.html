@@ -255,7 +255,8 @@ a.gtile[href]:hover{transform:translateY(-3px);box-shadow:0 10px 24px #0008}
 .board.tilt .cell.has-art{background:var(--cc)}
 .board.tilt .cell.has-art>.cw{background:linear-gradient(180deg,#0000 0,#0000 38%,color-mix(in srgb,var(--cc),#000 25%) 82%),var(--art) center/cover no-repeat}
 .board.tilt .hub,.board.tilt #decks .dkw{transform:rotate(calc(-1*var(--crz,0deg)));transition:transform .6s cubic-bezier(.3,.8,.3,1)}
-.board.tilt #toks{position:absolute;inset:0;transform-style:preserve-3d;pointer-events:none}
+.board.tilt #cells,.board.tilt #decks{transform:translateZ(.6px)}
+.board.tilt #toks{position:absolute;inset:0;transform-style:preserve-3d;pointer-events:none;transform:translateZ(1.2px)}
 .board.tilt .tok{transform-origin:50% 100%;transform:translate(-50%,-100%) rotateZ(calc(-1*var(--crz,0deg))) rotateX(calc(-1*var(--ctx,0deg)))}
 .board.tilt .tok:not(.pawn){transform:translate(-50%,-50%) rotateZ(calc(-1*var(--crz,0deg)))}
 .board.tilt .tok.pawn.cur::before{display:none}
