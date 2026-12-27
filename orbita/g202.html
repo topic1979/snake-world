@@ -1289,7 +1289,7 @@ const GAMES=[
  {id:'g202',n:'Инвест-марафон',d:'По правилам 202: опционы, короткие продажи, сетевой бизнес, франшизы.',href:'g202.html'},
  {id:'orbita',n:'Орбита богатства',d:'По правилам «Денежного потока»: круг будней и орбита свободы.',href:'index.html'},
  {id:'krizis',n:'Игра про кризис',d:'По «Крысиным бегам III»: как пережить кризис и заработать на нём. Скоро.',soon:1},
- {id:'kb4',n:'Три круга карьеры',d:'По «Крысиным бегам IV»: учёба и курсы, бизнес и земля, отдых и вилла мечты.',href:'karera.html'}
+ {id:'kb4',n:'Крысиная гонка IV',d:'По «Крысиным бегам IV»: учёба и курсы, бизнес и земля, отдых и вилла мечты.',href:'karera.html'}
 ];
 function gamesHTML(){return `<div class="panel games"><h3>Во что играем</h3><div class="glist">${GAMES.map((g,k)=>`<a class="gtile${g.id===GAME_ID?' on':''}${g.soon?' soon':''}" ${g.soon||g.id===GAME_ID?'aria-disabled="true"':`href="${g.href}"`} ${g.id===GAME_ID?'aria-current="page"':''}><b>${k+1}. ${esc(g.n)}</b><small>${esc(g.d)}</small>${g.id===GAME_ID?'<i>Выбрана</i>':g.soon?'<i>Скоро</i>':'<i>Открыть</i>'}</a>`).join('')}</div></div>`}
 function renderSetup(saved){
@@ -1448,6 +1448,14 @@ window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?
 /* три круга */
 #spl.rings .rg{position:absolute;left:50%;top:50%;border-radius:50%;border:3px solid var(--rc);box-shadow:0 0 24px var(--rc),inset 0 0 24px var(--rc);animation:splRot var(--t) linear infinite;opacity:.9}
 #spl.rings .rg .cd{left:calc(50% + var(--x));top:calc(50% + var(--y));margin:calc(var(--cw)/-2) 0 0 calc(var(--cw)/-2);animation:splRot var(--t) linear infinite reverse}
+/* спринт */
+#spl.sprint .ln{position:absolute;left:0;right:0;height:calc(var(--lh) - 4px);border-top:2px solid rgba(255,255,255,.18);background:linear-gradient(90deg,rgba(255,95,162,.10),rgba(255,201,40,.06))}
+#spl.sprint .ln b{position:absolute;left:10px;top:50%;transform:translateY(-50%);font:900 calc(var(--lh)*.42) Unbounded,sans-serif;color:rgba(255,255,255,.22)}
+#spl.sprint .fin{position:absolute;top:0;bottom:0;right:6%;width:34px;background:conic-gradient(#fff 25%,#111 0 50%,#fff 0 75%,#111 0) 0 0/17px 17px;opacity:.35}
+#spl.sprint .rat{position:absolute;height:calc(var(--lh)*.95);left:-20%;animation:splSpr var(--t) var(--d) cubic-bezier(.45,.05,.55,.95) infinite;filter:drop-shadow(0 8px 10px rgba(0,0,0,.55))}
+#spl.sprint .rat+i{position:absolute;height:6px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--s1));opacity:.7}
+@keyframes splSpr{0%{left:-18%}35%{left:var(--a)}65%{left:var(--b)}100%{left:105%}}
+#spl.sprint .ttl{background:radial-gradient(closest-side,rgba(18,6,13,.75),transparent);padding:30px 40px;border-radius:40px}
 @media (max-width:700px){#spl{--cw:58px!important}#spl.orbit .sun{width:110px;height:110px;margin:-55px}#spl.race .rat{height:60px}}
 </style>
 <div id="spl"><div class="st"></div><div class="stage"></div><div class="ttl"><h1>Инвест-<span>марафон</span></h1><p>Опционы, короткие продажи, сетевой бизнес и франшизы</p><div class="go">Нажмите, чтобы начать</div></div></div>
@@ -1470,6 +1478,11 @@ if(C.theme==='chart'){const pts=[];const n=9;for(let i=0;i<=n;i++){pts.push([W*(
  [[.07,.12],[.82,.62],[.15,.55]].forEach(([x,y],i)=>st.append(card(`left:${x*100}%;top:${y*100}%;--d:${1.6+i*.3}s;--r:${i?-8:8}deg;opacity:.6`)))}
 if(C.theme==='rings'){[['.42','#ff5fa2',30,5],['.72','#ffc928',44,7],['1.02','#2ec4b6',60,9]].forEach(([f,c,t,n],ri)=>{const r=document.createElement('div');r.className='rg';const d=m*f;r.style.cssText=`width:${d}px;height:${d}px;margin:${-d/2}px 0 0 ${-d/2}px;--rc:${c}88;--t:${t}s;${ri%2?'animation-direction:reverse':''}`;
   for(let i=0;i<n;i++){const a=2*Math.PI*i/n;r.append(card(`--x:${Math.cos(a)*d/2}px;--y:${Math.sin(a)*d/2}px;--t:${t}s;${ri%2?'animation-direction:normal':''}`))}st.append(r)})}
+if(C.theme==='sprint'){const n=4,lh=H/n;S.style.setProperty('--lh',lh+'px');const f=document.createElement('div');f.className='fin';st.append(f);
+ const sp=[[34,58],[44,50],[28,66],[40,54]];
+ for(let i=0;i<n;i++){const l=document.createElement('div');l.className='ln';l.style.top=(i*lh+2)+'px';l.innerHTML=`<b>${i+1}</b>`;st.append(l);
+  const k='fig-'+i;if(!I[k])continue;const r=document.createElement('img');r.className='rat';r.src=I[k];
+  r.style.cssText=`top:${i*lh+lh*.02}px;--t:${3.6+i*.07}s;--d:${-i*.05}s;--a:${sp[i][0]}%;--b:${sp[i][1]}%`;st.append(r)}}
 let gone=0;const hide=()=>{if(gone)return;gone=1;S.classList.add('out');setTimeout(()=>S.remove(),800)};
 S.addEventListener('click',hide);addEventListener('keydown',hide,{once:true});setTimeout(hide,C.auto||7000);})();</script><!--/SPLASH-->
 </body>
