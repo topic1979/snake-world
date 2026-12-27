@@ -31,14 +31,14 @@ header button{min-height:40px;padding:0 12px;font-size:14px}
 main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;padding:0 16px 24px;max-width:1500px;margin:0 auto}
 @media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
 .stage{display:flex;flex-direction:column;align-items:center;gap:12px}
-.view{position:relative;touch-action:pan-y;width:min(100%,calc(100vh - 212px));min-width:300px;aspect-ratio:1;overflow:hidden;border:8px solid var(--gold);border-radius:22px;box-shadow:0 0 0 3px #0006,0 30px 80px #000a;background:#1d0c55}
+.view{position:relative;touch-action:pan-y;width:min(100%,calc(100vh - 172px));min-width:300px;aspect-ratio:1;overflow:hidden;border:8px solid var(--gold);border-radius:22px;box-shadow:0 0 0 3px #0006,0 30px 80px #000a;background:#1d0c55}
 @media(max-width:980px){.view{width:100%;max-width:720px}}
 .board{position:absolute;inset:0;container-type:inline-size;background:radial-gradient(circle at 50% 50%,#4a24b0 0,#2a1272 55%,#1d0c55 100%);transform-origin:0 0;transition:transform .55s cubic-bezier(.3,.8,.3,1);will-change:transform}
 .board.zoomed .cell i{display:block!important}
 .board.zoomed .cell svg,.board.zoomed .cell img.ci{display:block!important}
 .board.zoomed .cell b{font-size:1.45cqi}
-.camctl{position:relative;z-index:8;display:flex;gap:6px;justify-content:center;margin-bottom:-4px}
-.camctl button{min-height:34px;min-width:34px;padding:0 12px;font-size:13px;font-weight:700;background:#000a;border:1px solid #ffffff44;backdrop-filter:blur(4px)}
+.camctl{display:flex;gap:6px;flex-wrap:nowrap}
+.camctl button{min-width:40px;font-weight:700}
 .board svg.orbits{position:absolute;inset:0;width:100%;height:100%}
 .cell{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3%;padding:2%;text-align:center;border-radius:.8cqi;background:linear-gradient(165deg,color-mix(in srgb,var(--cc),#fff 22%),var(--cc) 50%,color-mix(in srgb,var(--cc),#000 18%));border:.25cqi solid #ffffff66;color:#fff;text-shadow:0 1px 2px #0008;box-shadow:inset 0 -.5cqi 0 #0003,0 .3cqi .8cqi #0006;transition:transform .2s,box-shadow .3s;overflow:hidden}
 .cell img.ci{width:max(14px,4.4cqi);height:max(14px,4.4cqi);object-fit:contain;flex:none;filter:drop-shadow(0 .2cqi .3cqi #0009)}
@@ -311,10 +311,11 @@ button{font-family:Unbounded,Inter,system-ui,sans-serif;font-weight:500;letter-s
   <button id="b-sound" class="btn-ghost" aria-pressed="true">Звук: вкл</button>
   <button id="b-rules" class="btn-ghost">Правила</button>
   <button id="b-new" class="btn-ghost">Новая игра</button>
+  <div class="camctl"><button class="btn-ghost" id="b-tilt" aria-pressed="false" title="Вид с наклоном, как за столом">Наклон</button><button class="btn-ghost" id="b-zout" aria-label="Отдалить">−</button><button class="btn-ghost" id="b-zin" aria-label="Приблизить">+</button><button class="btn-ghost" id="b-cam">Всё поле</button></div>
 </header>
 <main>
   <section class="stage">
-    <div class="camctl"><button id="b-tilt" aria-pressed="false" title="Вид с наклоном, как за столом">Наклон</button><button id="b-zout" aria-label="Отдалить">−</button><button id="b-zin" aria-label="Приблизить">+</button><button id="b-cam">Всё поле</button></div>
+    
     <div class="view" id="view"><div id="paypop" aria-live="polite"></div>
     <div class="board" id="board">
       <div id="cells"></div>
