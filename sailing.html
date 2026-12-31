@@ -1232,7 +1232,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-40';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-41';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -5957,6 +5957,13 @@ function foeSunk() {
   if (foe.kind !== 'navy') jobsPrey(foe.kind, 'потоплен');
   battleMap('sink');
 }
+function scuttleFoe() {
+  foe.state = 'sinking'; foe.sink = 0.001;
+  for (let i=0;i<2;i++) if (ropes[i] && ropes[i].bl.foe) ropes[i] = null;
+  if (throwSt && throwSt.cand.bl.foe) throwSt = null;
+  if (flying && flying.bl.foe) flying = null;
+  toast('Канаты отданы: взятый корабль идёт ко дну', 'good', 3600); sfx('thud');
+}
 function foeHit(b) {
   provokeFoe();
   const dmg = Math.round(R(12, 17) * (foe.kind === 'navy' ? 0.75 : foe.kind === 'trader' ? 1.15 : 1));
@@ -5996,8 +6003,12 @@ function updateFoe(dt) {
   // цель пирата: флагман или бриг, кто ближе (бриг — если заметно ближе)
   const tg = foeTarget(); foe.tgt = tg;
   const dx = tg.x - foe.x, dz = tg.z - foe.z, d = Math.hypot(dx, dz), toP = Math.atan2(dx, dz);
-  if (foe.state === 'sinking') { foe.sink += dt; foe.tgtSpd = 0; if (foe.sink > 4.5) despawnFoe(R(80, 120)); return; }
-  if (foe.state === 'captured') { foe.tgtSpd = 0; if (dS > 70) despawnFoe(R(80, 120)); return; }
+  if (foe.state === 'sinking') { foe.sink += dt; foe.tgtSpd = 0; if (foe.sink > SINK_T) despawnFoe(R(80, 120)); return; }
+  if (foe.state === 'captured') {        // наши вернулись на свой борт: канаты отданы, взятый корабль идёт ко дну
+    foe.tgtSpd = 0; foe.leftT = boarders().length ? 0 : (foe.leftT || 0) + dt;
+    if (foe.leftT > 4) scuttleFoe(); else if (dS > 70) despawnFoe(R(80, 120));
+    return;
+  }
   const grappled = ropes.some(r => r && r.bl.foe);
   if (grappled) { if (foe.state !== 'grappled') provokeFoe(); foe.state = 'grappled'; }
   else if (foe.state === 'grappled') foe.state = foe.hull < 40 || foe.kind === 'trader' ? 'flee' : 'hunt';
@@ -6142,10 +6153,11 @@ function updateFoeVisual(dt) {
   let y = fl.y;
   const tgtArea = foe.state === 'captured' || foe.state === 'sinking' ? 0 : foe.state === 'grappled' ? 0.35 : 1;
   foe.area += clamp(tgtArea - foe.area, -dt*0.4, dt*0.4);
-  if (foe.state === 'sinking') { y -= foe.sink*0.8; foe.heel = lerp(foe.heel, 0.6, dt*0.6); }
+  const sp = foe.state === 'sinking' ? sinkPose(foe.sink) : null;
+  if (sp) { y -= sp.depth; foe.heel = lerp(foe.heel, 0.32, dt*0.25); }
   else foe.heel = lerp(foe.heel, -clamp(angDiff(foe.psi, wind.th), -1, 1)*0.07*foe.area*wind.str, k);
   foeG.position.set(foe.x, y, foe.z);
-  foeG.rotation.set(foe.pitch, foe.psi, foe.st === 'sinking' || foe.state === 'sinking' ? foe.heel - foe.roll : fl.lean);
+  foeG.rotation.set(sp ? lerp(foe.pitch, sp.pitch, sp.a) : foe.pitch, foe.psi, sp ? foe.heel - foe.roll*(1 - sp.a) : fl.lean);
   foe.yard += (clamp(angDiff(foe.psi, wind.th)*0.55, -1, 1) - foe.yard)*k;
   foeParts.yard.rotation.y = -foe.yard;
   { const t = foeParts.sailTint || 1; foeParts.sailMat.color.setRGB(Math.min(1, t*lerp(0.32, 0.56, foe.sail/100)), Math.min(1, t*lerp(0.3, 0.54, foe.sail/100)), Math.min(1, t*lerp(0.28, 0.52, foe.sail/100))); }
@@ -7043,7 +7055,7 @@ function gunCraft(s, dt, who) {
   }
 }
 function captureFoe() {
-  foe.state = 'captured'; foeParts.flag.visible = false;
+  foe.leftT = 0; foe.state = 'captured'; foeParts.flag.visible = false;
   const loot = (foe.kind === 'trader' ? 40 : foe.kind === 'navy' ? 120 : 90) + Math.round(R(0, 40)) + (foe.rich ? 150 : 0); gold += loot; floatText('+' + loot + ' ЗОЛОТА', '#ffd84a'); sfx('coin');
   if (foe.rich) toast('В трюме пирата сундуки награбленного: добыча вдвое', 'good', 3600);
   const own = foe.kind === 'trader' ? (PORTS.find(q => q.nat === foe.nat) || PORTS[0]).sells : GKEY[Math.floor(Math.random()*GKEY.length)];
@@ -7053,7 +7065,7 @@ function captureFoe() {
   updateCrates();
   teamXP(15 + 3*(foe.lvl || 1), 'capture');
   const L = lootSupplies(foe.kind, 'capture');
-  toast(foeName(true) + ' взят! Трофей: ' + loot + ' золота' + (n ? ' и ' + n + ' ящ. ' + GOODS[good].name : '') + (foe.kind === 'navy' ? ', 6 зарядов' : '') + '.' + lootText(L) + ' Вернись к борту и отдай канаты', 'good', 6500);
+  toast(foeName(true) + ' взят! Трофей: ' + loot + ' золота' + (n ? ' и ' + n + ' ящ. ' + GOODS[good].name : '') + (foe.kind === 'navy' ? ', 6 зарядов' : '') + '.' + lootText(L) + ' Возвращайся на свой борт, и он пойдёт ко дну', 'good', 6500);
   partsHint();
   if (!foe.paid) { foe.paid = true; prizeOf('capture'); }
   if (foe.kind !== 'navy') jobsPrey(foe.kind, 'взят на абордаж');
@@ -9560,6 +9572,64 @@ function drawSwamp(dt) {
     }
   }
 }
+// ---------- Пират идёт ко дну: медленно, кормой вниз, с фонтаном из трюма, брызгами и обломками ----------
+const SINK_T = 24;
+const sinkPose = t => ({ depth: t < 10 ? 0.17*t : 1.7 + (t - 10)*0.25 + (t - 10)**2*0.072, pitch: -Math.min(0.4, t*0.02), a: Math.min(1, t/4) });
+const jetMesh = new T.InstancedMesh(box(1,1,1), new T.MeshLambertMaterial({ color:'#ffffff', emissive:'#557f9c', transparent:true, opacity:0.72, depthWrite:false }), 3*24);
+jetMesh.frustumCulled = false; jetMesh.setColorAt(0, new T.Color('#ffffff')); jetMesh.visible = false; scene.add(jetMesh);
+const _jt = new T.Vector3();
+const hullPoint = (G, k = 1) => { const hp = HULL_PTS[Math.floor(Math.random()*HULL_PTS.length)]; return G.localToWorld(_jt.set(hp[0]*k, 0, hp[1]*k)); };
+function sinkFx(o, G, dt, n) {          // n — номер струи в общем меше; возвращает, сколько блоков занято
+  const t = o.sink || 0, fx = o.fx && o.fx.t <= t + 1 ? o.fx : (o.fx = { t, drop:0, foam:0, chip:0, snd:0, gulp:false });
+  fx.t = t;
+  G.updateMatrixWorld(true);
+  G.localToWorld(_jt.set(0, deckY(0) + 0.15, 0.6));
+  const x = _jt.x, z = _jt.z, base = Math.max(_jt.y, waveH(x, z));
+  const str = clamp(t/1.2, 0, 1)*clamp((22 - t)/5, 0, 1);
+  const pulse = 0.82 + 0.18*Math.sin(t*6.3 + n) + 0.1*Math.sin(t*17);
+  const H = 9*str*pulse;
+  let used = 0;
+  const put = (px, py, pz, w, h, c) => { dummy.position.set(px, py, pz); dummy.rotation.set(0, t*3 + used, 0); dummy.scale.set(w, h, w); dummy.updateMatrix(); jetMesh.setMatrixAt(n*24 + used, dummy.matrix); jetMesh.setColorAt(n*24 + used, pc.set(c)); used++; };
+  if (str > 0.02) {
+    for (let j = 0; j < 16; j++) {           // струя из трюма
+      const u = j/16, w = (1.05 - 0.55*u)*(0.5 + 0.5*str)*(1 + 0.3*Math.sin(t*13 + j*1.7));
+      put(x + Math.sin(t*11 + j*2)*0.45*u, base + H*u + H/32, z + Math.cos(t*9 + j*2.3)*0.45*u, w, H/16*1.3, j % 3 ? '#cfeaff' : '#ffffff');
+    }
+    for (let j = 0; j < 8; j++) {            // шапка брызг наверху
+      const a = j/8*6.283 + t*2, r = 0.6 + 1.2*((t*1.7 + j*0.37) % 1);
+      put(x + Math.cos(a)*r, base + H - r*r*0.8 + 0.5, z + Math.sin(a)*r, 0.6*str, 0.6*str, '#eaf6ff');
+    }
+    for (fx.drop += dt*75*str; fx.drop >= 1; fx.drop--)
+      spawn(x, base + H*0.85, z, R(-3.6,3.6), R(2,7)*str, R(-3.6,3.6), R(1,1.8), Math.random() < 0.6 ? '#eaf6ff' : '#a9d8f2', false, R(1.2,2.4));
+  }
+  while (used < 24) { jetMesh.setMatrixAt(n*24 + used, HIDE); used++; }
+  if (t < SINK_T - 1) {
+    for (fx.foam += dt*16; fx.foam >= 1; fx.foam--) {      // пена и всплески вокруг бортов
+      const w = hullPoint(G, 1.15), dx = w.x - o.x, dz = w.z - o.z, l = Math.hypot(dx, dz) || 1;
+      spawn(w.x, 0, w.z, dx/l*R(0.3,1.4), 0, dz/l*R(0.3,1.4), R(1.2,2.6), '#eaf6ff', true, R(1,1.9));
+      if (Math.random() < 0.3) splash(w.x, w.z, 3);
+    }
+    for (fx.chip += dt*(t > 6 ? 2.5 : 0.8); fx.chip >= 1; fx.chip--) {      // доски и бочки всплывают
+      const w = hullPoint(G, 1.3);
+      spawn(w.x, 0, w.z, R(-0.8,0.8), 0, R(-0.8,0.8), R(5,9), Math.random() < 0.5 ? '#7a4e2b' : '#a5743f', true, R(1.4,2.4));
+    }
+  }
+  if ((fx.snd -= dt) <= 0 && str > 0.3 && Math.hypot(o.x - ship.x, o.z - ship.z) < 70) { fx.snd = 2.6; sfx('splash'); }
+  if (!fx.gulp && t > 20) { fx.gulp = true; for (let i = 0; i < 10; i++) { const w = hullPoint(G, 0.8); splash(w.x, w.z, 9); } sfx('splash'); }   // последний всплеск
+}
+function updateSinking(dt) {
+  const list = [];
+  if (state !== 'menu') {
+    if (foe.on && foe.state === 'sinking') list.push([foe, foeG]);
+    for (const e of escorts) if (e.on && e.state === 'sinking') list.push([e, e.g]);
+  }
+  jetMesh.visible = list.length > 0; if (!list.length) return;
+  for (let n = 0; n < 3; n++) {
+    if (list[n]) sinkFx(list[n][0], list[n][1], state === 'pause' ? 0 : dt, n);
+    else for (let i = 0; i < 24; i++) jetMesh.setMatrixAt(n*24 + i, HIDE);
+  }
+  jetMesh.instanceMatrix.needsUpdate = true; if (jetMesh.instanceColor) jetMesh.instanceColor.needsUpdate = true;
+}
 function updateShipVisual(dt) {
   // ход по волнам: высота, дифферент и крен
   const f = shipFwd(), r = shipRight();
@@ -10001,7 +10071,7 @@ function updateEscorts(dt) {
   for (const e of escorts) {
     if (!e.on) continue;
     if (!net.client) {
-      if (e.state === 'sinking') { e.sink += dt*0.35; if (e.sink > 3.2) { e.on = false; e.g.visible = false; } }
+      if (e.state === 'sinking') { e.sink += dt; if (e.sink > SINK_T) { e.on = false; e.g.visible = false; } }
       else {
         const lead = foe.on && foe.state !== 'sinking' && foe.state !== 'captured' && foe.state !== 'flee';
         if (!lead || e.hull < 25) e.state = 'flee';
@@ -10039,11 +10109,12 @@ function updateEscorts(dt) {
 function escVisual(e, dt) {
   const k = Math.min(1, dt*3), fl = floatHull(e, e.x, e.z, e.psi, e.heel, dt, 5, 2);
   let y = fl.y;
-  if (e.state === 'sinking') { y -= e.sink*0.8; e.heel = lerp(e.heel, 0.6, dt*0.6); } else e.heel = lerp(e.heel, -clamp(angDiff(e.psi, wind.th), -1, 1)*0.07*wind.str, k);
-  e.g.position.set(e.x, y, e.z); e.g.rotation.set(e.pitch, e.psi, e.state === 'sinking' ? e.heel - e.roll : fl.lean);
+  const sp = e.state === 'sinking' ? sinkPose(e.sink) : null;
+  if (sp) { y -= sp.depth; e.heel = lerp(e.heel, 0.32, dt*0.25); } else e.heel = lerp(e.heel, -clamp(angDiff(e.psi, wind.th), -1, 1)*0.07*wind.str, k);
+  e.g.position.set(e.x, y, e.z); e.g.rotation.set(sp ? lerp(e.pitch, sp.pitch, sp.a) : e.pitch, e.psi, sp ? e.heel - e.roll*(1 - sp.a) : fl.lean);
   e.yard += (clamp(angDiff(e.psi, wind.th)*0.55, -1, 1) - e.yard)*k; e.parts.yard.rotation.y = -e.yard; e.parts.flag.rotation.y = e.yard;
   const hk = e.hull/100; e.parts.sailMat.color.setRGB(0.38*lerp(0.32, 0.56, hk), 0.38*lerp(0.3, 0.54, hk), 0.38*lerp(0.28, 0.52, hk));   // чёрные паруса
-  billow(e.parts.sails, e.state === 'sinking' ? 0 : 1, 0.55*wind.str, e.parts.jib);
+  billow(e.parts.sails, e.state === 'sinking' ? Math.max(0, 1 - e.sink*0.4) : 1, 0.55*wind.str, e.parts.jib);
   if (e.hull < 45 && e.state !== 'sinking' && Math.random() < dt*5) { const w = e.g.localToWorld(_g1.set(R(-1,1), 1, R(-3,3))); spawn(w.x, w.y, w.z, R(-0.3,0.3), R(0.5,1.2), R(-0.3,0.3), R(1.2,2.2), '#4a4a4a', 2, R(1.2,2)); }
 }
 function escWire() { return escOn() ? escorts.map(e => e.on ? [r2(e.x), r2(e.z), r3(e.psi), Math.round(e.hull), e.state === 'sinking' ? 2 : e.state === 'flee' ? 1 : 0, r2(e.sink), e.parts.flag.visible ? 1 : 0] : 0) : 0; }
@@ -10052,7 +10123,7 @@ function applyEscWire(w) {
     const q = w && w[i];
     if (!q) { e.on = false; e.g.visible = false; return; }
     e.on = true; e.g.visible = true; e.x = numIn(q[0], -1e5, 1e5, e.x); e.z = numIn(q[1], -1e5, 1e5, e.z); e.psi = numIn(q[2], -1e4, 1e4, e.psi);
-    e.hull = numIn(q[3], 0, 100, 100); e.state = ['hunt','flee','sinking'][q[4] | 0] || 'hunt'; e.sink = numIn(q[5], 0, 9, 0); e.parts.flag.visible = !!q[6];
+    e.hull = numIn(q[3], 0, 100, 100); e.state = ['hunt','flee','sinking'][q[4] | 0] || 'hunt'; e.sink = numIn(q[5], 0, 99, 0); e.parts.flag.visible = !!q[6];
   });
 }
 // ================= Дикие острова: охота, хворост, редкие травы =================
@@ -10939,6 +11010,7 @@ function frameRest(dt, now, live, running) {
   if (!running) pollPad();
   updateShipVisual(dt);
   updateSwamp();
+  updateSinking(dt);
   updateBoatVisual(dt);
   updateTreasureVisual(dt);
   updateTavernSpot();
