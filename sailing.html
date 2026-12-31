@@ -1226,7 +1226,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-34';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-35';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
 
 // ================= Случайность и шум =================
@@ -5924,7 +5924,7 @@ function shipsCollide() {
     hit(v, at, 'Таран!');
     foe.hull = Math.max(0, foe.hull - Math.round((v - 0.8)*12*((ship.up.ram | 0) > 1 ? 2.5 : 1))); if (foe.hull <= 0) foeSunk();
   });
-  if (aOn) hullPair(Object.assign(shipBody(), { mass:40 }), worldBody(ally, SHIP_K, 1));       // бриг отходит сам, флагман не толкает
+  if (aOn) hullPair(Object.assign(shipBody(), { mass:1e9 }), worldBody(ally, SHIP_K, 1));      // бриг отходит сам, флагман не сдвигается и не сбивается с курса
   if (fOn && aOn) hullPair(worldBody(ally, SHIP_K, 1), worldBody(foe, SHIP_K, 1));
 }
 function billow(sails, area, bil, jib) {
@@ -6028,7 +6028,7 @@ function seaSpot(cx, cz, r0, r1, nx, nz) {
 }
 // рейд порта: где бриг ждёт, пока флагман у причала
 function anchorageOf(p) {
-  if (p.anch === undefined) { const e = p.local(PIER.L + 8, 16); p.anch = seaSpot(p.o.x, p.o.z, 24, 56, e.x, e.z); }
+  if (p.anch === undefined) { const e = p.local(PIER.L + 18, 34); p.anch = seaSpot(p.o.x, p.o.z, 36, 64, e.x, e.z) || seaSpot(p.o.x, p.o.z, 24, 56, e.x, e.z); }
   return p.anch;
 }
 const seaOK = (x, z) => x > 10 && z > 10 && x < WS-10 && z < WS-10 && !blockedAt(x, z);
@@ -6041,6 +6041,28 @@ function allyFree(des, maxD) {
   return des;
 }
 const allyWind = psi => Math.max(0.5, windFactor(psi));     // бот-капитан ловко лавирует
+// место в строю: в стороне от флагмана (ALLY_SIDE) и чуть позади, с того борта, где бриг уже идёт
+const ALLY_SIDE = 36, ALLY_BACK = 14;
+function allySlot() {
+  const f = shipFwd(), r = shipRight();
+  if (((ally.x - ship.x)*r.x + (ally.z - ship.z)*r.z)*ally.side < -10) ally.side = -ally.side;   // флагман развернулся — не режем ему курс
+  for (const [s, b] of [[ALLY_SIDE, ALLY_BACK], [24, 24], [0, 34], [-ALLY_SIDE, ALLY_BACK]]) {     // у берега — ближе или за кормой
+    const x = ship.x - f.x*b + r.x*s*ally.side, z = ship.z - f.z*b + r.z*s*ally.side;
+    if (seaOK(x, z)) return { x, z };
+  }
+  return { x:ship.x - f.x*20, z:ship.z - f.z*20 };
+}
+// запретный овал вокруг флагмана: вдоль курса длиннее, чем поперёк
+function allyKeepOff(vmax) {
+  const f = shipFwd(), r = shipRight(), dx = ally.x - ship.x, dz = ally.z - ship.z;
+  const fwd = dx*f.x + dz*f.z, lat = dx*r.x + dz*r.z;
+  if (Math.hypot(fwd/34, lat/24) >= 1) return null;
+  const sd = Math.abs(lat) > 3 ? Math.sign(lat) : ally.side, v = Math.hypot(ship.u, ship.v);
+  const ahead = v > 0.5 ? 0.6 : clamp(fwd/20, -1, 1);
+  const des = Math.atan2(r.x*sd + f.x*ahead, r.z*sd + f.z*ahead);
+  const want = v <= 0.5 ? 1.8 : fwd > 4 ? v*1.2 + 1 : fwd < -8 ? Math.max(1, v*0.6) : v + 0.6;
+  return { des, spd:Math.min(want, Math.max(vmax*allyWind(des), v*1.3 + 0.8)) };
+}
 function allyBlocked(w) {
   if (lvlAt(w.x, w.z) > 0) return true;
   for (const p of PORTS) {
@@ -6265,12 +6287,11 @@ function updateAlly(dt) {
       let port = mooredAt();
       if (!port && flagSp < 0.9) port = PORTS.find(p => Math.hypot(ship.x - p.o.x, ship.z - p.o.z) < 38) || null;
       const anc = port ? anchorageOf(port) : null;
+      ally.atRoad = !!anc;
       let tx, tz;
       if (anc) { tx = anc.x; tz = anc.z; }
       else {
-        const f = shipFwd(), r = shipRight();
-        tx = ship.x - f.x*14 + r.x*7*ally.side; tz = ship.z - f.z*14 + r.z*7*ally.side;
-        if (blockedAt(tx, tz)) { tx = ship.x - f.x*16; tz = ship.z - f.z*16; }
+        const sl = allySlot(); tx = sl.x; tz = sl.z;
       }
       ally.tx = tx; ally.tz = tz;
       const dx = tx - ally.x, dz = tz - ally.z, dT = Math.hypot(dx, dz);
@@ -6284,6 +6305,11 @@ function updateAlly(dt) {
         spd = dT < 3 && flagSp < 0.3 ? 0 : clamp(flagSp + (dT - 2)*0.22, 0, vF);
         if (spd < 0.05) st = 'anchor';
       }
+    }
+    // не тереться о флагман: подошёл близко — отваливает в сторону (на рейде и на якоре не мешаем ему стоять)
+    if (ally.order !== 'hold' && !(ally.atRoad && st !== 'fight')) {
+      const off = allyKeepOff(vmax);
+      if (off) { des = off.des; spd = off.spd; if (st !== 'fight') st = 'sail'; }
     }
     if (ally.stuck > 0) { ally.stuck -= dt; des = ally.psi + Math.PI; spd = Math.min(spd, 1); }
     ally.freeT -= dt;
