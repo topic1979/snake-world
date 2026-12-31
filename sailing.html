@@ -1232,7 +1232,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-39';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-40';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -1368,6 +1368,18 @@ for (const p of PORTS) {
   p.price = p.base;
 }
 const BOLLARDS = PORTS.flatMap(p => p.bollards);
+// гавань укрыта: у причалов штормовая зыбь почти гаснет (доска причала остаётся над водой), дальше в море растёт до полной
+const HARBOR = PORTS.map(p => p.local(10, 0)), HARBOR_IN = 32, HARBOR_OUT = 75, HARBOR_K = 0.1;
+function harborK(x, z) {
+  let d2 = 1e12; for (const h of HARBOR) { const dx = x - h.x, dz = z - h.z; d2 = Math.min(d2, dx*dx + dz*dz); }
+  if (d2 >= HARBOR_OUT*HARBOR_OUT) return 1;
+  const t = clamp((Math.sqrt(d2) - HARBOR_IN)/(HARBOR_OUT - HARBOR_IN), 0, 1);
+  return HARBOR_K + (1 - HARBOR_K)*t*t*(3 - 2*t);
+}
+// то же для видеокарты: добавляется в оба шейдера воды
+const harborGLSL = `uniform vec2 uHarb[${PORTS.length}];
+float harborK(vec2 p){ float d = 1e6; for (int i = 0; i < ${PORTS.length}; i++) d = min(d, distance(p, uHarb[i])); return ${HARBOR_K.toFixed(2)} + ${(1 - HARBOR_K).toFixed(2)}*smoothstep(${HARBOR_IN.toFixed(1)}, ${HARBOR_OUT.toFixed(1)}, d); }`;
+const harborUni = () => ({ value:HARBOR.map(h => new T.Vector2(h.x, h.z)) });
 
 // ================= Пиксельные текстуры =================
 function makeTex(size, draw) {
@@ -1865,7 +1877,7 @@ buildWater();
 // дальнее море за краем воксельной сетки
 // дальнее море рисует видеокарта: те же клетки по метру, та же формула волн, оттенки, пена на гребнях и тёмные ступеньки,
 // поэтому за краем воксельной сетки нет плоского «квадрата»; совсем далеко рябь мягко сглаживается
-const farUni = { uT:{ value:0 }, uAmp:{ value:0.25 }, uDir:{ value:0 }, uC:{ value:new T.Vector2() }, uSw:{ value:0 }, uSt:{ value:0 }, uGrid:{ value:new T.Vector4() } };
+const farUni = { uT:{ value:0 }, uAmp:{ value:0.25 }, uDir:{ value:0 }, uC:{ value:new T.Vector2() }, uSw:{ value:0 }, uSt:{ value:0 }, uGrid:{ value:new T.Vector4() }, uHarb:harborUni() };
 const farSea = new T.Mesh(new T.PlaneGeometry(WS*3, WS*3), new T.MeshLambertMaterial({ color:'#2a6fae' }));
 const FAR_WAVES = !(TOUCH && !TAB);          // на телефоне всё видно и так — там дальнее море как было
 // в шторм волны уходят ниже нуля: плоское дальнее море под воксельной водой вырезается, иначе оно заливало впадины и корабль вместе с ними
@@ -1875,9 +1887,10 @@ farSea.material.onBeforeCompile = sh => {
   sh.fragmentShader = 'uniform vec4 uGrid;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n  if (uSw > 0.05 && vWp.x > uGrid.x && vWp.z > uGrid.y && vWp.x < uGrid.z && vWp.z < uGrid.w) discard;');
   if (!FAR_WAVES) { sh.fragmentShader = 'varying vec3 vWp; uniform float uSw;\n' + sh.fragmentShader; return; }
   sh.fragmentShader = `varying vec3 vWp; uniform float uT, uAmp, uDir, uSw, uSt; uniform vec2 uC;
+${harborGLSL}
 float fwh(vec2 p) {
   vec2 d1 = vec2(sin(uDir), cos(uDir)), d2 = vec2(sin(uDir + 0.7), cos(uDir + 0.7)), d3 = vec2(sin(uDir - 0.9), cos(uDir - 0.9));
-  return uAmp * (0.55*sin(0.33*dot(p, d1) - 1.5*uT) + 0.3*sin(0.57*dot(p, d2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p, d3) - 2.9*uT + 0.4)) + uSw*(sin(0.12*dot(p, d1) - 0.5*uT) + 0.4*sin(0.15*dot(p, d3) - 0.65*uT));
+  return uAmp * (0.55*sin(0.33*dot(p, d1) - 1.5*uT) + 0.3*sin(0.57*dot(p, d2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p, d3) - 2.9*uT + 0.4)) + uSw*harborK(p)*(sin(0.12*dot(p, d1) - 0.5*uT) + 0.4*sin(0.15*dot(p, d3) - 0.65*uT));
 }
 float qh(vec2 c) { return floor(fwh(c)/0.1 + 0.5)*0.1; }
 ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -2031,12 +2044,13 @@ let simT = 0;
 // по его слову 27.12: волны и пятна не несутся навстречу — фаза медленнее; в шторм поверх идёт длинная высокая зыбь
 const WAVE_SLOW = 0.55;
 const swellAmp = () => 2.2*clamp(wind.storm, 0, 1);   // в шторм — высокие длинные волны, корабль на них взлетает и падает
+const swellAt = (x, z) => { const a = swellAmp(); return a > 0 ? a*harborK(x, z) : 0; };
 // волна «для корпуса»: длинные составляющие без мелкой ряби — корпус не дрожит на коротких волнах
 function waveHull(x, z, t = simT) {
   t *= WAVE_SLOW;
   const c1 = Math.sin(wind.waveDir), s1 = Math.cos(wind.waveDir), c2 = Math.sin(wind.waveDir+0.7), s2 = Math.cos(wind.waveDir+0.7);
   const c3 = Math.sin(wind.waveDir-0.9), s3 = Math.cos(wind.waveDir-0.9);
-  return wind.amp*(0.55*Math.sin(0.33*(x*c1+z*s1) - 1.5*t) + 0.12*Math.sin(0.57*(x*c2+z*s2) - 2.1*t + 1.3)) + swellAmp()*(Math.sin(0.12*(x*c1+z*s1) - 0.5*t) + 0.4*Math.sin(0.15*(x*c3+z*s3) - 0.65*t));
+  return wind.amp*(0.55*Math.sin(0.33*(x*c1+z*s1) - 1.5*t) + 0.12*Math.sin(0.57*(x*c2+z*s2) - 2.1*t + 1.3)) + swellAt(x, z)*(Math.sin(0.12*(x*c1+z*s1) - 0.5*t) + 0.4*Math.sin(0.15*(x*c3+z*s3) - 0.65*t));
 }
 function waveH(x, z, t = simT) {
   t *= WAVE_SLOW;
@@ -2044,14 +2058,14 @@ function waveH(x, z, t = simT) {
   const c2 = Math.sin(wind.waveDir+0.7), s2 = Math.cos(wind.waveDir+0.7);
   const c3 = Math.sin(wind.waveDir-0.9), s3 = Math.cos(wind.waveDir-0.9);
   return wind.amp * (0.55*Math.sin(0.33*(x*c1+z*s1) - 1.5*t) + 0.3*Math.sin(0.57*(x*c2+z*s2) - 2.1*t + 1.3) + 0.15*Math.sin(1.05*(x*c3+z*s3) - 2.9*t + 0.4))
-    + swellAmp()*(Math.sin(0.12*(x*c1+z*s1) - 0.5*t) + 0.4*Math.sin(0.15*(x*c3+z*s3) - 0.65*t));
+    + swellAt(x, z)*(Math.sin(0.12*(x*c1+z*s1) - 0.5*t) + 0.4*Math.sin(0.15*(x*c3+z*s3) - 0.65*t));
 }
 const DEEP = new T.Color('#2d7ac0'), SHALLOW = new T.Color('#43c2d0'), FOAM = new T.Color('#eaf6ff'), DEEP_ST = new T.Color('#1f4f78');
 const wc = new T.Color(), deepNow = new T.Color();
 // ---------- мелкая вода вокруг своего корабля: клетки 0,5, пена у бортов, бурун у носа и след за кормой (как в демо) ----------
 // Считает видеокарта: высота волн — та же формула waveH, что у крупной воды и у физики корабля.
 const HW = { cell:0.5, half: S.quality > 0 ? 14 : 10 };
-const hwUni = { uSw:{ value:0 }, uSt:{ value:0 }, uT:{ value:0 }, uAmp:{ value:0.25 }, uDir:{ value:0 }, uShip:{ value:new T.Vector3() }, uK:{ value:1.6 }, uDeep:{ value:new T.Color('#2d7ac0') }, uSpd:{ value:0 } };
+const hwUni = { uSw:{ value:0 }, uSt:{ value:0 }, uT:{ value:0 }, uAmp:{ value:0.25 }, uDir:{ value:0 }, uShip:{ value:new T.Vector3() }, uHarb:harborUni(), uK:{ value:1.6 }, uDeep:{ value:new T.Color('#2d7ac0') }, uSpd:{ value:0 } };
 const hwMesh = (() => {
   const c = HW.cell, half = HW.half, pts = [];
   for (let z = -half; z < half; z += c) for (let x = -half; x < half; x += c) pts.push(x + c/2, z + c/2);
@@ -2064,8 +2078,9 @@ const hwMesh = (() => {
     Object.assign(sh.uniforms, hwUni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
       uniform float uT, uAmp, uDir, uK, uSpd, uSw, uSt; uniform vec3 uShip, uDeep; attribute vec2 aIn; varying vec3 vWC;
+      ${harborGLSL}
       float waveH(vec2 p){ vec2 c1 = vec2(sin(uDir), cos(uDir)), c2 = vec2(sin(uDir+0.7), cos(uDir+0.7)), c3 = vec2(sin(uDir-0.9), cos(uDir-0.9));
-        return uAmp*(0.55*sin(0.33*dot(p,c1) - 1.5*uT) + 0.3*sin(0.57*dot(p,c2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p,c3) - 2.9*uT + 0.4)) + uSw*(sin(0.12*dot(p,c1) - 0.5*uT) + 0.4*sin(0.15*dot(p,c3) - 0.65*uT)); }
+        return uAmp*(0.55*sin(0.33*dot(p,c1) - 1.5*uT) + 0.3*sin(0.57*dot(p,c2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p,c3) - 2.9*uT + 0.4)) + uSw*harborK(p)*(sin(0.12*dot(p,c1) - 0.5*uT) + 0.4*sin(0.15*dot(p,c3) - 0.65*uT)); }
       float prof(float t){ return t > 0.6 ? sqrt(max(0.0, 1.0 - pow((t-0.6)/0.42, 2.0))) : (t < 0.1 ? 0.78 + max(0.0,t)/0.1*0.22 : 1.0); }
       float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
       float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -2205,7 +2220,7 @@ function updateRain(dt, cx, cz) {
 }
 
 // ---------- Частицы: пена за кормой, брызги ----------
-const PMAX = 360;
+const PMAX = 700;
 const partMesh = new T.InstancedMesh(box(0.22,0.12,0.22), lam(null,'#ffffff'), PMAX);
 partMesh.frustumCulled = false; partMesh.setColorAt(0, new T.Color('#ffffff')); scene.add(partMesh);
 const parts = [];
@@ -9450,11 +9465,106 @@ function floatHull(o, x, z, psi, heel, dt, L = 6.5, B = 3) {
   o.lift = Math.max(need, (o.lift || 0) - dt*0.8);
   return { y: y + o.lift, lean };
 }
+// ---------- Захлёст и кракен: корабль притапливает, вода идёт по палубе, а всплывая он сливает её с бортов ----------
+const swamp = { wet:0, shed:0, waveK:-1, waveT:99, kr:0, held:false, call:false, last:0, drip:0 };
+const WAVE_EVERY = 29, WAVE_LEN = 3.6, DRAG_MAX = 1.9;
+const hash01 = k => { const h = Math.sin(k*127.1 + 3.7)*43758.5453; return h - Math.floor(h); };
+const AWASH = [], GUNW = [];
+for (let z = -5.75; z < 6.1; z += 0.5) { const w = 2.15*hullProf((z + 6)/12) - 0.12; for (let x = -1.98; x < 2; x += 0.44) if (Math.abs(x) < w) AWASH.push([x, z]); }
+for (let z = -5.8; z < 6.2; z += 0.5) for (const sd of [-1, 1]) GUNW.push([sd*2.15*hullProf((z + 6)/12), z, sd]);
+for (let x = -1.2; x <= 1.21; x += 0.6) GUNW.push([x, -6.0, 0]);
+const awashMesh = new T.InstancedMesh(box(1,1,1), new T.MeshLambertMaterial({ color:'#ffffff', transparent:true, opacity:0.72, depthWrite:false }), AWASH.length);
+const fallMesh = new T.InstancedMesh(box(1,1,1), new T.MeshLambertMaterial({ color:'#ffffff', emissive:'#3f6178', transparent:true, opacity:0.55, depthWrite:false }), GUNW.length*2);
+for (const m of [awashMesh, fallMesh]) { m.frustumCulled = false; m.setColorAt(0, new T.Color('#ffffff')); m.visible = false; scene.add(m); }
+const _sw = new T.Vector3();
+function surfaced(big) {           // вынырнули: вода уходит с палубы потоками
+  swamp.shed = Math.max(swamp.shed, big ? 1 : 0.7); swamp.wet = 1; sfx('splash');
+  for (let i = 0; i < (big ? 14 : 6); i++) { const q = GUNW[Math.floor(Math.random()*GUNW.length)]; const w = shipG.localToWorld(_sw.set(q[0]*1.2, 0, q[1])); splash(w.x, w.z, 5); }
+}
+function updateSwamp() {
+  const dt = clamp(simT - swamp.last, 0, 0.1); swamp.last = simT;
+  const inGame = state === 'play' || state === 'pause' || state === 'sinking';
+  if (!inGame) { swamp.wet = swamp.shed = swamp.kr = 0; swamp.waveT = 99; swamp.held = false; ship.drag = 0; awashMesh.visible = fallMesh.visible = false; return; }
+  // большая волна через палубу (в шторм, в открытом море); за ней из глубины может подняться кракен
+  if (wind.storm > 0.6 && !ropes[0] && !ropes[1] && !(ship.sinking > 0) && harborK(ship.x, ship.z) > 0.9) {
+    const k = Math.floor(simT/WAVE_EVERY), at = k*WAVE_EVERY + 4 + hash01(k)*18;
+    if (k !== swamp.waveK && simT >= at && simT - at < 1) {
+      swamp.waveK = k; swamp.waveT = 0; swamp.call = true; sfx('splash'); shake = Math.max(shake, 0.35);
+      toastL('Большая волна накрывает палубу!', 'warn', 2200);
+    }
+  }
+  let dip = 0;
+  if (swamp.waveT < WAVE_LEN) {
+    const u = swamp.waveT/WAVE_LEN; dip = 1.55*Math.sin(Math.PI*u)**2;
+    if (u < 0.45) {                                   // гребень перекатывается через борт с наветренной стороны
+      const wx = Math.sin(wind.waveDir), wz = Math.cos(wind.waveDir);
+      for (let i = 0; i < 4; i++) { const q = GUNW[Math.floor(Math.random()*GUNW.length)], w = shipG.localToWorld(_sw.set(q[0], deckY(q[1]) + 0.3, q[1]));
+        spawn(w.x - wx*1.2, w.y, w.z - wz*1.2, wx*R(2,5), R(1.5,3.5), wz*R(2,5), R(0.6,1.1), i % 2 ? '#eaf6ff' : '#9fd0ee', false, R(1,1.8)); }
+    }
+    swamp.waveT += dt;
+    if (swamp.waveT >= WAVE_LEN) surfaced(false);
+  }
+  // кракен тянет вниз: чем больше щупалец держат и чем битее корпус, тем глубже; отрубил — корабль приподнимается
+  const held = kraken.on && kraken.phase === 'fight';
+  let tgt = 0;
+  if (held) { const g = kraken.tent.filter(tn => tn.st === 'grip').length; tgt = clamp(0.5 + g*0.27 + (1 - ship.hull/100)*0.5, 0, 1.75); }
+  else if (kraken.on && kraken.phase === 'warn') tgt = 0.3;
+  if (ship.sinking > 0) tgt = swamp.kr;
+  swamp.kr += clamp(tgt - swamp.kr, -0.85*dt, 0.22*dt);
+  if (swamp.held && !held && !(ship.sinking > 0)) { if (swamp.kr > 0.5) { surfaced(true); toastL('Корабль всплывает! Вода стекает с бортов', 'good', 2600); } }
+  swamp.held = held;
+  ship.drag = Math.min(DRAG_MAX, swamp.kr + dip);
+  swamp.shed = Math.max(0, swamp.shed - dt/5.5);
+  swamp.wet = ship.drag > 1.1 ? 1 : Math.max(0, swamp.wet - dt/3);
+  drawSwamp(dt);
+}
+function drawSwamp(dt) {
+  awashMesh.visible = ship.drag > 0.7 || swamp.wet > 0.02;
+  fallMesh.visible = swamp.shed > 0.02;
+  if (!awashMesh.visible && !fallMesh.visible) return;
+  shipG.updateMatrixWorld();
+  if (awashMesh.visible) {          // вода на палубе: где волна выше досок, и тонкая плёнка, пока не стекла
+    for (let i = 0; i < AWASH.length; i++) {
+      const [x, z] = AWASH[i]; shipG.localToWorld(_sw.set(x, deckY(z) + 0.03, z));
+      const film = swamp.wet*swamp.wet*(0.1 + 0.07*Math.sin(simT*5 + x*3 + z*2));
+      const th = Math.min(1.4, Math.max(waveH(_sw.x, _sw.z) - _sw.y, film));
+      if (th < 0.04) { awashMesh.setMatrixAt(i, HIDE); continue; }
+      dummy.position.set(_sw.x, _sw.y + th/2, _sw.z); dummy.rotation.set(0, ship.psi, 0); dummy.scale.set(0.45*SHIP_K, th, 0.51*SHIP_K); dummy.updateMatrix();
+      awashMesh.setMatrixAt(i, dummy.matrix);
+      awashMesh.setColorAt(i, pc.set(th < 0.14 && Math.sin(x*7 + z*5 + simT*7) > 0.55 ? '#e6f5ff' : th < 0.4 ? '#3f93c8' : '#216a9c'));
+    }
+    awashMesh.instanceMatrix.needsUpdate = true; awashMesh.instanceColor.needsUpdate = true;
+  }
+  if (fallMesh.visible) {           // потоки с бортов
+    const sh = swamp.shed, rx = -Math.cos(ship.psi), rz = Math.sin(ship.psi), fx = Math.sin(ship.psi), fz = Math.cos(ship.psi);
+    for (let i = 0; i < GUNW.length; i++) {
+      const [x, z, sd] = GUNW[i]; shipG.localToWorld(_sw.set(x*1.04, deckY(z) + 0.2, z));
+      const ox = sd ? -rx*sd*0.12 : -fx*0.12, oz = sd ? -rz*sd*0.12 : -fz*0.12;       // чуть наружу от борта
+      const drop = Math.min(2.6, _sw.y - waveH(_sw.x + ox, _sw.z + oz));
+      for (let j = 0; j < 2; j++) {
+        const h = hash01(i*3 + j*17 + 1), n = i*2 + j;
+        if (drop < 0.1 || hash01(i*5 + j + Math.floor(simT*3 + h*7)*13) > sh + 0.15) { fallMesh.setMatrixAt(n, HIDE); continue; }
+        const run = (simT*(1.5 + h) + h*4 + j*0.5) % 1, len = drop*(0.4 + 0.5*sh), top = _sw.y - (drop - len)*run;
+        const along = (j - 0.5)*0.22*SHIP_K, w = (0.04 + 0.11*sh)*(0.6 + h*0.7);
+        dummy.position.set(_sw.x + ox*(1 + run*2) + fx*along*(sd ? 1 : 0) + rx*along*(sd ? 0 : 1), top - len/2, _sw.z + oz*(1 + run*2) + fz*along*(sd ? 1 : 0) + rz*along*(sd ? 0 : 1));
+        dummy.rotation.set(0, ship.psi, 0); dummy.scale.set(sd ? w*0.6 : w, len, sd ? w : w*0.6); dummy.updateMatrix();
+        fallMesh.setMatrixAt(n, dummy.matrix); fallMesh.setColorAt(n, pc.set(h > 0.5 ? '#eef9ff' : '#a9d8f2'));
+      }
+    }
+    fallMesh.instanceMatrix.needsUpdate = true; fallMesh.instanceColor.needsUpdate = true;
+    for (swamp.drip += dt*70*sh; swamp.drip >= 1; swamp.drip--) {
+      const [x, z, sd] = GUNW[Math.floor(Math.random()*GUNW.length)], w = shipG.localToWorld(_sw.set(x*1.05, deckY(z) + 0.2, z));
+      const vx = sd ? -rx*sd : -fx, vz = sd ? -rz*sd : -fz, v = R(0.4, 1.4);
+      spawn(w.x, w.y, w.z, vx*v + R(-0.2,0.2), R(-0.4,0.6), vz*v + R(-0.2,0.2), R(0.35,0.7), Math.random() < 0.5 ? '#eaf6ff' : '#b7def5', false, R(0.6,1.1));
+      if (Math.random() < 0.35) spawn(w.x + vx*0.5, 0, w.z + vz*0.5, vx*0.9, 0, vz*0.9, R(0.9,1.6), '#eaf6ff', true, R(0.8,1.4));      // пена расходится от борта
+    }
+  }
+}
 function updateShipVisual(dt) {
   // ход по волнам: высота, дифферент и крен
   const f = shipFwd(), r = shipRight();
   const fl = floatHull(ship, ship.x, ship.z, ship.psi, ship.heel, dt, 6.5*SHIP_K/1.6, 3*SHIP_K/1.6);
-  let y = fl.y - Math.min(0.2, ship.cargo.length*0.015) - ship.water*0.002;
+  let y = fl.y - Math.min(0.2, ship.cargo.length*0.015) - ship.water*0.002 - (ship.drag || 0);
   if (ship.sinking > 0) { ship.sinking += dt; y -= ship.sinking*0.7; ship.heel = lerp(ship.heel, 0.5, dt*0.5); }
   shipG.position.set(ship.x, y, ship.z);
   shipG.rotation.set(ship.pitch, ship.psi, ship.sinking > 0 ? ship.heel - ship.roll : fl.lean);
@@ -9752,8 +9862,9 @@ function updateKraken(dt) {
   const inGame = state === 'play' || state === 'pause' || state === 'sinking';
   if (!inGame) { kraken.on = false; krG.visible = false; return; }
   // появление: только у капитана, в сильный шторм, вдали от берега и без боя с пиратом
-  if (!net.client && !kraken.on && state === 'play' && simT > kraken.next && (wind.storm || 0) > 0.55 && !(foe.on && foe.state !== 'flee') && !crew.onLand && !crew.ally
-      && !landAround(ship.x, ship.z, 90) && !portSafe(ship.x, ship.z) && Math.random() < dt/25) startKraken(Math.random() < 0.5 ? 1 : -1);
+  const called = swamp.call; swamp.call = false;
+  if (called && !net.client && !kraken.on && state === 'play' && simT > kraken.next && (wind.storm || 0) > 0.55 && !(foe.on && foe.state !== 'flee') && !crew.onLand && !crew.ally
+      && !landAround(ship.x, ship.z, 90) && !portSafe(ship.x, ship.z)) startKraken(Math.random() < 0.5 ? 1 : -1);
   krG.visible = kraken.on;
   if (!kraken.on) return;
   const K = kraken; K.t += dt;
@@ -9768,7 +9879,7 @@ function updateKraken(dt) {
     if (Math.random() < dt*20) { const a = R(0, 6.28), r = R(3, 7); const w = shipG.localToWorld(_g1.set(K.side*r*0.7 + Math.cos(a), 0, Math.sin(a)*r)); spawn(w.x, waveH(w.x, w.z) + 0.1, w.z, 0, R(0.5,1.5), 0, R(0.5,1), '#2a3d4a', false, R(0.8,1.5)); }
     if (K.t > 4) { K.phase = 'fight'; K.t = 0; K.tent.forEach((tn, i) => { tn.st = 'rise'; tn.t = -i*0.35; tn.hp = 4; }); }
   } else if (K.phase === 'fight') {
-    hy = -1.9 + Math.sin(K.t*0.8)*0.15;
+    hy = -1.9 + Math.sin(K.t*0.8)*0.15 + (ship.drag || 0)/SHIP_K*0.8;
     if (Math.random() < dt*6) { const a = R(0, 6.28); const w = shipG.localToWorld(_g1.set(K.side*6.3 + Math.cos(a)*1.9, 0, Math.sin(a)*1.9)); splash(w.x, w.z, 4); }   // пена вокруг головы
     if (!net.client) {
       const g = K.tent.filter(tn => tn.st === 'grip').length;
@@ -10827,6 +10938,7 @@ function simTick(dt, now, live, running) {
 function frameRest(dt, now, live, running) {
   if (!running) pollPad();
   updateShipVisual(dt);
+  updateSwamp();
   updateBoatVisual(dt);
   updateTreasureVisual(dt);
   updateTavernSpot();
