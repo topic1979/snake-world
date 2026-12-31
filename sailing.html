@@ -1191,9 +1191,10 @@ const OPTS = [
   { k:'mode', label:'РЕЖИМ', vals:['arcade','captain'], names:['АРКАДА','КАПИТАН'],
     desc:['Для новичков. Корабль быстрее и послушнее руля, удары о берег и причал почти не ломают корпус, парус не рвётся, канаты крепче, припасы тратятся медленнее. Рея по умолчанию поворачивается сама. В команде режим выбирает капитан.',
           'Полная физика, как в жизни: ход и поворот без поблажек, удары ломают корпус, шквал рвёт парус, канаты лопаются. Рея по умолчанию только на брасах, без подсказок. В команде режим выбирает капитан.'] },
-  { k:'cam', label:'КАМЕРА', vals:['iso','chase'], names:['ИЗОМЕТРИЯ','ЗА КОРМОЙ'],
+  { k:'cam', label:'КАМЕРА', vals:['iso','chase','third'], names:['ИЗОМЕТРИЯ','ЗА КОРМОЙ','СО СПИНЫ'],
     desc:['Мир под углом, как в змейке. Карта повёрнута так же, как экран.',
-          'Камера всегда смотрит с кормы, нос корабля направлен вверх экрана.'] },
+          'Камера всегда смотрит с кормы, нос корабля направлен вверх экрана.',
+          'Вид от третьего лица: камера за спиной матроса и чуть сверху. ↑ ↓ — идти, ← → — повернуться.'] },
   { k:'assist', label:'РЕЯ', vals:[0,1,2], names:['БЕЗ ПОДСКАЗКИ','ПОДСКАЗКА','САМА'],
     desc:['Брасы тянешь сам, никаких подсказок. Для настоящих морских волков.',
           'Брасы тянешь сам. На компасе пунктиром лучший угол реи, а по кругу цветом курсы: зелёный — ветер несёт хорошо, красный — против ветра не пройти.',
@@ -1226,8 +1227,8 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-36';          // версия: у капитана и гостей должна совпадать
-const QUAL = [{ G:64, maxView:26 }, { G:84, maxView:34 }, { G:108, maxView:44 }];
+const BUILD = '26.12-37';          // версия: у капитана и гостей должна совпадать
+const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -1419,7 +1420,7 @@ var FP_FOV = 60;
 const fpCam = new T.PerspectiveCamera(60, 1, 0.1, 700);
 const lowCam = new T.PerspectiveCamera(45, 1, 0.3, 1600);   // низкий наклон: корабль чуть сзади, парус и горизонт   // вид от первого лица у пушки
 let viewCam = camera, fpOn = false, helmFpWas = false;
-let viewSize = TOUCH ? 23 : 30, viewMul = 1;
+let viewSize = TOUCH ? 28 : 40, viewMul = 1;
 function applyCam() {
   const a = innerWidth / innerHeight, vs = viewSize*viewMul;
   camera.left = -vs*a/2; camera.right = vs*a/2; camera.top = vs/2; camera.bottom = -vs/2;
@@ -1868,7 +1869,7 @@ if (FAR_WAVES) farSea.material.onBeforeCompile = sh => {
   sh.fragmentShader = `varying vec3 vWp; uniform float uT, uAmp, uDir, uSw, uSt; uniform vec2 uC;
 float fwh(vec2 p) {
   vec2 d1 = vec2(sin(uDir), cos(uDir)), d2 = vec2(sin(uDir + 0.7), cos(uDir + 0.7)), d3 = vec2(sin(uDir - 0.9), cos(uDir - 0.9));
-  return uAmp * (0.55*sin(0.33*dot(p, d1) - 1.5*uT) + 0.3*sin(0.57*dot(p, d2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p, d3) - 2.9*uT + 0.4)) + uSw*sin(0.12*dot(p, d1) - 0.5*uT);
+  return uAmp * (0.55*sin(0.33*dot(p, d1) - 1.5*uT) + 0.3*sin(0.57*dot(p, d2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p, d3) - 2.9*uT + 0.4)) + uSw*(sin(0.12*dot(p, d1) - 0.5*uT) + 0.4*sin(0.15*dot(p, d3) - 0.65*uT));
 }
 float qh(vec2 c) { return floor(fwh(c)/0.1 + 0.5)*0.1; }
 ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
@@ -1965,8 +1966,8 @@ function updateWind(dt) {
   const stormT = wind.squall > 0 ? 1 : 0;
   wind.storm += clamp(stormT - wind.storm, -dt*0.12, dt*0.12);
   wind.str = wind.base*(1 - env.fog*0.35) + wind.gust + env.rain*0.12 + wind.storm*0.7;   // в тумане штиль, в дождь свежеет
-  wind.waveDir += clamp(angDiff(wind.waveDir, wind.th), -0.03*dt, 0.03*dt);
-  wind.amp = 0.12 + 0.22*wind.str + wind.storm*0.18;
+  // направление волн не крутим: фаза считается от угла мира, и даже медленный поворот разгонял всё море
+  wind.amp = 0.2 + wind.storm*0.22;                    // вне шторма море всегда одинаково спокойное
 }
 // небо, свет, туман и фонари: зависят от времени суток и погоды. Каждый кадр, у всех игроков
 const SKY_DUSK = new T.Color('#f3a36e'), SKY_NIGHT = new T.Color('#16233f'), FOG_COL = new T.Color('#b9c4cc'), WHITE = new T.Color('#ffffff');
@@ -2018,12 +2019,13 @@ function applySky(dt = 0) {
 let simT = 0;
 // по его слову 27.12: волны и пятна не несутся навстречу — фаза медленнее; в шторм поверх идёт длинная высокая зыбь
 const WAVE_SLOW = 0.55;
-const swellAmp = () => 1.7*clamp(wind.storm, 0, 1) + 0.25*clamp(wind.str - 1, 0, 1);   // в шторм — высокие длинные волны, корабль на них взлетает и падает
+const swellAmp = () => 2.2*clamp(wind.storm, 0, 1);   // в шторм — высокие длинные волны, корабль на них взлетает и падает
 // волна «для корпуса»: длинные составляющие без мелкой ряби — корпус не дрожит на коротких волнах
 function waveHull(x, z, t = simT) {
   t *= WAVE_SLOW;
   const c1 = Math.sin(wind.waveDir), s1 = Math.cos(wind.waveDir), c2 = Math.sin(wind.waveDir+0.7), s2 = Math.cos(wind.waveDir+0.7);
-  return wind.amp*(0.55*Math.sin(0.33*(x*c1+z*s1) - 1.5*t) + 0.12*Math.sin(0.57*(x*c2+z*s2) - 2.1*t + 1.3)) + swellAmp()*Math.sin(0.12*(x*c1+z*s1) - 0.5*t);
+  const c3 = Math.sin(wind.waveDir-0.9), s3 = Math.cos(wind.waveDir-0.9);
+  return wind.amp*(0.55*Math.sin(0.33*(x*c1+z*s1) - 1.5*t) + 0.12*Math.sin(0.57*(x*c2+z*s2) - 2.1*t + 1.3)) + swellAmp()*(Math.sin(0.12*(x*c1+z*s1) - 0.5*t) + 0.4*Math.sin(0.15*(x*c3+z*s3) - 0.65*t));
 }
 function waveH(x, z, t = simT) {
   t *= WAVE_SLOW;
@@ -2031,7 +2033,7 @@ function waveH(x, z, t = simT) {
   const c2 = Math.sin(wind.waveDir+0.7), s2 = Math.cos(wind.waveDir+0.7);
   const c3 = Math.sin(wind.waveDir-0.9), s3 = Math.cos(wind.waveDir-0.9);
   return wind.amp * (0.55*Math.sin(0.33*(x*c1+z*s1) - 1.5*t) + 0.3*Math.sin(0.57*(x*c2+z*s2) - 2.1*t + 1.3) + 0.15*Math.sin(1.05*(x*c3+z*s3) - 2.9*t + 0.4))
-    + swellAmp()*Math.sin(0.12*(x*c1+z*s1) - 0.5*t);
+    + swellAmp()*(Math.sin(0.12*(x*c1+z*s1) - 0.5*t) + 0.4*Math.sin(0.15*(x*c3+z*s3) - 0.65*t));
 }
 const DEEP = new T.Color('#2d7ac0'), SHALLOW = new T.Color('#43c2d0'), FOAM = new T.Color('#eaf6ff'), DEEP_ST = new T.Color('#1f4f78');
 const wc = new T.Color(), deepNow = new T.Color();
@@ -2052,7 +2054,7 @@ const hwMesh = (() => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
       uniform float uT, uAmp, uDir, uK, uSpd, uSw, uSt; uniform vec3 uShip, uDeep; attribute vec2 aIn; varying vec3 vWC;
       float waveH(vec2 p){ vec2 c1 = vec2(sin(uDir), cos(uDir)), c2 = vec2(sin(uDir+0.7), cos(uDir+0.7)), c3 = vec2(sin(uDir-0.9), cos(uDir-0.9));
-        return uAmp*(0.55*sin(0.33*dot(p,c1) - 1.5*uT) + 0.3*sin(0.57*dot(p,c2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p,c3) - 2.9*uT + 0.4)) + uSw*sin(0.12*dot(p,c1) - 0.5*uT); }
+        return uAmp*(0.55*sin(0.33*dot(p,c1) - 1.5*uT) + 0.3*sin(0.57*dot(p,c2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p,c3) - 2.9*uT + 0.4)) + uSw*(sin(0.12*dot(p,c1) - 0.5*uT) + 0.4*sin(0.15*dot(p,c3) - 0.65*uT)); }
       float prof(float t){ return t > 0.6 ? sqrt(max(0.0, 1.0 - pow((t-0.6)/0.42, 2.0))) : (t < 0.1 ? 0.78 + max(0.0,t)/0.1*0.22 : 1.0); }
       float hsh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
       float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -2163,7 +2165,7 @@ function setFade(mat, op) {
   mat.opacity = tr ? op : 1;
 }
 function applyZoomFade(dt, gunFp) {
-  const vs = viewSize*viewMul, want = state === 'menu' ? 0 : clamp((22 - vs)/10, 0, 1);
+  const vs = viewSize*viewMul, want = state === 'menu' ? 0 : tpOn ? 1 : clamp((22 - vs)/10, 0, 1);
   zoomFade += (want - zoomFade) * Math.min(1, dt*6);
   setFade(cloudMesh.material, lerp(0.55, 0.28, zoomFade));   // облака полупрозрачные всегда, вблизи ещё прозрачнее
   const sk = gunFp ? 0 : zoomFade;
@@ -2533,7 +2535,7 @@ function PPL_EXTRA() {
     // деревянная нога: ремень под коленом, точёная деревяшка
     peg: pplBoxes([[0.165,0.04,0.175, '#4a2f1c', 0,-0.2,0], [0.09,0.05,0.09, '#7a5432', 0,-0.245,0], [0.065,0.12,0.065, '#8a5a34', 0,-0.32,0], [0.05,0.03,0.05, '#3a2616', 0,-0.39,0]], 1),
     // костыль, если ноги нет совсем
-    crutch: pplBoxes([[0.04,0.74,0.04, '#8a5a34', 0.08,-0.36,0.04], [0.05,0.04,0.17, '#6b4226', 0.08,0.02,0.04], [0.04,0.04,0.1, '#6b4226', 0.08,-0.33,0.08], [0.05,0.03,0.05, '#3a2616', 0.08,-0.72,0.04]], 1),
+    crutch: pplBoxes([[0.04,0.74,0.04, '#8a5a34', -0.08,-0.36,0.04], [0.05,0.04,0.17, '#6b4226', -0.08,0.02,0.04], [0.04,0.04,0.1, '#6b4226', -0.08,-0.33,0.08], [0.05,0.03,0.05, '#3a2616', -0.08,-0.72,0.04]], 1),
   };
   return PPL_X;
 }
@@ -2603,7 +2605,7 @@ function buildSailor(parent = shipG, look = {}) {
   }
   const armWrap = add(X.armWrap, PPL_MAT, 0,-0.2,0, armL); armWrap.visible = false;
   const hook = add(X.hook, PPL_MAT, 0,0,0, armL); hook.visible = false;
-  const crutch = add(X.crutch, PPL_MAT, 0,0,0, armL); crutch.visible = false;
+  const crutch = add(X.crutch, PPL_MAT, 0,0,0, armR); crutch.visible = false;
   const peg = add(X.peg, PPL_MAT, 0,0,0, legR); peg.visible = false;
   if (GEO.legD) { add(GEO.legD, PPL_MAT, 0,0,0, legL); add(GEO.legD, PPL_MAT, -0.02,0.1,0, legR); }
   // сабля в правой руке (видна в бою)
@@ -3824,7 +3826,7 @@ function drawMini() {
   line(g, 13 + ux*8, 13 + uz*8, 13 + ux*4 - uz*3, 13 + uz*4 + ux*3, '#8fd3ff', 1);
   line(g, 13 + ux*8, 13 + uz*8, 13 + ux*4 + uz*3, 13 + uz*4 - ux*3, '#8fd3ff', 1);
   mm.classList.toggle('flat', S.cam !== 'iso');
-  mm.style.transform = S.cam !== 'iso' ? 'rotate(' + (ship.psi - Math.PI).toFixed(3) + 'rad)' : '';
+  mm.style.transform = S.cam !== 'iso' ? 'rotate(' + ((tpOn ? camTpYaw : ship.psi) - Math.PI).toFixed(3) + 'rad)' : '';
 }
 
 // ================= Звук =================
@@ -4038,7 +4040,7 @@ addEventListener('keydown', e => {
   if (c === 'KeyV' && !e.repeat) portSupply();
   if (c === 'KeyC' && !e.repeat && crew.nest) { toggleScope(); return; }
   if (c === 'KeyV' && !e.repeat) { toggleWalkFp(); return; }
-  if (c === 'KeyC' && !e.repeat) { lookYaw = 0; S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); }
+  if (c === 'KeyC' && !e.repeat) { nextCam(); }
   if (c === 'KeyR' && !e.repeat) { openBots(); return; }
   if (c === 'KeyN' && !e.repeat) { toggleBigMap(); return; }
   if (c === 'KeyT' && !e.repeat) { toggleFF(); return; }
@@ -4076,7 +4078,7 @@ pressHold($('tAct'), () => interact());
 pressHold($('tPause'), null, () => { togglePause(); if (isMenuState()) { const ov = $('overlay'); ov.style.pointerEvents = 'none'; setTimeout(() => ov.style.pointerEvents = '', 450); } });   // МЕНЮ: открывается, когда отпустишь палец, и тот же тап не жмёт кнопку меню
 pressHold($('tZoomIn'), () => zoomBy(0.8)); pressHold($('tZoomOut'), () => zoomBy(1.25));
 pressHold($('tTiltU'), () => tiltBy(4)); pressHold($('tTiltD'), () => tiltBy(-4));
-pressHold($('tCam'), () => { if (crew.nest) { toggleScope(); return; } lookYaw = 0; S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); });
+pressHold($('tCam'), () => { if (crew.nest) { toggleScope(); return; } nextCam(); });
 
 // ---------- Экранные джойстики ----------
 // Левый — ходьба и работа на постах (как кнопки ▲◀▶▼), правый — у пушки наводит ствол и крутит взгляд, в остальное время вертит камеру и приближает.
@@ -4494,10 +4496,11 @@ function updateCrew(dt, frozen = false) {
     if (U || Rr || am > 0.22) {
       // стрелки — по экрану, переводим в систему координат корабля; стик — с плавной скоростью
       // от первого лица: ↑/↓ — вперёд и назад туда, куда смотришь, ←/→ — повернуться
-      if (walkFp) fpWalkYaw -= (am > 0.22 ? input.mx : Rr)*dt*2.4;
-      const cy = (walkFp ? fpWalkYaw + Math.PI : camYaw) + (drunkT > 0 ? Math.sin(simT*2.3)*0.6*Math.min(1, drunkT/8) : 0);   // после рома ноги заплетаются
-      const aU = am > 0.22 ? input.my : U, aR = walkFp ? 0 : am > 0.22 ? input.mx : Rr, spd = am > 0.22 ? clamp((am - 0.22)/0.6, 0.35, 1) : 1;
-      if (walkFp && !aU) { crew.moving = false; crew.lmx = 0; } else {
+      const tank = walkFp || tpOn;          // глазами или со спины: ← → поворачивают, ↑ ↓ идут
+      if (tank) fpWalkYaw -= (am > 0.22 ? input.mx : Rr)*dt*2.4;
+      const cy = (tank ? fpWalkYaw + Math.PI : camYaw) + (drunkT > 0 ? Math.sin(simT*2.3)*0.6*Math.min(1, drunkT/8) : 0);   // после рома ноги заплетаются
+      const aU = am > 0.22 ? input.my : U, aR = tank ? 0 : am > 0.22 ? input.mx : Rr, spd = am > 0.22 ? clamp((am - 0.22)/0.6, 0.35, 1) : 1;
+      if (tank && !aU) { crew.moving = false; crew.lmx = 0; } else {
       const wx = -Math.sin(cy)*aU + Math.cos(cy)*aR, wz = -Math.cos(cy)*aU - Math.sin(cy)*aR;
       const psi = crew.onFoe ? foe.psi : ship.psi;
       const wl = Math.hypot(wx, wz) || 1, c = Math.cos(psi), sn = Math.sin(psi);
@@ -5322,9 +5325,15 @@ function foeLvlNote() { if (foe.on && foe.known) toastL(foeStrengthText(), foeTi
 const lookoutOn = () => crew.nest || bots.some(b => b.role.id === 'look') || [...net.mates.values()].some(m => m.sk === 'mast' && m.climb > 0.97);
 const identDist = () => (lookoutOn() ? 140 : 70) * visK();
 // подзорная труба впередсмотрящего: включается на марсе (C, кнопка ТРУБА, на геймпаде — кнопка камеры)
+var tpOn = false, camTpYaw = 0, camTy = 0;
 var scopeOn = false, scopeYaw = 0, scopeYawT = 0, scopePitch = -0.027, scopePitchT = -0.027, walkFp = false, fpWalkYaw = 0;
 // вид от первого лица — продолжение зума: приблизь камеру до упора, и смотришь глазами матроса; отдали — обычная камера
 function toggleWalkFp() { viewSize = walkFp ? 10 : ZOOM_MIN; resize(); }
+// C по кругу: изометрия → за кормой → со спины матроса
+function nextCam() {
+  lookYaw = 0; S.cam = S.cam === 'iso' ? 'chase' : S.cam === 'chase' ? 'third' : 'iso'; saveSettings();
+  toastL('Камера: ' + (S.cam === 'iso' ? 'изометрия' : S.cam === 'chase' ? 'за кормой' : 'со спины матроса'), '', 1200);
+}
 function setWalkFp(on) {
   walkFp = on; document.body.classList.toggle('walkfp', on);
   if (on) { sailor.g.getWorldDirection(_fe); fpWalkYaw = Math.atan2(_fe.x, _fe.z); toastL('Глазами матроса: ↑ ↓ — идти, ← → — повернуться. Отдали камеру, чтобы вернуться', '', 2600); }
@@ -5467,17 +5476,17 @@ function applyLimbLook(mod, code) {
   mod.lbCode = code;
   const leg = code % 3, arm = Math.floor(code/3) % 3, eye = Math.floor(code/9) % 2, wr = Math.floor(code/18) % 2, lm = mod.legR.children[0], am = mod.armL.children[0];
   if (mod.patch) { mod.patch.visible = !!eye; mod.headWrap.visible = !!wr && !mod.cap.visible; mod.armWrap.visible = !!wr && arm === 0; mod.legWrap.visible = !!wr; }
-  mod.legR.visible = leg !== 1; mod.armL.visible = arm !== 1;
+  mod.legR.visible = true; mod.armL.visible = arm !== 1;
   if (mod.peg) {
     // деревянная нога: штанина до колена, ниже деревяшка; крюк: рука в рукаве, вместо кисти крюк; без ноги — костыль
-    lm.scale.y = leg === 2 ? 0.5 : 1; lm.position.y = leg === 2 ? -0.1 : -0.2; mod.peg.visible = leg === 2;
-    mod.hook.visible = arm === 2; mod.crutch.visible = leg === 1 && arm !== 1;
+    lm.scale.y = leg ? 0.5 : 1; lm.position.y = leg ? -0.1 : -0.2; mod.peg.visible = leg > 0;
+    for (const c of mod.legR.children) if (c !== lm && c !== mod.peg && c !== mod.legWrap) c.visible = !leg;    // сапога на деревяшке нет
+    mod.hook.visible = arm === 2; mod.crutch.visible = leg === 1;
   } else {
     if (!mod.legMat) { mod.legMat = lm.material; mod.armMat = am.material; }
     lm.material = leg === 2 ? PEG_MAT : mod.legMat; lm.scale.set(leg === 2 ? 0.45 : 1, 1, leg === 2 ? 0.45 : 1);
     am.material = arm === 2 ? HOOK_MAT : mod.armMat; am.scale.set(arm === 2 ? 0.4 : 1, 1, arm === 2 ? 0.4 : 1);
   }
-  mod.legR.children[1].visible = leg !== 2;                         // на деревяшке нет сапога
   mod.armL.children[2].visible = arm !== 2;                         // у крюка нет кисти
 }
 function playerHit(b, res) {
@@ -6050,6 +6059,67 @@ function allyFree(des, maxD) {
   return des;
 }
 const allyWind = psi => Math.max(0.5, windFactor(psi));     // бот-капитан ловко лавирует
+// ---------- флагман ошвартовался — бриг сам встаёт с другой стороны того же причала ----------
+const turnTo = (a, b, k) => a + clamp(angDiff(a, b), -k, k);
+function allyBerth(p) {
+  const sd = (ship.x - p.o.x)*p.perp.x + (ship.z - p.o.z)*p.perp.z > 0 ? 1 : -1;
+  const b = PIER.W/2 + 2.22*SHIP_K + 0.35, at = p.local(MOOR_A, -sd*b);
+  return { p, sd, b, x:at.x, z:at.z, psi:Math.cos(ship.psi - p.ang) >= 0 ? p.ang : p.ang + Math.PI };
+}
+// план захода: выйти за конец причала (не пересекая флагман), развернуться и встать к стенке
+function allyDockPlan(p) {
+  if (Math.hypot(ally.x - p.o.x, ally.z - p.o.z) > 95) return null;          // ещё далеко: сначала идёт на рейд
+  const k = allyBerth(p), far = PIER.L + 18;
+  const a = (ally.x - p.o.x)*p.d.x + (ally.z - p.o.z)*p.d.z, c = (ally.x - p.o.x)*p.perp.x + (ally.z - p.o.z)*p.perp.z;
+  k.wps = [];
+  if (a < far - 6 && c*k.sd > 0) k.wps.push(p.local(far, k.sd*Math.max(18, Math.abs(c))));
+  k.wps.push(p.local(far, -k.sd*k.b));
+  let q = ally;
+  for (const w of k.wps.concat([k])) {                                          // весь путь — по воде
+    for (let t = 1; t <= 12; t++) if (lvlAt(q.x + (w.x - q.x)*t/12, q.z + (w.z - q.z)*t/12) > 0) return null;
+    q = w;
+  }
+  k.phase = 'in';
+  return k;
+}
+function allyAuto(dt, en) {
+  if (ally.human || ally.order === 'hold') { ally.dock = null; return false; }
+  const want = ally.order === 'follow' && !en ? mooredAt() : null;
+  let k = ally.dock;
+  if (k && k.phase !== 'out') {
+    // бриг отчаливает, когда флагман ушёл далеко, заходит на его место или встал по-другому
+    const off = Math.hypot(ship.x - k.x, ship.z - k.z);
+    const stay = want ? k.p === want && ((ship.x - k.p.o.x)*k.p.perp.x + (ship.z - k.p.o.z)*k.p.perp.z)*k.sd > 0
+      : !en && ally.order === 'follow' && off > 9 && off < 45;
+    if (!stay) { k.phase = 'out'; k.wps = [k.p.local(PIER.L + 18, -k.sd*k.b)]; }
+  }
+  if (want && (!k || k.phase === 'out')) { const n = allyDockPlan(want); if (n) k = ally.dock = n; }
+  if (!k) return false;
+  let tx = k.x, tz = k.z, spd = 0;
+  if (k.wps.length) { tx = k.wps[0].x; tz = k.wps[0].z; }
+  const dx = tx - ally.x, dz = tz - ally.z, d = Math.hypot(dx, dz);
+  if (k.wps.length) {
+    if (d < (k.wps.length > 1 ? 1.2 : 0.2)) k.wps.shift();
+    else {
+      const des = Math.atan2(dx, dz);
+      const a = (ally.x - k.p.o.x)*k.p.d.x + (ally.z - k.p.o.z)*k.p.d.z, c = (ally.x - k.p.o.x)*k.p.perp.x + (ally.z - k.p.o.z)*k.p.perp.z;
+      const atWall = a < PIER.L + 11 && Math.abs(c) < k.b + 2;                    // вдоль стенки отходит не поворачиваясь: иначе нос заденет причал
+      if (!atWall) ally.psi = turnTo(ally.psi, des, 0.9*dt);
+      spd = Math.min(3.2, 0.8 + d*0.2)*(!atWall && Math.abs(angDiff(ally.psi, des)) > 1 ? 0.4 : 1);
+    }
+  } else if (k.phase === 'out') { ally.dock = null; return false; }
+  else if (k.phase === 'in') {
+    if (Math.abs(angDiff(ally.psi, k.psi)) > 0.04) ally.psi = turnTo(ally.psi, k.psi, 0.8*dt);    // разворот за концом причала
+    else if (d > 0.15) spd = Math.min(2.6, 0.5 + d*0.18);
+    else { k.phase = 'moored'; sfx('clunk'); toast(allyName() + ' пришвартовался с другой стороны причала', 'good', 2400); }
+  }
+  if (k.phase === 'moored') { ally.x = k.x; ally.z = k.z; ally.psi = k.psi; }
+  const step = Math.min(d, spd*dt);
+  if (step > 0) { ally.x += dx/d*step; ally.z += dz/d*step; }
+  ally.vx = ally.vz = 0; ally.tgtSpd = spd; ally.desPsi = ally.psi; ally.st = spd > 0.05 ? 'sail' : 'anchor';
+  if (ally.hull < 60) ally.hull = Math.min(60, ally.hull + dt*0.25);
+  return true;
+}
 // место в строю: в стороне от флагмана (ALLY_SIDE) и чуть позади, с того борта, где бриг уже идёт
 const ALLY_SIDE = 36, ALLY_BACK = 14;
 function allySlot() {
@@ -6085,7 +6155,7 @@ function spawnAlly(x, z, psi, name, hull, sail, order, cargo, side) {
   Object.assign(ally, { on:true, x, z, psi, vx:0, vz:0, hull, sail, area:0, heel:0, roll:0, pitch:0, yard:0, sink:0, st:'anchor',
     order: ALLY_ORD.includes(order) ? order : 'follow', name: ALLY_NAMES.includes(name) ? name : ALLY_NAMES[0], cargo:(cargo || []).filter(g => GOODS[g]).slice(0, ALLY_CAP),
     reload:[0, 0], salvo:[], desPsi:psi, tgtSpd:0, stuck:0, side:side === -1 ? -1 : 1, sailT:0.8, rud:0, ctrlId:'', human:false,
-    progT:0, progD:1e9, stuckN:0, dT:0, freeT:0, hitT:0, groundT:0 });
+    progT:0, progD:1e9, stuckN:0, dT:0, freeT:0, hitT:0, groundT:0, dock:null, auto:false, atRoad:false });
   allyGuns.forEach(g => g.recoil = 0);
   allyLook(); allyG.visible = true;
 }
@@ -6265,6 +6335,8 @@ function updateAlly(dt) {
   ally.human = !!ctrl;
   const vmax = 3.4*clamp(wind.str/0.7, 0.75, 1.3)*MP().spd*(0.4 + 0.6*ally.sail/100);
   const en = allyEnemy(), dS = Math.hypot(ship.x - ally.x, ship.z - ally.z);
+  ally.auto = allyAuto(dt, en);
+  if (ally.auto) return;
   if (ctrl) {
     const fresh = ctrl === crew || performance.now() - ctrl.tp < 700;
     const U = fresh ? (ctrl.U || 0) : 0, Rr = fresh ? (ctrl.Rr || 0) : 0;
@@ -6295,7 +6367,9 @@ function updateAlly(dt) {
       const flagSp = Math.hypot(ship.u, ship.v);
       let port = mooredAt();
       const near = ally.atRoad ? 105 : 90;      // с запасом, чтобы на границе не метался туда-сюда
-      if (!port) port = PORTS.find(p => Math.hypot(ship.x - p.o.x, ship.z - p.o.z) < near) || null;
+      // на рейд — только когда флагман идёт К порту или топчется рядом; уходящего догоняет сразу
+      if (!port) port = PORTS.find(p => Math.hypot(ship.x - p.o.x, ship.z - p.o.z) < near &&
+        (flagSp < 0.9 || (p.o.x - ship.x)*(Math.sin(ship.psi)*ship.u - Math.cos(ship.psi)*ship.v) + (p.o.z - ship.z)*(Math.cos(ship.psi)*ship.u + Math.sin(ship.psi)*ship.v) > 0)) || null;
       const anc = port ? anchorageOf(port) : null;
       ally.atRoad = !!anc;
       let tx, tz;
@@ -6348,6 +6422,7 @@ function updateAlly(dt) {
 function allyStep(dt) {
   if (!ally.on) return;
   const sinking = ally.st === 'sinking';
+  if (ally.auto && !sinking) return;              // швартуется и стоит у причала сам
   let sw = Math.sin(ally.psi), cw = Math.cos(ally.psi);
   let u = ally.vx*sw + ally.vz*cw, l = -ally.vx*cw + ally.vz*sw;
   if (!sinking) {
@@ -6401,7 +6476,16 @@ function allyCollide() {
   }
 }
 // ---------- Картинка ----------
+const allyLines = [0, 1].map(() => { const m = new T.Mesh(box(0.09, 0.09, 1), lam(null, '#c8a46a')); m.visible = false; scene.add(m); return m; });
 function updateAllyVisual(dt) {
+  const dk = ally.on && ally.auto && ally.dock && ally.dock.phase === 'moored' ? ally.dock : null;
+  allyLines.forEach((m, i) => {
+    m.visible = !!dk; if (!dk) return;
+    const z = (i ? -5.2 : 5.2)*SHIP_K, fx = Math.sin(ally.psi), fz = Math.cos(ally.psi);
+    const ax = ally.x + fx*z + dk.p.perp.x*dk.sd*1.7*SHIP_K, az = ally.z + fz*z + dk.p.perp.z*dk.sd*1.7*SHIP_K, ay = allyG.position.y + 1.3*SHIP_K;
+    const e = dk.p.local(MOOR_A + z*(fx*dk.p.d.x + fz*dk.p.d.z >= 0 ? 0.8 : -0.8), -dk.sd*(PIER.W/2 - 0.2)), ey = PIER.deckY + 0.2;
+    m.position.set((ax + e.x)/2, (ay + ey)/2, (az + e.z)/2); m.lookAt(e.x, ey, e.z); m.scale.z = Math.hypot(e.x - ax, ey - ay, e.z - az);
+  });
   if (!ally.on) { if (allyG.visible) allyG.visible = false; return; }
   allyG.visible = true;
   const f = { x:Math.sin(ally.psi), z:Math.cos(ally.psi) }, r = { x:-Math.cos(ally.psi), z:Math.sin(ally.psi) };
@@ -6435,6 +6519,7 @@ function updateAllyVisual(dt) {
 }
 function allyStatusText() {
   if (ally.st === 'sinking') return 'ТОНЕТ';
+  if (ally.dock && ally.auto) return ally.dock.phase === 'moored' ? 'ПРИШВАРТОВАН' : ally.dock.phase === 'in' ? 'ШВАРТУЕТСЯ' : 'ОТХОДИТ';
   if (ally.ctrlId) return 'НА МОСТИКЕ: ' + ctrlNick(ally.ctrlId);
   if (ally.st === 'fight') return 'В БОЮ';
   if (ally.order === 'follow' && ally.st === 'anchor') return 'ЖДЁТ' + (allyTradeSpot() ? ' НА РЕЙДЕ' : '');
@@ -6918,7 +7003,7 @@ function captureBind(gp, axesOnly) {
 }
 const padHit = {
   act: () => interact(), port: () => { if (mooredState().p) portPadSet(true); else portKey(); }, ammo: () => { if (mooredState().p) portAmmo(); else tipsToggle(); }, repair: () => { if (!gunFireKey()) portRepair(); }, supply: () => portSupply(), map: () => toggleBigMap(), flag: () => cycleFlag(),
-  cam: () => { S.cam = S.cam === 'iso' ? 'chase' : 'iso'; saveSettings(); toastL(S.cam === 'iso' ? 'Камера: изометрия' : 'Камера: за кормой', '', 1200); },
+  cam: () => nextCam(),
   zin: () => zoomBy(0.85), zout: () => zoomBy(1.18), pause: () => togglePause(), pistol: () => pistolKey(),
 };
 padHit.cam = (f => () => { if (crew.nest) { toggleScope(); return; } lookYaw = 0; f(); })(padHit.cam);
@@ -10616,6 +10701,10 @@ function frameRest(dt, now, live, running) {
   if (helmFp && !helmFpWas) toastL('Вид от рулевого. Отдали камеру колесом или −, чтобы вернуться', '', 2400);
   helmFpWas = helmFp;
   fpOn = (!!gunSt || helmFp || scopeFp || walkFpOn) && (state === 'play' || state === 'pause');
+  // со спины: третье лицо, камера за матросом и чуть сверху
+  const tp = S.cam === 'third' && inGame && state !== 'sinking' && !gunSt && !scopeFp && !helmFp && !walkFpOn && !crew.ally && !crew.dive;
+  if (tp && !tpOn) { sailor.g.getWorldDirection(_fe); fpWalkYaw = camTpYaw = Math.atan2(_fe.x, _fe.z); }
+  tpOn = tp;
   if (walkFpOn && !scopeFp && !gunSt) {
     // от первого лица: глаза матроса, ходишь по палубе и по берегу
     sailor.g.getWorldPosition(_fe); _fe.y += 0.92;
@@ -10663,11 +10752,18 @@ function frameRest(dt, now, live, running) {
     const fc = Math.cos(fpLook), fs = Math.sin(fpLook), lhx = br.hx*fc - br.hz*fs, lhz = br.hx*fs + br.hz*fc;   // правый стик — посмотреть в сторону
     fpCam.lookAt(_fe.x + lhx*Math.cos(pitch)*10, _fe.y + Math.sin(pitch)*10, _fe.z + lhz*Math.cos(pitch)*10);
     ftx = _fe.x + br.hx*14; ftz = _fe.z + br.hz*14;    // волны, тени и тучи — вокруг того, куда смотрим
+  } else if (tp) {
+    if (crew.st) { sailor.g.getWorldDirection(_fe); fpWalkYaw = Math.atan2(_fe.x, _fe.z); }
+    camTpYaw += angDiff(camTpYaw, fpWalkYaw + lookYaw)*Math.min(1, dt*6);
+    sailor.g.getWorldPosition(_fe); _fe.y += 0.8;
+    const d = clamp(viewSize*0.2, 3.2, 14), pt = clamp(S.tilt - 24, 10, 70)*Math.PI/180;      // − дальше, [ ] выше и ниже
+    fpCam.position.set(_fe.x - Math.sin(camTpYaw)*d*Math.cos(pt), _fe.y + d*Math.sin(pt), _fe.z - Math.cos(camTpYaw)*d*Math.cos(pt));
+    fpCam.lookAt(_fe);
   }
   sailor.g.visible = !fpOn && !crew.ally && !crew.dive;
   if (shipParts.wheel.userData.mat) setFade(shipParts.wheel.userData.mat, helmFp ? 0.45 : 1);     // штурвал не закрывает море рулевому
   const lowOn = !fpOn && (state === 'play' || state === 'pause') && camTilt < TILT_PERSP;
-  viewCam = fpOn ? fpCam : lowOn ? lowCam : camera;
+  viewCam = fpOn || tpOn ? fpCam : lowOn ? lowCam : camera;
   const followK = fpOn ? 1 : Math.min(1, dt*(crew.moving ? 5 : 3));
   camPos.x += (ftx - camPos.x) * followK;
   camPos.z += (ftz - camPos.z) * followK;
@@ -10677,11 +10773,15 @@ function frameRest(dt, now, live, running) {
   // наклон круче (≈47°) и картинка чуть ниже центра: высокие мачты бригантины и фрегата не прячутся под верхнее меню
   camTilt += (tiltWant() - camTilt) * Math.min(1, dt*5);
   const tr = camTilt*Math.PI/180, CR = 41.24;            // наклон камеры: ↑ сверху, ↓ ниже — корабль чуть сзади, с парусом и горизонтом
-  const cy = camYaw + menuSpin, dist = CR*Math.cos(tr), camH = CR*Math.sin(tr), lift = state === 'play' || state === 'pause' ? viewSize*viewMul*0.17*Math.min(1, Math.sin(tr)/0.73) : 0;
-  camera.position.set(camPos.x + Math.sin(cy)*dist + sx, camH + lift, camPos.z + Math.cos(cy)*dist + sz);
-  camera.lookAt(camPos.x + sx, lift, camPos.z + sz);
+  const cy = camYaw + menuSpin, dist = CR*Math.cos(tr), camH = CR*Math.sin(tr);
+  let wantTy = 0;                                        // камера целится в самого матроса: он в центре, корабль ниже
+  if (inGame && crew.ally && ally.on) wantTy = 2.2;
+  else if (inGame) { sailor.g.getWorldPosition(_q); wantTy = _q.y + 0.7; }
+  camTy += (wantTy - camTy)*Math.min(1, dt*3);
+  camera.position.set(camPos.x + Math.sin(cy)*dist + sx, camH + camTy, camPos.z + Math.cos(cy)*dist + sz);
+  camera.lookAt(camPos.x + sx, camTy, camPos.z + sz);
   if (camTilt < TILT_PERSP) {      // ниже 32° — перспектива: видно горизонт
-    const vs = viewSize*viewMul, d = vs*1.21, ty = Math.min(4.5, vs*0.12);
+    const vs = viewSize*viewMul, d = vs*1.45, ty = camTy;
     lowCam.position.set(camPos.x + Math.sin(cy)*Math.cos(tr)*d + sx, ty + Math.sin(tr)*d, camPos.z + Math.cos(cy)*Math.cos(tr)*d + sz);
     lowCam.lookAt(camPos.x + sx, ty, camPos.z + sz); lowCam.updateMatrixWorld();
   }
