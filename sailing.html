@@ -1232,7 +1232,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-38';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-39';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -1865,12 +1865,15 @@ buildWater();
 // дальнее море за краем воксельной сетки
 // дальнее море рисует видеокарта: те же клетки по метру, та же формула волн, оттенки, пена на гребнях и тёмные ступеньки,
 // поэтому за краем воксельной сетки нет плоского «квадрата»; совсем далеко рябь мягко сглаживается
-const farUni = { uT:{ value:0 }, uAmp:{ value:0.25 }, uDir:{ value:0 }, uC:{ value:new T.Vector2() }, uSw:{ value:0 }, uSt:{ value:0 } };
+const farUni = { uT:{ value:0 }, uAmp:{ value:0.25 }, uDir:{ value:0 }, uC:{ value:new T.Vector2() }, uSw:{ value:0 }, uSt:{ value:0 }, uGrid:{ value:new T.Vector4() } };
 const farSea = new T.Mesh(new T.PlaneGeometry(WS*3, WS*3), new T.MeshLambertMaterial({ color:'#2a6fae' }));
 const FAR_WAVES = !(TOUCH && !TAB);          // на телефоне всё видно и так — там дальнее море как было
-if (FAR_WAVES) farSea.material.onBeforeCompile = sh => {
+// в шторм волны уходят ниже нуля: плоское дальнее море под воксельной водой вырезается, иначе оно заливало впадины и корабль вместе с ними
+farSea.material.onBeforeCompile = sh => {
   Object.assign(sh.uniforms, farUni);
   sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vWp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = 'uniform vec4 uGrid;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n  if (uSw > 0.05 && vWp.x > uGrid.x && vWp.z > uGrid.y && vWp.x < uGrid.z && vWp.z < uGrid.w) discard;');
+  if (!FAR_WAVES) { sh.fragmentShader = 'varying vec3 vWp; uniform float uSw;\n' + sh.fragmentShader; return; }
   sh.fragmentShader = `varying vec3 vWp; uniform float uT, uAmp, uDir, uSw, uSt; uniform vec2 uC;
 float fwh(vec2 p) {
   vec2 d1 = vec2(sin(uDir), cos(uDir)), d2 = vec2(sin(uDir + 0.7), cos(uDir + 0.7)), d3 = vec2(sin(uDir - 0.9), cos(uDir - 0.9));
@@ -1891,6 +1894,9 @@ float qh(vec2 c) { return floor(fwh(c)/0.1 + 0.5)*0.1; }
   }`);
 };
 farSea.rotation.x = -Math.PI/2; farSea.position.set(WS/2, -0.06, WS/2); farSea.receiveShadow = true; scene.add(farSea);
+// дно под штормовыми волнами: видно только в щелях между клетками воды
+const abyss = new T.Mesh(farSea.geometry, new T.MeshLambertMaterial({ color:'#1b4f7c' }));
+abyss.rotation.x = -Math.PI/2; abyss.position.set(WS/2, -4.8, WS/2); scene.add(abyss);
 
 // мелководье: насколько клетка близко к берегу (0..3)
 const shore = new Uint8Array(WS*WS);
@@ -2116,6 +2122,8 @@ function updateWater(cx, cz) {
   deepNow.copy(DEEP).lerp(DEEP_ST, Math.max(wind.storm, env.rain*0.5));
   farSea.material.color.copy(deepNow).multiplyScalar(FAR_WAVES ? 1 : 0.95);                             // море до горизонта того же цвета и с той же рябью, без «квадрата»
   farUni.uT.value = simT*WAVE_SLOW; farUni.uSw.value = swellAmp(); farUni.uSt.value = clamp(wind.storm, 0, 1); farUni.uAmp.value = wind.amp; farUni.uDir.value = wind.waveDir; farUni.uC.value.set(ship.x, ship.z);
+  farUni.uGrid.value.set(gx0 - 0.5, gz0 - 0.5, gx0 + G - 0.5, gz0 + G - 0.5);
+  abyss.visible = swellAmp() > 0.05; abyss.material.color.copy(deepNow).multiplyScalar(0.8);
   const hd = updateHDWater(ship.x, ship.z), hx = hwMesh.position.x, hz = hwMesh.position.z, hh = HW.half - 0.5;
   const a = water.instanceMatrix.array, col = water.instanceColor.array;
   const amp = wind.amp, t = simT;
@@ -2821,6 +2829,13 @@ function physicsStep(dt) {
     if (ropes[i] && input.winch && !rp.bl.foe && simT - ship.pierTouch < 0.25 && rp.L <= ROPE_MIN + 0.05) { pierScrape(dt); ship.ropeWear[i] = Math.min(100, (ship.ropeWear[i] || 0) + dt*3); }
   }
   { const sg = mooredSurge(dt); Ff += sg.Ff; Fr += sg.Fr; tau += sg.tau; }
+  let drift = 0;
+  if (wind.storm > 0.15 && !ropes[0] && !ropes[1] && !ship.anchorDown && !dockP.k && PORTS.every(p => dockDist(p) > 45)) {
+    const f = shipFwd(), r = shipRight(), k = clamp(wind.storm, 0, 1);
+    const sf = (waveHull(ship.x + f.x*6.5, ship.z + f.z*6.5) - waveHull(ship.x - f.x*6.5, ship.z - f.z*6.5))/13;
+    const sr = (waveHull(ship.x + r.x*3, ship.z + r.z*3) - waveHull(ship.x - r.x*3, ship.z - r.z*3))/6;
+    Ff -= sf*2.5*k; Fr -= sr*4*k; drift = 0.5*k;
+  }
   { const acc = { Ff:0, Fr:0, tau:0 }; boatForce(dt, acc); Ff += acc.Ff; Fr += acc.Fr; tau += acc.tau; }
   // граница карты
   const M = 10;
@@ -2852,6 +2867,7 @@ function physicsStep(dt) {
     ship.x += (f.x*ship.u + r.x*ship.v)*dt;
     ship.z += (f.z*ship.u + r.z*ship.v)*dt;
     ship.psi -= ship.r*dt;
+    ship.x += Math.sin(wind.waveDir)*drift*dt; ship.z += Math.cos(wind.waveDir)*drift*dt;
     collide(prev, dt);
   }
   foeStep(dt);
@@ -2933,6 +2949,7 @@ function sink() { if (state !== 'play') return; if (!ship.sinkMsg) ship.sinkMsg 
 // ---------- Рифы, штопка паруса, волны через борт ----------
 // Риф уменьшает парус (до 70% и 45%), зато его не так легко порвать. Брать риф можно, когда парус убавлен на фале.
 const REEF_CAP = [1, 0.7, 0.45], REEF_NAME = ['БЕЗ РИФОВ', '1 РИФ', '2 РИФА'];
+const SEAS_MAX = 30;                         // волны через борт заливают трюм не больше чем на 30%: топят только пробоины
 const SEA_SAIL = 90;                         // выше этого парус штопают только в порту
 const reefCap = () => REEF_CAP[ship.reef | 0] || 1;
 function stMsg(s, who, text) { if (who === crew && simT - (s.msgT || 0) > 3) { s.msgT = simT; toastL(text, 'warn', 2200); } }
@@ -2962,8 +2979,8 @@ function mendWork(s, U, dt, who) {
 }
 // в шторм волны перехлёстывают через борт: в трюм идёт вода, качай помпу
 function stormSeas(dt) {
-  if (net.client || ship.sinking > 0 || wind.storm < 0.4 || ropes.some(rp => rp && !rp.bl.foe)) return;
-  ship.water = Math.min(100, ship.water + dt*0.2*(wind.storm - 0.3)*MP().leak*(1 + 0.6*ship.area));
+  if (net.client || ship.sinking > 0 || wind.storm < 0.4 || ropes.some(rp => rp && !rp.bl.foe) || ship.water >= SEAS_MAX) return;
+  ship.water = Math.min(SEAS_MAX, ship.water + dt*0.1*(wind.storm - 0.3)*MP().leak*(1 + 0.6*ship.area));
   if (simT - (ship.seasWarn || -99) > 40 && ship.water > 1) { ship.seasWarn = simT; toast('Волны перехлёстывают через борт! Откачивай воду ПОМПОЙ', 'warn', 2800); }
 }
 // какие рифы нужны по погоде (для бота-парусного)
@@ -6105,18 +6122,15 @@ function updateFoeVisual(dt) {
   gunVisual(shipParts.guns, GUNS);
   if (!foe.on) { foeG.visible = false; return; }
   foeG.visible = true;
-  const f = { x:Math.sin(foe.psi), z:Math.cos(foe.psi) }, r = { x:-Math.cos(foe.psi), z:Math.sin(foe.psi) };
-  const hb = waveHull(foe.x + f.x*6.5, foe.z + f.z*6.5), hs = waveHull(foe.x - f.x*6.5, foe.z - f.z*6.5);
-  const hr = waveHull(foe.x + r.x*3, foe.z + r.z*3), hl = waveHull(foe.x - r.x*3, foe.z - r.z*3);
   const k = Math.min(1, dt*1.4);
-  foe.pitch = lerp(foe.pitch, clamp(Math.atan2(hs - hb, 13), -0.32, 0.32), k); foe.roll = lerp(foe.roll, clamp(Math.atan2(hr - hl, 6), -0.3, 0.3), k);
-  let y = (hb + hs + hr + hl)/4 + 0.42;
+  const fl = floatHull(foe, foe.x, foe.z, foe.psi, foe.heel, dt);
+  let y = fl.y;
   const tgtArea = foe.state === 'captured' || foe.state === 'sinking' ? 0 : foe.state === 'grappled' ? 0.35 : 1;
   foe.area += clamp(tgtArea - foe.area, -dt*0.4, dt*0.4);
   if (foe.state === 'sinking') { y -= foe.sink*0.8; foe.heel = lerp(foe.heel, 0.6, dt*0.6); }
   else foe.heel = lerp(foe.heel, -clamp(angDiff(foe.psi, wind.th), -1, 1)*0.07*foe.area*wind.str, k);
   foeG.position.set(foe.x, y, foe.z);
-  foeG.rotation.set(foe.pitch, foe.psi, foe.heel - foe.roll);
+  foeG.rotation.set(foe.pitch, foe.psi, foe.st === 'sinking' || foe.state === 'sinking' ? foe.heel - foe.roll : fl.lean);
   foe.yard += (clamp(angDiff(foe.psi, wind.th)*0.55, -1, 1) - foe.yard)*k;
   foeParts.yard.rotation.y = -foe.yard;
   { const t = foeParts.sailTint || 1; foeParts.sailMat.color.setRGB(Math.min(1, t*lerp(0.32, 0.56, foe.sail/100)), Math.min(1, t*lerp(0.3, 0.54, foe.sail/100)), Math.min(1, t*lerp(0.28, 0.52, foe.sail/100))); }
@@ -6642,12 +6656,9 @@ function updateAllyVisual(dt) {
   });
   if (!ally.on) { if (allyG.visible) allyG.visible = false; return; }
   allyG.visible = true;
-  const f = { x:Math.sin(ally.psi), z:Math.cos(ally.psi) }, r = { x:-Math.cos(ally.psi), z:Math.sin(ally.psi) };
-  const hb = waveHull(ally.x + f.x*6.5, ally.z + f.z*6.5), hs = waveHull(ally.x - f.x*6.5, ally.z - f.z*6.5);
-  const hr = waveHull(ally.x + r.x*3, ally.z + r.z*3), hl = waveHull(ally.x - r.x*3, ally.z - r.z*3);
   const k = Math.min(1, dt*1.4);
-  ally.pitch = lerp(ally.pitch, clamp(Math.atan2(hs - hb, 13), -0.32, 0.32), k); ally.roll = lerp(ally.roll, clamp(Math.atan2(hr - hl, 6), -0.3, 0.3), k);
-  let y = (hb + hs + hr + hl)/4 + 0.42 - (ally.cargo.length || 0)*0.03;
+  const fl = floatHull(ally, ally.x, ally.z, ally.psi, ally.heel, dt);
+  let y = fl.y - Math.min(0.2, (ally.cargo.length || 0)*0.015);
   if (!net.client) {
     const tgtArea = ally.st === 'sinking' ? 0 : ally.human ? ally.sailT : ally.tgtSpd > 0.1 ? clamp(0.35 + ally.tgtSpd/3.4, 0.35, 1) : 0;
     ally.area += clamp(tgtArea - ally.area, -dt*0.4, dt*0.4);
@@ -6655,7 +6666,7 @@ function updateAllyVisual(dt) {
   if (ally.st === 'sinking') { y -= ally.sink*0.8; ally.heel = lerp(ally.heel, 0.6, dt*0.6); }
   else ally.heel = lerp(ally.heel, -clamp(angDiff(ally.psi, wind.th), -1, 1)*0.07*ally.area*wind.str, k);
   allyG.position.set(ally.x, y, ally.z);
-  allyG.rotation.set(ally.pitch, ally.psi, ally.heel - ally.roll);
+  allyG.rotation.set(ally.pitch, ally.psi, ally.st === 'sinking' || ally.state === 'sinking' ? ally.heel - ally.roll : fl.lean);
   ally.yard += (clamp(angDiff(ally.psi, wind.th)*0.55, -1, 1) - ally.yard)*k;
   allyParts.yard.rotation.y = -ally.yard;
   allyMen[0].g.visible = !ally.ctrlId;          // на мостике стоит игрок — свой капитан уступает место
@@ -9420,22 +9431,33 @@ const camPos = { x:0, z:0 };
 const _fe = new T.Vector3();
 let camYaw = Math.PI/4, lookYaw = 0, fpLook = 0, shake = 0, lastFrame = performance.now(), lastMini = 0, hudT = 0, lastReveal = -1;
 const _q = new T.Vector3();
+// корабль идёт по волне: поднимается, клюёт носом и кренится вместе с ней, а где волна выше борта — всплывает на неё
+function floatHull(o, x, z, psi, heel, dt, L = 6.5, B = 3) {
+  const fx = Math.sin(psi), fz = Math.cos(psi), rx = -fz, rz = fx;
+  const hb = waveHull(x + fx*L, z + fz*L), hs = waveHull(x - fx*L, z - fz*L), hr = waveHull(x + rx*B, z + rz*B), hl = waveHull(x - rx*B, z - rz*B);
+  const h = (2*waveHull(x, z) + hb + hs + hr + hl)/6, k = Math.min(1, dt*4);
+  o.pitch = lerp(o.pitch || 0, clamp(Math.atan2(hs - hb, 2*L), -0.32, 0.32), k);
+  o.roll = lerp(o.roll || 0, clamp(Math.atan2(hr - hl, 2*B), -0.3, 0.3), k);
+  o.hy = o.hy === undefined ? h : lerp(o.hy, h, Math.min(1, dt*8));
+  const y = o.hy + 0.42, lean = clamp(heel - o.roll, -0.34, 0.34);
+  const cr = Math.cos(lean), sr = Math.sin(lean), cp = Math.cos(o.pitch), sp = Math.sin(o.pitch);
+  let need = 0;
+  for (const [lx, lz] of HULL_PTS) {                      // борт по кругу: запас над водой не меньше 0,3
+    const ly = deckY(lz), x1 = lx*cr - ly*sr, y1 = lx*sr + ly*cr, y2 = y1*cp - lz*sp, z2 = y1*sp + lz*cp;
+    const wx = x + (fz*x1 + fx*z2)*SHIP_K, wz = z + (-fx*x1 + fz*z2)*SHIP_K;
+    need = Math.max(need, waveHull(wx, wz) + 0.3 - (y + y2*SHIP_K));
+  }
+  o.lift = Math.max(need, (o.lift || 0) - dt*0.8);
+  return { y: y + o.lift, lean };
+}
 function updateShipVisual(dt) {
   // ход по волнам: высота, дифферент и крен
   const f = shipFwd(), r = shipRight();
-  // по его слову 27.12: без дрожи — корпус чувствует только длинные волны и откликается плавно, как тяжёлое судно
-  const L = 6.5*SHIP_K/1.6, B = 3*SHIP_K/1.6;
-  const hb = waveHull(ship.x + f.x*L, ship.z + f.z*L), hs = waveHull(ship.x - f.x*L, ship.z - f.z*L);
-  const hr = waveHull(ship.x + r.x*B, ship.z + r.z*B), hl = waveHull(ship.x - r.x*B, ship.z - r.z*B);
-  const h = (hb + hs + hr + hl)/4 + waveHull(ship.x, ship.z)*0.0;
-  const kP = Math.min(1, dt*1.4);
-  ship.pitch = lerp(ship.pitch, clamp(Math.atan2(hs - hb, 2*L), -0.32, 0.32), kP);
-  ship.roll = lerp(ship.roll, clamp(Math.atan2(hr - hl, 2*B), -0.3, 0.3), kP);
-  ship.hy = ship.hy === undefined ? h : lerp(ship.hy, h, Math.min(1, dt*2.2));
-  let y = ship.hy + 0.42 - ship.cargo.length*0.03 - ship.water*0.006;
+  const fl = floatHull(ship, ship.x, ship.z, ship.psi, ship.heel, dt, 6.5*SHIP_K/1.6, 3*SHIP_K/1.6);
+  let y = fl.y - Math.min(0.2, ship.cargo.length*0.015) - ship.water*0.002;
   if (ship.sinking > 0) { ship.sinking += dt; y -= ship.sinking*0.7; ship.heel = lerp(ship.heel, 0.5, dt*0.5); }
   shipG.position.set(ship.x, y, ship.z);
-  shipG.rotation.set(ship.pitch, ship.psi, ship.heel - ship.roll);
+  shipG.rotation.set(ship.pitch, ship.psi, ship.sinking > 0 ? ship.heel - ship.roll : fl.lean);
   shipParts.yard.rotation.y = -ship.yard;
   shipParts.rudder.rotation.y = ship.rudder*0.55;
   shipParts.wheel.rotation.z = ship.rudder*2.5;   // вправо — колесо по часовой, как видит рулевой
@@ -9904,12 +9926,10 @@ function updateEscorts(dt) {
   }
 }
 function escVisual(e, dt) {
-  const f = { x:Math.sin(e.psi), z:Math.cos(e.psi) }, r = { x:-Math.cos(e.psi), z:Math.sin(e.psi) };
-  const hb = waveH(e.x + f.x*5, e.z + f.z*5), hs = waveH(e.x - f.x*5, e.z - f.z*5), hr = waveH(e.x + r.x*2, e.z + r.z*2), hl = waveH(e.x - r.x*2, e.z - r.z*2), k = Math.min(1, dt*3);
-  e.pitch = lerp(e.pitch, Math.atan2(hs - hb, 10), k); e.roll = lerp(e.roll, Math.atan2(hr - hl, 4), k);
-  let y = (hb + hs + hr + hl)/4 + 0.42;
+  const k = Math.min(1, dt*3), fl = floatHull(e, e.x, e.z, e.psi, e.heel, dt, 5, 2);
+  let y = fl.y;
   if (e.state === 'sinking') { y -= e.sink*0.8; e.heel = lerp(e.heel, 0.6, dt*0.6); } else e.heel = lerp(e.heel, -clamp(angDiff(e.psi, wind.th), -1, 1)*0.07*wind.str, k);
-  e.g.position.set(e.x, y, e.z); e.g.rotation.set(e.pitch, e.psi, e.heel - e.roll);
+  e.g.position.set(e.x, y, e.z); e.g.rotation.set(e.pitch, e.psi, e.state === 'sinking' ? e.heel - e.roll : fl.lean);
   e.yard += (clamp(angDiff(e.psi, wind.th)*0.55, -1, 1) - e.yard)*k; e.parts.yard.rotation.y = -e.yard; e.parts.flag.rotation.y = e.yard;
   const hk = e.hull/100; e.parts.sailMat.color.setRGB(0.38*lerp(0.32, 0.56, hk), 0.38*lerp(0.3, 0.54, hk), 0.38*lerp(0.28, 0.52, hk));   // чёрные паруса
   billow(e.parts.sails, e.state === 'sinking' ? 0 : 1, 0.55*wind.str, e.parts.jib);
