@@ -1232,7 +1232,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-41';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-42';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -1465,8 +1465,8 @@ scene.add(hemi);
 const sun = new T.DirectionalLight('#fff3d8', 0.62);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left:-34, right:34, top:34, bottom:-34, near:1, far:120 });
-sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02;
+Object.assign(sun.shadow.camera, { left:-34, right:34, top:34, bottom:-34, near:-150, far:120 });
+sun.shadow.bias = -0.00027; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
 
 const lam = (map, color='#ffffff', extra={}) => new T.MeshLambertMaterial(Object.assign({ map, color }, extra));
@@ -2168,17 +2168,23 @@ for (let c=0;c<14;c++) {
   const parts = [];
   const n = 6 + Math.floor(Math.random()*6);
   for (let k=0;k<12;k++) parts.push(k < n ? { x:R(-3,3), y:R(0,1.2), z:R(-2,2), s:R(1.6,3.2) } : null);
-  CLOUDS.push({ x:R(-70,70), z:R(-70,70), y:R(15,19), parts });
+  CLOUDS.push({ x:R(-70,70), z:R(-70,70), y:R(38,46), parts });
 }
+const _cl = new T.Vector3(), _cl0 = new T.Vector3();
 function updateClouds(dt, cx, cz) {
   const wv = windVec(); let i = 0;
+  // вид сверху: высота на экране не читается, поэтому облако, которое легло бы на корабль, тает
+  const top = viewCam === camera;
+  if (top) _cl0.set(cx, 6, cz).applyMatrix4(camera.matrixWorldInverse);
   for (const c of CLOUDS) {
     c.x += wv.x*dt*0.5; c.z += wv.z*dt*0.5;
     if (c.x - cx > 70) c.x -= 140; if (c.x - cx < -70) c.x += 140;
     if (c.z - cz > 70) c.z -= 140; if (c.z - cz < -70) c.z += 140;
+    let k = 1;
+    if (top) { _cl.set(c.x, c.y, c.z).applyMatrix4(camera.matrixWorldInverse); k = clamp((Math.hypot(_cl.x - _cl0.x, _cl.y - _cl0.y) - 13)/7, 0, 1); }
     for (const p of c.parts) {
-      if (!p) { cloudMesh.setMatrixAt(i++, HIDE); continue; }
-      dummy.position.set(c.x+p.x, c.y+p.y, c.z+p.z); dummy.rotation.set(0,0,0); dummy.scale.set(p.s, p.s*0.6, p.s);
+      if (!p || k <= 0) { cloudMesh.setMatrixAt(i++, HIDE); continue; }
+      dummy.position.set(c.x+p.x*k, c.y+p.y*k, c.z+p.z*k); dummy.rotation.set(0,0,0); dummy.scale.set(p.s*k, p.s*0.6*k, p.s*k);
       dummy.updateMatrix(); cloudMesh.setMatrixAt(i++, dummy.matrix);
     }
   }
