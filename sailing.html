@@ -1204,6 +1204,10 @@ const OPTS = [
     desc:['Брасы тянешь сам, никаких подсказок. Для настоящих морских волков.',
           'Брасы тянешь сам. На компасе пунктиром лучший угол реи, а по кругу цветом курсы: зелёный — ветер несёт хорошо, красный — против ветра не пройти.',
           'Рея сама встаёт под ветер, когда у брасов никого нет. Компас показывает лучший угол реи и хорошие курсы. Возьмёшься за брас — тянешь сам.'] },
+  { k:'gfx', label:'ГРАФИКА', vals:['old','lite','full'], names:['СТАРАЯ','ЛЁГКАЯ','ПОЛНАЯ'],
+    desc:['Как раньше: воксельное море. Если телефон не тянет новую.',
+          'Новое гладкое море, детальные люди и порты, без тяжёлых эффектов. Для телефонов.',
+          'Всё лучшее: отражения в воде, мягкие тени, свечение, щепки и искры в бою. Для компьютера.'] },
   { k:'quality', label:'ВОЛНЫ', vals:[0,1,2], names:['ПРОСТЫЕ','ОБЫЧНЫЕ','МНОГО'],
     desc:['Меньше воксельных волн вокруг корабля. Для слабых телефонов.',
           'Обычное море.', 'Большое воксельное море, можно сильнее отдалить камеру. Нужен мощный компьютер.'] },
@@ -1213,6 +1217,7 @@ const OPTS = [
           'Слева кнопки ▲◀▶▼ как раньше. Правый джойстик прицела и обзора остаётся.'] },
 ];
 if (S.touch !== 'btn') S.touch = 'stick';
+if (!['old','lite','full'].includes(S.gfx)) S.gfx = TOUCH ? 'lite' : 'full';       // телефон и планшет — лёгкая, компьютер — полная
 if (![0,1,2].includes(S.assist)) S.assist = 1;
 if (S.mode !== 'captain') S.mode = 'arcade';
 // Режим управления. Аркада прощает ошибки и идёт быстрее, капитан — полная физика.
@@ -1232,7 +1237,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-42';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-43';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -2002,7 +2007,8 @@ function applySky(dt = 0) {
   const dk = dayK(), du = duskK(), nk = 1 - dk, st = wind.storm, fg = env.fog, rn = env.rain;
   if (dt > 0) {                                     // молнии в шторм (у каждого свои, это только картинка)
     env.flash = Math.max(0, env.flash - dt*5);
-    if (st > 0.6 && (env.flashT -= dt) <= 0) { env.flashT = R(4, 11); env.flash = 1; setTimeout(() => sfx('thunder'), R(300, 1400)); }
+    if (st > 0.6 && (env.flashT -= dt) <= 0) { env.flashT = R(3, 8); env.flash = 1; const d = BOLT.strike(); if (d < 40) setTimeout(() => sfx('crack'), 90); setTimeout(() => sfx('thunder'), 120 + d*11 + R(0, 250)); }
+    BOLT.update(dt);
   }
   const L = lerp(0.32, 1, dk), sky = scene.background;
   sky.copy(SKY_NIGHT).lerp(SKY_CALM, dk).lerp(SKY_DUSK, du*0.65);
@@ -2577,7 +2583,7 @@ function buildSailor(parent = shipG, look = {}) {
   // матрос по образцу: крупная голова, коренастый; тельняшка, красная бандана с хвостом, синие штаны, коричневые сапоги
   const L = Object.assign({ shirt:'#f2efe6', stripes:'#2b4f8c', pants:'#2f4f8f', band:'#c8312b', skin:'#e3ad7c', belt:'#4a2f1c', hair:'#3a2716', boot:'#6b4226' }, look);
   if (L.bare) { L.shirt = L.skin; L.stripes = ''; }                // без рубахи: голый торс
-  const g = new T.Group(); parent.add(g); g.userData.base = 1; PEOPLE.push(g);
+  const g = new T.Group(); parent.add(g); g.userData.base = 1; g.userData.look = look; PEOPLE.push(g);
   const part = (w,h,d,col,x,y,z,parent=g) => { const m = new T.Mesh(box(w,h,d), lam(null,col)); m.position.set(x,y,z); m.castShadow = true; parent.add(m); return m; };
   const add = (geo, mat, x,y,z, parent) => { const m = new T.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = true; parent.add(m); return m; };
   const limb = (w,h,d,col,x,y,z) => { const p = new T.Group(); p.position.set(x,y,z); g.add(p); part(w,h,d,col,0,-h/2,0,p); return p; };
@@ -2643,11 +2649,11 @@ function buildSailor(parent = shipG, look = {}) {
   const peg = add(X.peg, PPL_MAT, 0,0,0, legR); peg.visible = false;
   if (GEO.legD) { add(GEO.legD, PPL_MAT, 0,0,0, legL); add(GEO.legD, PPL_MAT, -0.02,0.1,0, legR); }
   // сабля в правой руке (видна в бою)
-  const sword = part(0.04,0.5,0.06,'#d8dde3', 0,-0.55,0.03, armR); part(0.14,0.04,0.1,'#c9a24a', 0,-0.32,0.03, armR);
+  const sword = part(0.035,0.66,0.055,'#dfe4ea', 0,-0.65,0.03, armR); part(0.02,0.1,0.03,'#ffffff', 0,-0.37,0, sword); part(0.18,0.035,0.13,'#c9a24a', 0,-0.32,0.03, armR);
   sword.visible = true;
-  const hilt = armR.children[armR.children.length-1];
+  const hilt = armR.children[armR.children.length-1]; part(0.02,0.13,0.02,'#c9a24a', 0,0.04,0.075, hilt); part(0.05,0.1,0.05,'#4a2f1c', 0,0.06,0, hilt);
   const box1 = part(0.5,0.5,0.5,'#c68a5a', 0,1.37,0.02); box1.visible = false;     // ящик, который несут на руках
-  return { g, legL, legR, armL, armR, shirt, sword, hilt, box:box1, bandana, cap, cuffs, patch, headWrap, armWrap, legWrap, hook, crutch, peg };
+  return (g.userData.model = { g, legL, legR, armL, armR, shirt, sword, hilt, box:box1, bandana, cap, cuffs, patch, headWrap, armWrap, legWrap, hook, crutch, peg });
 }
 const sailor = buildSailor();
 const crew = { x:0, z:-1.2, y:0.5, face:0, faceT:0, st:null, work:false, climb:0, nest:false, walk:0, capA:Math.PI, moving:false, prevUp:false, prevDn:false,
@@ -3974,7 +3980,7 @@ function heldMap(m, on) {
     const cross = new T.Mesh(box(0.06, 0.06, 0.03), lam(null, '#b3201b')); cross.position.set(0.25, 0.14, 0.006); g.add(cross);
     for (const y of [0.26, -0.26]) { const r = new T.Mesh(box(0.86, 0.05, 0.05), rod); r.position.y = y; g.add(r); }
     const ln = new T.Mesh(box(0.5, 0.012, 0.026), ink); ln.position.set(0, -0.02, 0.006); ln.rotation.z = 0.4; g.add(ln);
-    heldMapMesh = g;
+    g.userData.keep = true; heldMapMesh = g;
   }
   if (heldMapMesh.parent !== m.g) m.g.add(heldMapMesh);
   heldMapMesh.visible = on;
@@ -4065,6 +4071,7 @@ function sfx(type) {
   else if (type === 'gull') { osc('sawtooth', 1500, 950, 0.28, 0.035); }
   else if (type === 'blow') noise('lowpass', 500, 1.4, 0.25);
   else if (type === 'thunder') noise('lowpass', 140, 2.4, 0.9);
+  else if (type === 'crack') noise('highpass', 1400, 0.22, 0.5);
 }
 function updateAudio() {
   if (!AC || !windGain) return;
@@ -4106,6 +4113,7 @@ $('opts').addEventListener('click', e => {
   if (o.k === 'mode' || o.k === 'assist') updateModeTag();
   saveSettings();
   if (o.k === 'quality') { buildWater(); zoomBy(1); }
+  if (o.k === 'gfx') GFX.reset();
   if (o.k === 'touch') { touchMode(); tsk.mx = tsk.my = 0; }
   renderOpts();
 });
@@ -4748,6 +4756,7 @@ function updateSailor(dt) {
   if (id === 'hole' && crew.work) m.g.position.y -= 0.18;
   m.armL.rotation.x = lerp(m.armL.rotation.x, la, k); m.armR.rotation.x = crew.swing > 0 ? ra : lerp(m.armR.rotation.x, ra, k);
   m.legL.rotation.x = lerp(m.legL.rotation.x, ll, k); m.legR.rotation.x = lerp(m.legR.rotation.x, rl, k);
+  fightPose(m, crew);
   // метки постов: на посту — зелёная, рядом — жёлтая, куда идти по обучению — мигает
   const near = crew.st ? null : nearStation(), tt = tutTargets(), blink = Math.sin(simT*8) > 0;
   STATIONS.forEach(s => {
@@ -4903,6 +4912,7 @@ function launchBall(p, hx, hz, th, owner, sp, bv) {
   const c = Math.cos(yaw), sn = Math.sin(yaw), ex = hx*c - hz*sn, ez = hx*sn + hz*c, h = Math.cos(t2)*BALL_V;
   if (balls.length >= BALL_MAX) balls.shift();
   balls.push({ id:++ballSeq, x:p.x, y:p.y, z:p.z, vx:ex*h + bv.x, vy:Math.sin(t2)*BALL_V, vz:ez*h + bv.z, owner, t:0, sailHit:false });
+  BFX.muzzle(p, ex, ez);
   for (let i=0;i<12;i++) spawn(p.x + ex*0.3, p.y, p.z + ez*0.3, ex*R(1,4) + R(-0.6,0.6), R(0.2,1.0), ez*R(1,4) + R(-0.6,0.6), R(0.9,1.7), i < 3 ? '#ffb347' : '#d8d8d8', 2, R(1.2,2.1));
   sfx('boom');
 }
@@ -4921,18 +4931,18 @@ function updateBalls(dt) {
     else if (Math.random() < dt*25) spawn(b.x, b.y, b.z, 0, 0.2, 0, 0.5, '#bdbdbd', 2, 0.55);
     let res = null, toAlly = false;
     if (net.client) res = null;
-    else if (b.owner !== 'foe' && krBallHit(b)) { balls.splice(i,1); continue; }
-    else if (b.owner !== 'foe' && escBallHit(b)) { balls.splice(i,1); continue; }
+    else if (b.owner !== 'foe' && krBallHit(b)) { BFX.burst(b); balls.splice(i,1); continue; }
+    else if (b.owner !== 'foe' && escBallHit(b)) { BFX.burst(b); balls.splice(i,1); continue; }
     else if ((b.owner === 'me' || b.owner === 'ally') && foe.on && foe.state !== 'sinking') res = hullTest(b, foe.x, foe.z, foe.psi, foeG.position.y, foe.area, SHIP_K);
     else if (b.owner === 'foe') {
       if (state === 'play') res = hullTest(b, ship.x, ship.z, ship.psi, shipG.position.y, ship.area, SHIP_K);
       if (!res && allyLive()) { res = hullTest(b, ally.x, ally.z, ally.psi, allyG.position.y, ally.area, SHIP_K); toAlly = !!res; }
     }
-    if (res === 'sail') { if (!b.sailHit) { b.sailHit = true; if (b.owner !== 'foe') foeSailHit(); else if (toAlly) allySailHit(); else playerSailHit(); } }
-    else if (res) { if (b.owner !== 'foe') foeHit(b); else if (toAlly) allyHit(b); else playerHit(b, res); balls.splice(i,1); continue; }
+    if (res === 'sail') { if (!b.sailHit) { b.sailHit = true; BFX.sail(b); if (b.owner !== 'foe') foeSailHit(); else if (toAlly) allySailHit(); else playerSailHit(); } }
+    else if (res) { BFX.hit(res, b.owner !== 'foe' ? foeG : toAlly ? allyG : shipG, b); if (b.owner !== 'foe') foeHit(b); else if (toAlly) allyHit(b); else playerHit(b, res); balls.splice(i,1); continue; }
     const lv = lvlAt(b.x, b.z);
     if (lv > 0 && b.y < topY(lv) + 0.2) { for (let k=0;k<8;k++) spawn(b.x, b.y, b.z, R(-2,2), R(1,3), R(-2,2), R(0.4,0.8), '#c8b88a'); balls.splice(i,1); if (net.client) net.deadBalls.add(b.id); continue; }
-    if (b.y < waveH(b.x, b.z) || b.t > 6) { splash(b.x, b.z, 18); sfx('splash'); balls.splice(i,1); if (net.client) net.deadBalls.add(b.id); }
+    if (b.y < waveH(b.x, b.z) || b.t > 6) { splash(b.x, b.z, 18); BFX.water(b.x, b.z); sfx('splash'); balls.splice(i,1); if (net.client) net.deadBalls.add(b.id); }
   }
   for (let i=0;i<BALL_MAX;i++) {
     const b = balls[i];
@@ -6913,7 +6923,7 @@ function boarders() {
 const posOf = w => w === crew ? crew : { x:w.tx, z:w.tz };
 function attack() {
   if (crew.atkCd > 0) return;
-  crew.atkCd = 0.38; crew.swing = 1; sfx('swish');
+  crew.atkCd = 0.38; crew.swing = 1; crew.drawn = 2.5; sfx('swish');
   if (net.client) {
     let best = null, bd = 1.05/SHIP_K;
     for (const p of pirates) if (p.alive) { const d = Math.hypot(p.x - crew.x, p.z - crew.z); if (d < bd) { bd = d; best = p; } }
@@ -6931,6 +6941,7 @@ function strike(who) {
     const dx = pw.x - at.x, dz = pw.z - at.z, d = Math.hypot(dx, dz) || 1; pw.x += dx/d*0.3; pw.z += dz/d*0.3;
     const w = foeG.localToWorld(_g1.set(pw.x, 1.3, pw.z));
     for (let i=0;i<8;i++) spawn(w.x, w.y, w.z, R(-2,2), R(1,3), R(-2,2), R(0.2,0.4), '#ffffff', false, 0.4);
+    BFX.clash(w);
     if (who === crew) { crew.atkCd = 0.15; toastL('Парировал! Теперь руби', 'good', 1200); } else netPub({ t:'toast', to:who.id, x:'Парировал! Теперь руби', k:'good', ms:1200 });
     return;
   }
@@ -6940,6 +6951,7 @@ function strike(who) {
   if (who === crew) crew.faceT = Math.atan2(best.x - crew.x, best.z - crew.z);
   best.hp -= bladeDmg(lvlOf(who)); sfx('clang');
   const w = foeG.localToWorld(_g1.set(best.x, 1, best.z));
+  BFX.clash(w);
   for (let i=0;i<6;i++) spawn(w.x, w.y, w.z, R(-2,2), R(1,3), R(-2,2), R(0.2,0.4), '#fff3a0', false, 0.5);
   const dx = best.x - at.x, dz = best.z - at.z, d = Math.hypot(dx, dz) || 1;
   best.x += dx/d*0.35; best.z += dz/d*0.35; best.cd = Math.max(best.cd, 0.5);
@@ -6956,6 +6968,7 @@ function grappleCut(dt) {
   toast('Пираты обрубили абордажную кошку! Бросай снова или скорее прыгай на их палубу', 'bad', 3200);
 }
 function pirateDown(p) {
+  BFX.fall(p);
   p.alive = false; p.die = 0; p.wind = 0;
   const left = pirates.filter(q => q.alive).length;
   if (left) toast('Пират повержен. Осталось ' + left, 'good', 1500); else captureFoe();
@@ -6973,18 +6986,19 @@ function pistolKey() {
   if (state !== 'play' || isMenuState()) return;
   if (crew.pistol !== 'loaded') {
     if (crew.prel > 0) return;
-    crew.prel = 0.001; toastL('Заряжаешь пистоль: порох, пуля, шомпол. Стой на месте', '', 2200); return;
+    crew.prel = 0.001; toastL((crew.onLand ? 'Заряжаешь мушкет' : 'Заряжаешь пистоль') + ': порох, пуля, шомпол. Стой на месте', '', 2200); return;
   }
   if (wildShoot()) return;
   const t = pistolTarget(crew);
   if (!t && !foe.on) { toastL('Пистоль заряжен. Стреляют в бою, когда пират ближе ' + PISTOL_RANGE + ' м', '', 2000); return; }
-  crew.pistol = 'empty'; crew.swing = 1; sfx('click');
+  crew.pistol = 'empty'; crew.shot = 0.75; crew.shotGun = 'pistol'; sfx('click');
   const wp = sailor.g.getWorldPosition(_g2);
   const mf = crew.pdamp ? 0.7 : env.rain > 0.4 ? 0.35 : 0.03;
   if (Math.random() < mf) { toastL('Осечка: порох в пистоле отсырел. Перезаряди (' + pistolName() + ')', 'warn', 2400); return; }
   sfx('boom'); for (let i=0;i<8;i++) spawn(wp.x, 1.6 + ship.y, wp.z, R(-1,1), R(0.3,1), R(-1,1), R(0.5,1), i < 2 ? '#ffb347' : '#d8d8d8', 2, R(0.6,1.2));
   if (!t) { toastL('Выстрел ушёл в воздух: пиратов рядом нет', 'warn', 1800); return; }
   crew.faceT = Math.atan2(t.p.x - crew.x, t.p.z - crew.z);
+  shotTrace(new T.Vector3(wp.x, 1.45 + ship.y, wp.z), foeG.localToWorld(new T.Vector3(t.p.x, 1, t.p.z)));
   if (net.client) { netEv({ k:'pistol', i:pirates.indexOf(t.p) }); return; }
   pistolHit(crew, t.p);
 }
@@ -7003,10 +7017,10 @@ const pistolName = () => TOUCH ? 'ПИСТ' : 'Q';
 function updatePistol(dt) {
   if (crew.prel > 0 && crew.pistol !== 'loaded') {
     if (!crew.moving) crew.prel += dt/PISTOL_RELOAD*(crew.lvl >= 5 ? 1.5 : 1);
-    if (crew.prel >= 1) { crew.prel = 0; crew.pistol = 'loaded'; crew.pdamp = false; toastL('Пистоль заряжен', 'good', 1400); sfx('clunk'); }
+    if (crew.prel >= 1) { crew.prel = 0; crew.pistol = 'loaded'; crew.pdamp = false; toastL(crew.onLand ? 'Мушкет заряжен' : 'Пистоль заряжен', 'good', 1400); sfx('clunk'); }
   }
   { const tf = $('tFire'), at = state === 'play' && crew.st && crew.st.gun !== undefined; if (tf) { tf.classList.toggle('hidden', !at); if (at) tf.classList.toggle('ready', GUNS[crew.st.gun].st === 'loaded'); } }
-  const tp = $('tPistol'); if (tp) { const on = foe.on && state === 'play'; tp.classList.toggle('hidden', !on); if (on) tp.textContent = crew.pistol === 'loaded' ? 'ПИСТ' : crew.prel > 0 ? Math.round(crew.prel*100) + '%' : 'ЗАРЯД'; }
+  const tp = $('tPistol'); if (tp) { const on = (foe.on || (crew.onLand && wild.list.length > 0)) && state === 'play'; tp.classList.toggle('hidden', !on); if (on) tp.textContent = crew.pistol === 'loaded' ? (crew.onLand ? 'МУШК' : 'ПИСТ') : crew.prel > 0 ? Math.round(crew.prel*100) + '%' : 'ЗАРЯД'; }
 }
 // красная метка над пиратом, который замахнулся
 function drawParryMarks() {
@@ -7079,7 +7093,7 @@ function captureFoe() {
 }
 function updateMelee(dt) {
   crew.atkCd = Math.max(0, crew.atkCd - dt);
-  crew.swing = Math.max(0, crew.swing - dt*4);
+  crew.swing = Math.max(0, crew.swing - dt*SWING_RATE);
 }
 function updatePirates(dt) {
   if (net.client) { updatePiratesClient(dt); return; }
@@ -7091,7 +7105,7 @@ function updatePirates(dt) {
     if (!show) return;
     if (!p.alive) {
       p.die = Math.min(1, p.die + dt*2.5);
-      m.g.position.set(p.x, deckY(p.z) + 0.1 - p.die*0.05, p.z); m.g.rotation.set(-Math.PI/2*p.die, p.face, 0);
+      m.g.position.set(p.x, deckY(p.z) + 0.1 - p.die*0.05, p.z); m.g.rotation.set(-Math.PI/2*p.die, p.face, 0); if (m.kit) fightHide(m.kit);
       return;
     }
     let tx = p.home.x, tz = p.home.z, stop = 0.05, tgt = null;
@@ -7114,13 +7128,14 @@ function updatePirates(dt) {
         if (p.wind <= 0) { p.wind = 0; const wt = p.windTgt || tgt; p.windTgt = null; p.atk = 1; sfx('clang'); const dd = (foe.lvl || 1) - lvlOf(wt), dmg = 1 + Math.max(0, Math.floor(dd/3)); if (Math.random() < clamp(0.6 + dd*0.04, 0.3, 0.85)) { if (wt === crew) hurt(dmg, 'blade', foe.lvl || 1); else if (wt.id) netPub({ t:'hurt', to:wt.id, n:dmg, c:'blade', lv:foe.lvl || 1 }); } }
       } else { p.cd -= dt; if (p.cd <= 0) { p.cd = R(0.9, 1.5)*clamp(1 - ((foe.lvl || 1) - lvlOf(tgt))*0.04, 0.7, 1.3); p.wind = PARRY_WIN*(lvlOf(tgt) >= 3 ? 1.3 : 1); p.windTgt = tgt; sfx('swish'); } }
     } else { p.wind = 0; p.windTgt = null; }
-    p.atk = Math.max(0, p.atk - dt*4);
+    p.atk = Math.max(0, p.atk - dt*2.6);
     m.g.position.set(p.x, deckY(p.z), p.z); m.g.rotation.set(0, p.face, 0);
     const sw = Math.sin(p.walk), kk = Math.min(1, dt*14);
     const ra = p.wind > 0 ? -3.0 : p.atk > 0 ? -2.7 + (1 - p.atk)*2.6 : anyOn || foe.state === 'grappled' ? -0.9 : -0.2;
     m.armR.rotation.x = p.atk > 0 || p.wind > 0 ? ra : lerp(m.armR.rotation.x, ra, kk);
     m.armL.rotation.x = lerp(m.armL.rotation.x, p.moving ? sw*0.8 : 0, kk);
     m.legL.rotation.x = lerp(m.legL.rotation.x, p.moving ? -sw*0.7 : 0, kk); m.legR.rotation.x = lerp(m.legR.rotation.x, p.moving ? sw*0.7 : 0, kk);
+    pirateFight(m, p);
   });
 }
 
@@ -7590,7 +7605,7 @@ function matePos(m, msg, now) {
   m.onAlly = !!msg.al && allyLive();
   m.tav = !!msg.tv; m.onFoe = !!msg.o; m.climb = numIn(msg.cl, 0, 1); m.work = !!msg.w; m.moving = !!msg.m;
   m.U = Math.sign(numIn(msg.U, -1, 1)); m.Rr = Math.sign(numIn(msg.R, -1, 1)); m.UA = numIn(msg.ua, -1, 1); m.tp = now;
-  m.swing = Math.max(m.swing, numIn(msg.sw, 0, 1)); m.capA = numIn(msg.ca, -1e4, 1e4, m.capA); m.hp = Math.round(numIn(msg.hp, 0, 20, 10)); m.lv = numIn(msg.lv, 1, 20, 1) | 0; m.lb = numIn(msg.lb, 0, 35) | 0; m.su = !!msg.su;
+  netShot(m, msg.sh); m.swing = Math.max(m.swing, numIn(msg.sw, 0, 1)); m.capA = numIn(msg.ca, -1e4, 1e4, m.capA); m.hp = Math.round(numIn(msg.hp, 0, 20, 10)); m.lv = numIn(msg.lv, 1, 20, 1) | 0; m.lb = numIn(msg.lb, 0, 35) | 0; m.su = !!msg.su;
   const want = typeof msg.s === 'string' ? msg.s.slice(0, 12) : '';
   if (want !== (m.st ? stKey(m.st) : '') || (m.st && m.st.by !== m)) {
     if (m.st && m.st.by === m) m.st.by = null;
@@ -7685,13 +7700,13 @@ function mateWork(dt) {
 }
 function crewRow(c, id, nick, ci) {
   return [id, nick, ci, r2(c.x), r2(c.z), r2(c.y), r2(c.face), c.st ? stKey(c.st) : '', c.onFoe ? 1 : 0, r2(c.climb || 0), c.work ? 1 : 0, c.moving ? 1 : 0, r2(c.swing || 0), r2(c.capA || 0), c.hp, c.bot ? 1 : 0,
-    c.onLand ? 1 : 0, c.carry ? GKEY.indexOf(c.carry) : -1, c.ally ? 1 : 0, c === crew ? limbCode(crew) : c.lb | 0];
+    c.onLand ? 1 : 0, c.carry ? GKEY.indexOf(c.carry) : -1, c.ally ? 1 : 0, c === crew ? limbCode(crew) : c.lb | 0, r2((c.shot || 0)*(c.shotGun === 'musket' ? -1 : 1))];
 }
 function sendSnap() {
   if (!net.host || !net.links.length || !net.started) return;
   const anc = bl => bl.foe ? [-1, r2(bl.ax), r2(bl.az)] : [BOLLARDS.indexOf(bl), 0, 0];
   const cr = [crewRow(crew, net.id, nickName(), 0)];
-  for (const m of net.mates.values()) cr.push(crewRow({ x:m.tx, z:m.tz, y:m.ty, face:m.tf, st:m.st && m.st.by === m ? m.st : null, onFoe:m.onFoe, climb:m.climb, work:m.work, moving:m.moving, swing:m.swing, capA:m.capA, hp:m.hp, onLand:m.onLand, carry:m.carry, ally:m.onAlly, lb:m.lb }, m.id, m.nick, m.ci));
+  for (const m of net.mates.values()) cr.push(crewRow({ x:m.tx, z:m.tz, y:m.ty, face:m.tf, st:m.st && m.st.by === m ? m.st : null, onFoe:m.onFoe, climb:m.climb, work:m.work, moving:m.moving, swing:m.swing, shot:m.shot, shotGun:m.shotGun, capA:m.capA, hp:m.hp, onLand:m.onLand, carry:m.carry, ally:m.onAlly, lb:m.lb }, m.id, m.nick, m.ci));
   for (const b of bots) cr.push(crewRow(b, b.id, b.nick, -1));
   const f = flying;
   netPub({
@@ -7941,11 +7956,12 @@ function applySnap(S0) {
       lb = { id, x:b[1], y:b[2], z:b[3], vx:b[4], vy:b[5], vz:b[6], owner:b[7] === 2 ? 'ally' : b[7] ? 'me' : 'foe', t:0, sailHit:false };
       if (balls.length >= BALL_MAX) balls.shift();
       balls.push(lb);
-      const h = Math.hypot(b[4], b[6]) || 1; muzzle(lb, b[4]/h, b[6]/h); sfx('boom');
+      const h = Math.hypot(b[4], b[6]) || 1; muzzle(lb, b[4]/h, b[6]/h); BFX.muzzle(lb, b[4]/h, b[6]/h); sfx('boom');
     } else Object.assign(lb, { x:b[1], y:b[2], z:b[3], vx:b[4], vy:b[5], vz:b[6] });
   }
   for (let i=balls.length-1;i>=0;i--) {
     const b = balls[i]; if (seen.has(b.id)) continue;
+    BFX.guess(b);
     balls.splice(i, 1); net.deadBalls.add(b.id);
     if (b.y > waveH(b.x, b.z) + 0.5) { for (let k=0;k<12;k++) spawn(b.x, b.y, b.z, R(-3,3), R(1,4), R(-3,3), R(0.5,1), k%3 ? '#7a4e2b' : '#c49a62', false, R(0.6,1.1)); sfx('crash'); }
     else { splash(b.x, b.z, 14); sfx('splash'); }
@@ -7970,6 +7986,7 @@ function applySnap(S0) {
     if (!m) { m = { id, model:null, tag:null, walk:0, x:c[3], z:c[4], y:c[5], face:c[6], swing:0 }; net.mates.set(id, m); }
     Object.assign(m, { bot:!!c[15], nick:c[15] ? String(c[1]).slice(0, 16) : cleanNick(c[1]), ci:c[2] | 0, tx:c[3], tz:c[4], ty:c[5], tf:c[6], sk:c[7] || '', onFoe:!!c[8], climb:c[9], work:!!c[10], moving:!!c[11], capA:c[13], hp:c[14], cap:idx === 0, onLand:!!c[16], carry:GKEY[c[17]] || null, onAlly:!!c[18], lb:numIn(c[19], 0, 35) | 0 });
     if (c[12] > m.swing + 0.2) m.swing = c[12];
+    netShot(m, c[20]);
   });
   for (const [id, m] of [...net.mates]) if (!ids.has(id)) { dropMateVis(m); net.mates.delete(id); }
   STATIONS.forEach(s => { if (s.by !== crew) s.by = null; });
@@ -8027,17 +8044,18 @@ function updatePiratesClient(dt) {
     const m = p.m;
     if (!p.alive) {
       p.die = Math.min(1, (p.die || 0) + dt*2.5);
-      m.g.position.set(p.x, deckY(p.z) + 0.1 - p.die*0.05, p.z); m.g.rotation.set(-Math.PI/2*p.die, p.face, 0);
+      m.g.position.set(p.x, deckY(p.z) + 0.1 - p.die*0.05, p.z); m.g.rotation.set(-Math.PI/2*p.die, p.face, 0); if (m.kit) fightHide(m.kit);
       return;
     }
     if (p.tx !== undefined) { p.x += (p.tx - p.x)*k; p.z += (p.tz - p.z)*k; p.face += angDiff(p.face, p.tf)*k; }
     if (p.mv) p.walk += dt*10;
-    p.atk = Math.max(0, p.atk - dt*4);
+    p.atk = Math.max(0, p.atk - dt*2.6);
     m.g.position.set(p.x, deckY(p.z), p.z); m.g.rotation.set(0, p.face, 0);
     const sw = Math.sin(p.walk), ra = p.wind > 0 ? -3.0 : p.atk > 0 ? -2.7 + (1 - p.atk)*2.6 : fight ? -0.9 : -0.2;
     m.armR.rotation.x = p.atk > 0 || p.wind > 0 ? ra : lerp(m.armR.rotation.x, ra, kk);
     m.armL.rotation.x = lerp(m.armL.rotation.x, p.mv ? sw*0.8 : 0, kk);
     m.legL.rotation.x = lerp(m.legL.rotation.x, p.mv ? -sw*0.7 : 0, kk); m.legR.rotation.x = lerp(m.legR.rotation.x, p.mv ? sw*0.7 : 0, kk);
+    pirateFight(m, p);
   });
 }
 
@@ -8064,6 +8082,7 @@ function poseMate(mod, m, dt) {
   mod.armL.rotation.x = lerp(mod.armL.rotation.x, la, k); mod.armR.rotation.x = m.swing > 0 ? ra : lerp(mod.armR.rotation.x, ra, k);
   mod.legL.rotation.x = lerp(mod.legL.rotation.x, ll, k); mod.legR.rotation.x = lerp(mod.legR.rotation.x, rl, k);
   if (id === 'hole' && m.work) mod.g.position.y -= 0.18;
+  fightPose(mod, m);
 }
 const _tg = new T.Vector3();
 function netFrame(dt, now) {
@@ -8083,7 +8102,7 @@ function netFrame(dt, now) {
     const k = Math.min(1, dt*12);
     m.x += (m.tx - m.x)*k; m.z += (m.tz - m.z)*k; m.y += (m.ty - m.y)*k; m.face += angDiff(m.face, m.tf)*k;
     if (m.moving || (m.work && m.sk === 'capstan')) m.walk += dt*10;
-    m.swing = Math.max(0, (m.swing || 0) - dt*4);
+    m.swing = Math.max(0, (m.swing || 0) - dt*SWING_RATE); m.shot = Math.max(0, (m.shot || 0) - dt/(m.shotGun === 'musket' ? MUSKET_T : PISTOL_T));
     m.model.g.position.set(m.x, m.y, m.z); m.model.g.rotation.y = m.face;
     poseMate(m.model, m, dt);
     m.model.g.visible = par.visible !== false && !m.onAlly;
@@ -8105,7 +8124,7 @@ function netFrame(dt, now) {
     if (now - net.sendT > 90 || (key !== net.lastSent && now - net.sendT > 35)) {
       net.sendT = now; net.lastSent = key;
       netPub({ t:'p', pq:++net.pq, x:r2(crew.x), z:r2(crew.z), y:r2(crew.y), f:r2(crew.face), s:sk, o:crew.onFoe ? 1 : 0, cl:r2(crew.climb), w:crew.work ? 1 : 0,
-        m:crew.moving ? 1 : 0, tv:tavOpen() ? 1 : 0, l:crew.onLand ? 1 : 0, cr:crew.carry || '', U:crew.U || 0, R:crew.Rr || 0, ua:crew.UA || 0, sw:r2(crew.swing), ca:r2(crew.capA), hp:crew.hp, al:crew.ally ? 1 : 0, lb:limbCode(crew), su:crew.stump ? 1 : 0, lv:crew.lvl });
+        m:crew.moving ? 1 : 0, tv:tavOpen() ? 1 : 0, l:crew.onLand ? 1 : 0, cr:crew.carry || '', U:crew.U || 0, R:crew.Rr || 0, ua:crew.UA || 0, sw:r2(crew.swing), sh:r2((crew.shot || 0)*(crew.shotGun === 'musket' ? -1 : 1)), ca:r2(crew.capA), hp:crew.hp, al:crew.ally ? 1 : 0, lb:limbCode(crew), su:crew.stump ? 1 : 0, lv:crew.lvl });
     }
   }
 }
@@ -10223,7 +10242,8 @@ function wildAct() {
     return true;
   }
   if (crew.atkCd > 0) return true;
-  crew.atkCd = 0.4; crew.swing = 1; sfx('swish');
+  crew.atkCd = 0.4; crew.swing = 1; crew.drawn = 2.5; sfx('swish'); crew.faceT = Math.atan2(e.x - crew.x, e.z - crew.z);
+  { const d = Math.hypot(e.x - crew.x, e.z - crew.z) || 1; wildBlood(e, (e.x - crew.x)/d, (e.z - crew.z)/d); }
   e.hp -= bladeDmg(crew.lvl); e.hurt = 0.3; e.mode = e.kind === 'boar' ? 'charge' : 'flee'; e.t = 0;
   if (e.hp <= 0) wildKill(e, 'blade');
   return true;
@@ -10233,10 +10253,9 @@ function wildShoot() {
   if (!crew.onLand || crew.pistol !== 'loaded') return false;
   const e = wild.list.filter(q => !q.die && (q.kind === 'boar' || q.kind === 'goat')).sort((a, b) => Math.hypot(a.x - crew.x, a.z - crew.z) - Math.hypot(b.x - crew.x, b.z - crew.z))[0];
   if (!e || Math.hypot(e.x - crew.x, e.z - crew.z) > 9) return false;
-  crew.pistol = 'empty'; crew.swing = 1; sfx('boom'); crew.faceT = Math.atan2(e.x - crew.x, e.z - crew.z);
-  const wp = sailor.g.getWorldPosition(_g2); for (let i = 0; i < 6; i++) spawn(wp.x, wp.y + 0.8, wp.z, R(-0.5,0.5), R(0.3,0.8), R(-0.5,0.5), R(0.4,0.8), '#d8d8d8', 2, 0.6);
-  if (Math.random() < (crew.pdamp || env.rain > 0.4 ? 0.5 : 0.85)) { e.hp -= 3; if (e.hp <= 0) wildKill(e, 'pistol'); else { e.mode = e.kind === 'boar' ? 'charge' : 'flee'; toastL('Ранил! Добей саблей', '', 1500); } }
-  else { e.mode = 'flee'; toastL('Промах: зверь убегает', 'warn', 1500); }
+  // мушкет сначала вскидывается, потом гремит выстрел (updateShots)
+  crew.pistol = 'empty'; crew.shot = 1; crew.shotGun = 'musket'; sfx('click'); crew.faceT = Math.atan2(e.x - crew.x, e.z - crew.z);
+  crew.pend = { e, hit:Math.random() < (crew.pdamp || env.rain > 0.4 ? 0.5 : 0.85) };
   return true;
 }
 function updateWild(dt) {
@@ -10250,7 +10269,7 @@ function updateWild(dt) {
     if (bi >= 0 && bd < 45 && bi !== wild.isl) wildActivate(bi);
     else if (wild.isl >= 0 && (bi !== wild.isl || bd > 70)) wildDeactivate();
   }
-  if (crew.onLand && wild.list.length && !wild.told) { wild.told = true; battleHint('wild', '<b>Дикий остров.</b> Кабаны и козы: подойди и {E} — рубить, или <b>Q</b> — пистоль. Хворост и светящиеся травы — {E} рядом, собрать'); }
+  if (crew.onLand && wild.list.length && !wild.told) { wild.told = true; battleHint('wild', '<b>Дикий остров.</b> Кабаны и козы: подойди и {E} — рубить, или <b>Q</b> — выстрел из мушкета. Хворост и светящиеся травы — {E} рядом, собрать'); }
   for (let k = wild.list.length - 1; k >= 0; k--) {
     const e = wild.list[k];
     const y = landY(e.x, e.z) ?? e.y ?? 0.5; e.y = y;
@@ -10984,7 +11003,7 @@ function simTick(dt, now, live, running) {
     if (live) {
       pollPad(); updateCrew(dt, state !== 'play');
       if (!net.client) { mateWork(dt); botWork(dt); dockTick(dt); const n = 4; for (let i=0;i<n;i++) physicsStep(dt/n); updateThrow(dt); updateGuns(dt); updateHoles(dt); updateFoe(dt); updateAlly(dt); }
-      updateMelee(dt); updateCrewHealth(dt); updateMorale(dt); updateHunger(dt); updateFishing(dt); updateWounds(dt); updateMarket(dt); updatePistol(dt); updateLand(dt);
+      updateMelee(dt); updateShots(dt); updateCrewHealth(dt); updateMorale(dt); updateHunger(dt); updateFishing(dt); updateWounds(dt); updateMarket(dt); updatePistol(dt); updateLand(dt);
       updateDig(dt);
       if (!net.client) { updateJobs(dt); updateShore(); updateAutosave(dt); }
     }
@@ -11031,6 +11050,7 @@ function frameRest(dt, now, live, running) {
   updatePirates(running ? dt : 0);
   updateBalls(running ? dt : 0);
   updateParts(running ? dt : 0);
+  BFX.update(running ? dt : 0);
   updateFauna(running ? dt*(ffOn ? FF_K : 1) : 0);
   updateKraken(running ? dt*(ffOn ? FF_K : 1) : 0);
   updateEscorts(running ? dt*(ffOn ? FF_K : 1) : 0);
@@ -11166,7 +11186,7 @@ function frameRest(dt, now, live, running) {
   applySky(dt);
   sun.position.set(camPos.x + sunOff.x, sunOff.y, camPos.z + sunOff.z);
   sun.target.position.set(camPos.x, 0, camPos.z);
-  updateWater(camPos.x, camPos.z);
+  if (!GFX.on()) updateWater(camPos.x, camPos.z);        // новое море рисует сама графика
   updateClouds(running || state === 'menu' ? dt : 0, camPos.x, camPos.z);
   applyZoomFade(dt, fpOn && !helmFp && !scopeOn);
   { const hideOwn = scopeOn && fpOn; if (shipG.visible === hideOwn) shipG.visible = !hideOwn; }      // в трубу свой корабль не мешает
@@ -11177,10 +11197,1351 @@ function frameRest(dt, now, live, running) {
   updateAudio();
   if (now - hudT > 100) { hudT = now; updateHud(); updateJobHud(); drawCompassBar(); updateQuestBar(); updateFleetHud(); updatePortPanel(); drawCompass(); updateVeil(); }
   if (fpOn) fpCam.updateMatrixWorld();
-  renderer.render(scene, viewCam);
+  GFX.render(viewCam);
   if (MINI_ON && now - lastMini > 150) { lastMini = now; drawMini(); }
   if (bigMapOn) { if (isMenuState()) toggleBigMap(false); else if (now - (drawBigMap.t || 0) > 300) { drawBigMap.t = now; drawBigMap(); } }
 }
+
+// ================= Графика: старая, лёгкая и полная =================
+// «Старая» рисует как раньше. «Лёгкая» и «Полная» подменяют море, свет, людей и детали только на время кадра:
+// игра этой подмены не видит. «Полная» добавляет отражения, тени в щелях, свечение и эффекты боя.
+var GFX = (() => {
+  const V3 = T.Vector3;
+  const can = !!renderer.capabilities, gl2 = !!(can && renderer.capabilities.isWebGL2);
+  let auto = '', cur = '', ready = false;                 // auto: полная не тянет на этом устройстве, в этом запуске идёт лёгкая
+  const mode = () => {
+    if (!can || S.gfx === 'old') return 'old';
+    return S.gfx === 'full' && gl2 && !auto ? 'full' : 'lite';
+  };
+  const lite = () => cur === 'lite';
+const U = { uFx:{ value:0 }, uTime:{ value:0 }, uWarm:{ value:0 }, uGrade:{ value:0 }, uStorm:{ value:0 } };
+// в лёгком режиме цвет правится прямо в материалах, без второго прохода по кадру
+const GRADE = `
+uniform float uGrade, uStorm;
+vec3 grade(vec3 c, float warm){
+  c = mix(c, c*c*(3.0 - 2.0*c), 0.22*step(c, vec3(1.0)));
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  c = mix(vec3(l), c, 1.12 - uStorm*0.22);
+  return c*mix(mix(vec3(0.96, 0.99, 1.05), vec3(0.95, 0.93, 1.06), warm), mix(vec3(1.035, 1.01, 0.965), vec3(1.1, 1.0, 0.88), warm), smoothstep(0.15, 0.85, l));
+}
+`;
+const NOISE = `
+float dh(vec3 p){ p = fract(p*0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float dn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
+  return mix(mix(mix(dh(i), dh(i+vec3(1,0,0)), f.x), mix(dh(i+vec3(0,1,0)), dh(i+vec3(1,1,0)), f.x), f.y),
+             mix(mix(dh(i+vec3(0,0,1)), dh(i+vec3(1,0,1)), f.x), mix(dh(i+vec3(0,1,1)), dh(i+vec3(1,1,1)), f.x), f.y), f.z); }`;
+// kind: 0 — по цвету (дерево, трава, песок, камень, позолота), 1 — парус, 2 — одежда и кожа
+function detailPatch(mat, kind) {
+  if (!mat || mat.userData.fx || !mat.isMeshLambertMaterial) return;
+  mat.userData.fx = 1;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    if (prev) prev.call(mat, sh, r);
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'uniform float uFx, uTime; varying vec3 vDl; varying vec3 vDn;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vDl = position; vDn = normal;
+      #ifdef USE_INSTANCING
+        vDl = (instanceMatrix*vec4(position,1.0)).xyz; vDn = normalize(mat3(instanceMatrix)*normal);
+        #ifdef USE_COLOR
+        if (color.g > color.r*1.15) transformed.x += uFx*0.05*sin(uTime*1.7 + vDl.x*1.3 + vDl.z*0.9)*clamp(position.y + 0.6, 0.0, 1.0);
+        #endif
+      #endif`);
+    sh.fragmentShader = 'uniform float uFx, uTime, uWarm; varying vec3 vDl; varying vec3 vDn;\n' + GRADE + NOISE + "\n" + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      if (uFx > 0.5) {
+        vec3 c = diffuseColor.rgb, p = vDl, an = abs(vDn);
+        float fw = length(fwidth(p));                       // издалека мелкий узор гаснет и не рябит
+        float near = 1.0 - smoothstep(0.05, 0.22, fw), mid = 1.0 - smoothstep(0.14, 0.6, fw);
+        float kind = ${kind.toFixed(1)};
+        if (kind > 1.5) {                                   // одежда и кожа: переплетение и тень складок
+          c *= 1.0 + near*0.10*(dn(p*46.0) - 0.5) + mid*0.12*(dn(p*11.0) - 0.5);
+        } else if (kind > 0.5) {                            // парусина: полотнища, швы, стежки, заплаты, риф-сезни
+          float sx = p.x/0.62, seam = smoothstep(0.035, 0.0, abs(fract(sx) - 0.5) - 0.0);
+          c *= 1.0 + 0.09*(dh(vec3(floor(sx + 0.5), 3.0, 1.0)) - 0.5);
+          c *= 1.0 - 0.28*seam*mid;
+          c *= 1.0 - 0.34*near*smoothstep(0.02, 0.0, abs(abs(fract(sx) - 0.5) - 0.06))*step(0.45, fract(p.y*9.0));
+          c *= 1.0 + near*0.16*(dn(p*vec3(52.0, 9.0, 52.0)) - 0.5) + near*0.16*(dn(p*vec3(9.0, 52.0, 9.0)) - 0.5) + 0.2*(dn(p*1.7) - 0.55);
+          vec2 pc = floor(p.xy/vec2(0.62, 0.55));
+          if (dh(vec3(pc, 7.0)) > 0.9) { vec2 f = fract(p.xy/vec2(0.62, 0.55)); if (f.x > 0.18 && f.x < 0.8 && f.y > 0.2 && f.y < 0.82) c *= vec3(0.9, 0.84, 0.74); }
+          float band = smoothstep(0.035, 0.0, abs(fract(p.y/1.15) - 0.62)*1.15);
+          c *= 1.0 - 0.22*band*mid;
+          c *= 1.0 - 0.45*near*band*step(0.8, fract(p.x*4.0));
+        } else if (c.g > c.r*1.12 && c.g > c.b*1.3) {        // трава и листва
+          float n = dn(p*5.0), m = dn(p*17.0);
+          c *= 0.82 + 0.36*n*mid + 0.18*(1.0 - mid) + 0.3*(m - 0.5)*near;
+          c = mix(c, c*vec3(1.35, 1.18, 0.6), smoothstep(0.55, 0.85, dn(p*1.6))*0.55);
+        } else if (c.r > 0.62 && c.g > c.r*0.8 && c.b < c.g*0.82) {   // песок: зерно и волнистая рябь
+          c *= 0.96 + 0.2*(dn(p*23.0) - 0.5)*near + 0.1*sin(p.x*3.1 + p.z*1.7 + 2.0*dn(p*0.8))*mid;
+          if (dh(floor(p*21.0)) > 0.975) c *= mix(1.0, 1.35, near);
+        } else if (c.r > 0.55 && c.g > c.r*0.66 && c.b < c.r*0.45) {  // позолота и латунь: блеск
+          c *= 0.95 + 0.25*dn(p*19.0)*near;
+          c += vec3(0.5, 0.36, 0.1)*pow(max(0.0, sin(p.x*5.0 + p.y*7.0 + p.z*3.0 + uTime*1.6)), 24.0);
+        } else if (c.r > c.g*1.04 && c.g > c.b*1.04) {       // дерево: доски, годовые волокна, стыки и гвозди
+          float side = step(an.y, 0.6);                     // борт: доски лежат, палуба: доски вдоль корабля
+          float across = mix(p.x, p.y, side) / 0.25, along = mix(p.z, mix(p.z, p.x, step(an.x, an.z)), side);
+          float row = floor(across + 0.02), hsh = dh(vec3(row, 1.0, 2.0));
+          float gap = min(fract(across + 0.02), 1.0 - fract(across + 0.02));
+          float joint = fract(along/1.6 + hsh);
+          c *= 0.9 + 0.24*hsh;
+          c *= 1.0 - 0.5*smoothstep(0.075, 0.0, gap)*mid;
+          c *= 1.0 - 0.45*smoothstep(0.014, 0.0, min(joint, 1.0 - joint))*mid;
+          c *= 1.0 + mid*0.3*(dn(vec3(across*4.2, along*1.5, row*3.0)) - 0.5) + near*0.22*(dn(vec3(across*17.0, along*3.0, row)) - 0.5);
+          float nj = min(joint, 1.0 - joint)*1.6;
+          if (nj > 0.04 && nj < 0.085 && abs(fract(across + 0.02) - 0.5) < 0.14) c *= mix(1.0, 0.42, near);
+        } else if (abs(c.r - c.g) < 0.09 && c.r > 0.3 && c.r < 0.82 && abs(c.g - c.b) < 0.12) {   // камень: крап и трещины
+          c *= 0.86 + 0.34*dn(p*4.0)*mid + 0.12*(1.0 - mid);
+          float patchy = dn(p*0.33) + 0.5*dn(p*0.9);                  // крупные пятна, чтобы плато не было гладким
+          c *= 0.74 + 0.36*patchy;
+          if (an.y > 0.6) c = mix(c, c*vec3(0.72, 0.98, 0.5), smoothstep(0.78, 0.98, patchy)*step(0.9, p.y));   // мох
+          c *= 1.0 - 0.35*smoothstep(0.035, 0.0, abs(dn(p*2.3) - 0.5))*near;
+        } else {
+          c *= 1.0 + mid*0.13*(dn(p*8.0) - 0.5) + near*0.1*(dn(p*29.0) - 0.5);
+        }
+        diffuseColor.rgb = c;
+      }`)
+      .replace('#include <output_fragment>', `if (uFx > 0.5) {                 // мягкий свет неба по краям фигур
+        float rim = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+        outgoingLight += diffuseColor.rgb * rim * mix(vec3(0.16, 0.24, 0.36), vec3(0.75, 0.42, 0.18), uWarm);
+        ${kind === 1 ? 'outgoingLight += diffuseColor.rgb*vec3(0.13, 0.07, 0.02)*uWarm;' : ''}
+      }
+      #include <output_fragment>`)
+      .replace('#include <fog_fragment>', '#include <fog_fragment>\n if (uGrade > 0.5) gl_FragColor.rgb = grade(gl_FragColor.rgb, uWarm);');
+  };
+  const key = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
+  mat.customProgramCacheKey = () => 'fx' + kind + key();
+  mat.needsUpdate = true;
+}
+const skip = new Set();
+
+  function patchScene() {
+    const sailMats = new Set([shipParts.sailMat, foeParts && foeParts.sailMat, allyParts && allyParts.sailMat, typeof mastSailMat !== 'undefined' ? mastSailMat : null]);
+    scene.traverse(o => {
+      if (!o.isMesh || skip.has(o) || o === water || o === hwMesh || o === farSea || o === abyss) return;      // у старой воды свои шейдеры, не трогаем
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) detailPatch(m, sailMats.has(m) ? 1 : ((m === PPL_MAT || m === PEOPLE_MAT) ? 2 : 0));
+    });
+  }
+
+  // ---------- расстояние до берега: окно вокруг камеры, пересчитывается, когда уплыли ----------
+  const SD = 384, R0 = 10, shoreData = new Uint8Array(SD*SD*4), dist = new Float32Array(SD*SD);
+  const shoreTex = new T.DataTexture(shoreData, SD, SD, T.RGBAFormat);
+  shoreTex.magFilter = shoreTex.minFilter = T.LinearFilter;
+  const shoreOrg = { x:-1e9, z:-1e9 };
+  function buildShore(cx, cz) {
+    if (Math.abs(cx - shoreOrg.x - SD/2) < 80 && Math.abs(cz - shoreOrg.z - SD/2) < 80) return;
+    const ox = Math.round(cx - SD/2), oz = Math.round(cz - SD/2);
+    shoreOrg.x = ox; shoreOrg.z = oz;
+    for (let z = 0, i = 0; z < SD; z++) for (let x = 0; x < SD; x++, i++) { const wx = ox + x, wz = oz + z; dist[i] = inW(wx, wz) && land[LI(wx, wz)] ? 0 : R0; }
+    const relax = (i, j, w) => { if (dist[j] + w < dist[i]) dist[i] = dist[j] + w; };
+    for (let z = 1; z < SD - 1; z++) for (let x = 1; x < SD - 1; x++) { const i = z*SD + x; if (dist[i]) { relax(i, i-1, 1); relax(i, i-SD, 1); relax(i, i-SD-1, 1.414); relax(i, i-SD+1, 1.414); } }
+    for (let z = SD - 2; z > 0; z--) for (let x = SD - 2; x > 0; x--) { const i = z*SD + x; if (dist[i]) { relax(i, i+1, 1); relax(i, i+SD, 1); relax(i, i+SD+1, 1.414); relax(i, i+SD-1, 1.414); } }
+    for (let i = 0; i < SD*SD; i++) { shoreData[i*4] = Math.round(Math.max(0, Math.min(R0, dist[i] - 0.5))/R0*255); shoreData[i*4+3] = 255; }
+    shoreTex.needsUpdate = true;
+  }
+
+  // ---------- море: гладкие волны, отражения, блики, пена ----------
+  const WU = {
+    uT:{ value:0 }, uTime:U.uTime, uAmp:{ value:0.25 }, uDir:{ value:0 }, uSw:{ value:0 }, uSt:{ value:0 }, uHarb:harborUni(),
+    uShip:{ value:new T.Vector4(0, 0, 0, SHIP_K) }, uShipY:{ value:0 }, uShore:{ value:shoreTex }, uOrg:{ value:new V3() }, uRefl:{ value:null }, uReflM:{ value:new T.Matrix4() }, uRefOn:{ value:0 },
+    uOther:{ value:[new T.Vector4(), new T.Vector4()] }, uOtherY:{ value:new T.Vector2() },
+    uOrtho:{ value:0 }, uView:{ value:new V3(0, 1, 0) }, uFogC:{ value:new T.Color() }, uFogN:{ value:1e4 }, uFogF:{ value:2e4 },
+    uSun:{ value:new V3(0, 1, 0) }, uSunCol:{ value:new T.Color() }, uHor:{ value:new T.Color() }, uZen:{ value:new T.Color() }, uDeep:{ value:new T.Color() }, uShal:{ value:new T.Color() },
+    uWarm:U.uWarm, uGrade:U.uGrade, uStorm:U.uStorm,
+  };
+  function makeWater(N, isLite) {
+    const geo = new T.PlaneGeometry(2, 2, N, N); geo.rotateX(-Math.PI/2);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {      // густо у корабля, редко у горизонта
+      const f = v => Math.sign(v)*(Math.abs(v)*46 + Math.pow(Math.abs(v), 5)*900);
+      p.setXYZ(i, f(p.getX(i)), 0, f(p.getZ(i)));
+    }
+    const waves = `float waveH(vec2 p){ vec2 c1 = vec2(sin(uDir), cos(uDir)), c2 = vec2(sin(uDir+0.7), cos(uDir+0.7)), c3 = vec2(sin(uDir-0.9), cos(uDir-0.9));
+        return uAmp*(0.55*sin(0.33*dot(p,c1) - 1.5*uT) + 0.3*sin(0.57*dot(p,c2) - 2.1*uT + 1.3) + 0.15*sin(1.05*dot(p,c3) - 2.9*uT + 0.4)) + uSw*harborK(p)*(sin(0.12*dot(p,c1) - 0.5*uT) + 0.4*sin(0.15*dot(p,c3) - 0.65*uT)); }`;
+    const mat = new T.ShaderMaterial({
+      uniforms:WU, defines:isLite ? { LITE:1 } : {},
+      vertexShader:`uniform float uT, uAmp, uDir, uSw; varying vec3 vW; varying float vH; varying vec4 vR; uniform mat4 uReflM;
+        ${harborGLSL}
+        ${waves}
+        void main(){ vec4 w = modelMatrix*vec4(position, 1.0); vH = waveH(w.xz); w.y += vH; vW = w.xyz;
+          vR = uReflM*vec4(w.x, 0.0, w.z, 1.0); gl_Position = projectionMatrix*viewMatrix*w; }`,
+      fragmentShader:`uniform float uT, uTime, uAmp, uDir, uSw, uSt, uShipY, uOrtho, uRefOn, uFogN, uFogF, uWarm; uniform vec4 uShip, uOther[2]; uniform vec2 uOtherY;
+        uniform sampler2D uShore, uRefl; uniform vec3 uOrg, uSun, uSunCol, uHor, uZen, uDeep, uShal, uView, uFogC;
+        varying vec3 vW; varying float vH; varying vec4 vR;
+        ${GRADE}
+        ${harborGLSL}
+        ${waves}
+        float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
+        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(hs(i), hs(i+vec2(1,0)), f.x), mix(hs(i+vec2(0,1)), hs(i+vec2(1,1)), f.x), f.y); }
+        float ripple(vec2 p){ float t = uTime;
+          #ifdef LITE
+          return vn(p*0.55 + vec2(t*0.35, t*0.2))*0.6 + vn(p*1.3 - vec2(t*0.45, -t*0.3))*0.32;
+          #else
+          return vn(p*0.55 + vec2(t*0.35, t*0.2))*0.55 + vn(p*1.3 - vec2(t*0.45, -t*0.3))*0.27 + vn(p*3.1 + vec2(-t*0.6, t*0.7))*0.11 + vn(p*7.0 + t)*0.035;
+          #endif
+        }
+        // расстояние до борта корабля (минус — внутри корпуса) и точка в его осях
+        float hullD(vec2 p, vec4 s, out vec2 lc){
+          vec2 rel = p - s.xy; float cs = cos(s.z), sn = sin(s.z);
+          lc = vec2(rel.x*cs - rel.y*sn, rel.x*sn + rel.y*cs) / s.w;
+          float tt = (lc.y + 6.0)/12.0;
+          float prof = tt > 0.6 ? sqrt(max(0.0, 1.0 - pow((tt-0.6)/0.42, 2.0))) : (tt < 0.1 ? 0.78 + max(0.0,tt)/0.1*0.22 : 1.0);
+          float inZ = step(-6.05, lc.y)*step(lc.y, 6.3);
+          return inZ > 0.5 ? abs(lc.x) - 2.15*prof : 9.0;
+        }
+        void main(){
+          vec2 p = vW.xz; float dist = uOrtho > 0.5 ? 34.0 + 0.5*length(p - uShip.xy) : length(cameraPosition - vW);
+          vec2 lc; float d = hullD(p, uShip, lc);
+          if (d < -0.12 && vW.y > uShipY + 0.42) discard;       // только если волна выше палубы внутри корпуса
+          float e = 0.16;
+          float amp = mix(0.55, 1.25, uSt) * (1.0 - smoothstep(30.0, 200.0, dist)*0.86);
+          float r0 = ripple(p), rx = ripple(p + vec2(e, 0.0)), rz = ripple(p + vec2(0.0, e));
+          float h0 = waveH(p);
+          vec3 n = normalize(vec3(-(waveH(p+vec2(e,0.0)) - h0)/e - (rx - r0)/e*amp, 1.0, -(waveH(p+vec2(0.0,e)) - h0)/e - (rz - r0)/e*amp));
+          vec3 v = uOrtho > 0.5 ? uView : normalize(cameraPosition - vW);
+          float fres = 0.04 + 0.96*pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+          vec2 uv = (p - uOrg.xy + 0.5)/uOrg.z; float sd = 10.0;
+          if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) sd = texture2D(uShore, uv).r*10.0;
+          float shallow = 1.0 - smoothstep(0.3, 6.5, sd);
+          vec3 body = mix(uDeep, uShal, shallow*shallow);
+          body = mix(body, uShal*1.15 + vec3(0.2, 0.13, 0.02)*uSunCol, pow(shallow, 4.0)*0.6);       // просвечивает песок
+          body *= 0.82 + 0.32*clamp(dot(n, uSun), 0.0, 1.0);                                          // рябь видно и сверху
+          #ifdef LITE
+          float ca = 1.0;
+          #else
+          float ca = abs(vn(p*1.7 + uTime*0.35) - vn(p*1.9 - uTime*0.3));
+          #endif
+          body += vec3(0.35, 0.45, 0.35)*smoothstep(0.09, 0.0, ca)*shallow*uSunCol;
+          body += uShal*0.3*clamp(vH/(uAmp + uSw*0.8 + 0.05), 0.0, 1.0)*max(0.0, dot(v, -vec3(uSun.x, 0.0, uSun.z))*0.6 + 0.4);
+          vec3 r = reflect(-v, n); r.y = abs(r.y);
+          vec3 sky = mix(uHor, uZen, pow(clamp(r.y, 0.0, 1.0), 0.55));
+          vec3 refl = sky;
+          #ifndef LITE
+          if (uRefOn > 0.5) { vec2 ruv = vR.xy/vR.w + n.xz*0.035; vec4 rf = texture2D(uRefl, clamp(ruv, 0.001, 0.999)); refl = mix(sky, rf.rgb, rf.a); }
+          #endif
+          vec3 col = mix(body, refl, clamp(fres*0.95 + 0.06, 0.0, 1.0));
+          float sp = max(0.0, dot(r, uSun));
+          col += uSunCol*(pow(sp, 320.0)*2.6 + pow(sp, 40.0)*0.16)*(1.0 - uSt*0.8);
+          // пена
+          float fn = vn(p*2.6 + vec2(uTime*0.25, 0.0))*0.6 + vn(p*7.3 - uTime*0.4)*0.4, f = 0.0;
+          float surf = sd + 0.35*vn(p*0.9);
+          f = max(f, smoothstep(0.95, 0.15, surf)*smoothstep(0.3, 0.62, fn));
+          f = max(f, smoothstep(0.16, 0.0, abs(fract(surf*0.55 + uTime*0.16) - 0.5) - 0.02)*smoothstep(4.2, 0.8, sd)*smoothstep(0.45, 0.75, fn)*0.8);
+          f = max(f, smoothstep(0.55, 0.0, d)*step(-0.3, d)*smoothstep(0.36, 0.68, fn));
+          float zb = -5.8 - lc.y;
+          if (zb > 0.0) f = max(f, smoothstep(0.9 + zb*0.14, 0.2, abs(lc.x))*exp(-zb/8.0)*smoothstep(0.45, 0.75, fn)*0.85);
+          for (int i = 0; i < 2; i++) {
+            vec4 o = uOther[i]; float oy = i == 0 ? uOtherY.x : uOtherY.y;
+            if (o.w > 0.0) { vec2 oc; float od = hullD(p, o, oc);
+              if (od < -0.12 && vW.y > oy + 0.42) discard;
+              f = max(f, smoothstep(0.55, 0.0, od)*step(-0.3, od)*smoothstep(0.36, 0.68, fn)); }
+          }
+          float crest = (vH - uAmp*0.55 - uSw*0.75)/(uAmp*0.6 + 0.1);
+          f = max(f, clamp(crest, 0.0, 1.0)*smoothstep(0.42, 0.72, fn)*(0.3 + 0.7*uSt));
+          vec3 foamC = vec3(0.93, 0.97, 1.0)*(0.35 + 0.65*clamp(uSunCol, 0.0, 1.2));
+          col = mix(col, foamC, clamp(f, 0.0, 1.0)*0.92);
+          if (uOrtho < 0.5) col = mix(col, uHor, smoothstep(170.0, 620.0, dist));
+          col = mix(col, uFogC, smoothstep(uFogN, uFogF, -(viewMatrix*vec4(vW, 1.0)).z));
+          if (uGrade > 0.5) col = grade(col, uWarm);
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    const m = new T.Mesh(geo, mat); m.frustumCulled = false; m.visible = false; scene.add(m); skip.add(m); return m;
+  }
+  let waterFull = null, waterLite = null;
+
+  // ---------- небо: солнце и облака (видно в видах с горизонтом) ----------
+  let skyDome = null;
+  function makeSky() {
+    const SKYU = { uWarm:U.uWarm, uGrade:U.uGrade, uStorm:U.uStorm, uTime:U.uTime, uSun:WU.uSun, uSunCol:WU.uSunCol, uHor:WU.uHor, uZen:WU.uZen, uSt:WU.uSt };
+    skyDome = new T.Mesh(new T.SphereGeometry(300, 48, 24), new T.ShaderMaterial({
+      uniforms:SKYU, side:T.BackSide, depthWrite:false,
+      vertexShader:`varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix*viewMatrix*vec4(position + cameraPosition, 1.0); }`,
+      fragmentShader:`uniform float uTime, uSt, uWarm; uniform vec3 uSun, uSunCol, uHor, uZen; varying vec3 vD;
+        ${GRADE}
+        float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
+        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(hs(i), hs(i+vec2(1,0)), f.x), mix(hs(i+vec2(0,1)), hs(i+vec2(1,1)), f.x), f.y); }
+        float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < OCT; i++) { s += a*vn(p); p = p*2.13 + 7.1; a *= 0.5; } return s; }
+        void main(){ vec3 d = normalize(vD);
+          vec3 col = mix(uHor, uZen, pow(clamp(d.y, 0.0, 1.0), 0.5));
+          float s = max(0.0, dot(d, uSun));
+          col += uSunCol*(smoothstep(0.9993, 0.9997, s)*1.6 + pow(s, 90.0)*0.45 + pow(s, 8.0)*0.18)*(1.0 - uSt);
+          if (d.y > 0.0) {
+            vec2 uv = d.xz/(d.y + 0.12)*1.5 + uTime*0.006;
+            float n = fbm(uv), n2 = fbm(uv + uSun.xz*0.12);
+            float cov = smoothstep(mix(0.52, 0.3, uSt), mix(0.78, 0.62, uSt), n);
+            vec3 lit = mix(uHor, mix(vec3(1.0), uSunCol, 0.55)*1.02, clamp(uSunCol.r, 0.0, 1.0)), dark = mix(uZen, uHor, 0.55)*mix(0.98, 0.6, uSt);
+            vec3 cc = mix(lit, dark, clamp((n2 - 0.45)*2.4 + uSt*0.6, 0.0, 1.0));
+            col = mix(col, cc, cov*smoothstep(0.015, 0.14, d.y)*0.94);
+          }
+          if (uGrade > 0.5) col = grade(col, uWarm);
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+      defines:{ OCT:5 },
+    }));
+    skyDome.frustumCulled = false; skyDome.renderOrder = -10; skyDome.visible = false; scene.add(skyDome); skip.add(skyDome);
+  }
+
+  // ---------- новые детали: порты и корабль ----------
+  const vcMat = new T.MeshLambertMaterial({ vertexColors:true });
+  const glowMat = new T.MeshBasicMaterial({ color:'#ffd27a' }), winMat = new T.MeshBasicMaterial({ color:'#ffc45a' });
+  const mesh = (list, parent, x = 0, y = 0, z = 0, ry = 0, shadow = true) => {
+    const m = new T.Mesh(mergedBoxes(list), vcMat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m;
+  };
+  let rng = mulberry32(777);
+  const rr = (a, b) => a + rng()*(b - a);
+// бочки, ящики, мешки, бухты каната
+function barrel(x, y, z, parent, s = 1) {
+  const g = new T.Group(); g.position.set(x, y, z); g.scale.setScalar(s); parent.add(g);
+  const wood = ['#8a5a34', '#7a4c2a', '#96653c'];
+  const L = [];
+  for (let k = 0; k < 12; k++) { const a = k/12*Math.PI*2;
+    for (const [yy, rad, h] of [[0.12, 0.25, 0.22], [0.36, 0.29, 0.26], [0.60, 0.25, 0.22]]) L.push([0.15, h, 0.07, wood[k % 3], Math.sin(a)*rad, yy, Math.cos(a)*rad, 0, a, 0]);
+    for (const [yy, rad] of [[0.08, 0.265], [0.25, 0.305], [0.48, 0.305], [0.65, 0.265]]) L.push([0.17, 0.045, 0.04, '#34343a', Math.sin(a)*(rad+0.012), yy, Math.cos(a)*(rad+0.012), 0, a, 0]);
+  }
+  L.push([0.42, 0.05, 0.42, '#a87a4a', 0, 0.69, 0], [0.42, 0.05, 0.42, '#6b4426', 0, 0.7, 0, 0, 0.785, 0], [0.3, 0.02, 0.3, '#b98b57', 0, 0.735, 0]);
+  mesh(L, g);
+  return g;
+}
+function crate(x, y, z, parent, s = 0.62, ry = 0) {
+  const a = '#b98b57', b = '#7a5432', h = s/2;
+  const L = [[s*0.94, s*0.94, s*0.94, a, 0, h, 0]];
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) L.push([s*0.13, s, s*0.13, b, sx*h*0.9, h, sz*h*0.9]);
+  for (const yy of [0.05, 0.95]) for (const sz of [-1, 1]) L.push([s, s*0.11, s*0.08, b, 0, s*yy, sz*h*0.95], [s*0.08, s*0.11, s, b, sz*h*0.95, s*yy, 0]);
+  L.push([s*1.15, s*0.09, s*0.05, b, 0, h, h*0.97, 0, 0, 0.78], [s*1.15, s*0.09, s*0.05, b, 0, h, -h*0.97, 0, 0, -0.78]);
+  return mesh(L, parent, x, y, z, ry);
+}
+function sack(x, y, z, parent, c = '#c9b183', ry = 0) {
+  return mesh([[0.38,0.3,0.3, c, 0,0.15,0], [0.3,0.14,0.24, c, 0,0.34,0], [0.12,0.06,0.12, '#8a6a3c', 0,0.43,0], [0.16,0.08,0.14, c, 0,0.48,0], [0.4,0.1,0.32, '#b59c6c', 0,0.05,0]], parent, x, y, z, ry);
+}
+function coil(x, y, z, parent, r = 0.3) {
+  const L = [];
+  for (let ring = 0; ring < 3; ring++) { const rad = r - ring*0.035, n = 16;
+    for (let k = 0; k < n; k++) { const a = k/n*Math.PI*2 + ring*0.2; L.push([rad*0.44, 0.05, 0.06, k % 2 ? '#b08a52' : '#9a7642', Math.sin(a)*rad, 0.03 + ring*0.048, Math.cos(a)*rad, 0, a, 0]); } }
+  return mesh(L, parent, x, y, z);
+}
+function balls(x, y, z, parent) {
+  const L = [], s = 0.13, iron = ['#2b2b31', '#38383f'];
+  for (let lv = 0; lv < 3; lv++) for (let i = 0; i < 3 - lv; i++) for (let j = 0; j < 3 - lv; j++) {
+    const px = (i - (2 - lv)/2)*s, py = 0.065 + lv*s*0.8, pz = (j - (2 - lv)/2)*s;
+    L.push([0.12,0.08,0.08, iron[(i+j)%2], px,py,pz], [0.08,0.12,0.08, iron[(i+j+1)%2], px,py,pz], [0.08,0.08,0.12, iron[(i+j)%2], px,py,pz]);
+  }
+  return mesh(L, parent, x, y, z);
+}
+// ---------- склейка неподвижных деталей ----------
+function weld(root, mat, shadow) {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), list = [], m4 = new T.Matrix4();
+  root.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.material === mat) list.push(o); });
+  if (list.length < 2) return;
+  const pos = [], nor = [], col = [];
+  for (const o of list) {
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld));
+    for (const [arr, name] of [[pos, 'position'], [nor, 'normal'], [col, 'color']]) { const a = g.attributes[name]; if (a) for (let i = 0; i < a.array.length; i++) arr.push(a.array[i]); }
+    g.dispose(); o.removeFromParent(); skip.delete(o);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+  if (col.length) g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  g.computeBoundingSphere();
+  const m = new T.Mesh(g, mat); m.castShadow = shadow; m.receiveShadow = true; root.add(m);
+  if (mat === glowMat || mat === winMat || (!mat.vertexColors && root === fxShip)) skip.add(m);
+  return m;
+}
+  const fxShip = new T.Group(); fxShip.visible = false; shipG.add(fxShip);
+  const ports = new Map();                               // порт → { grp, folk, smokes, grass }
+  function decoratePort(P, idx) {
+    const fx = new T.Group(); fx.visible = false; scene.add(fx);
+    const folk = [], smokes = [], grass = [];
+    rng = mulberry32(777 + idx*31);
+    // трава, цветы, кустики и галька вокруг порта
+    {
+  const tuft = mergedBoxes([[0.035,0.24,0.035,'#ffffff', 0,0.12,0], [0.03,0.19,0.03,'#d8d8d8', 0.07,0.09,0.03, 0,0,-0.35], [0.03,0.17,0.03,'#e8e8e8', -0.07,0.08,-0.02, 0,0,0.4],
+    [0.03,0.15,0.03,'#c8c8c8', 0.01,0.07,-0.08, 0.4,0,0], [0.03,0.16,0.03,'#d0d0d0', -0.02,0.07,0.08, -0.4,0,0]]);
+  const flower = mergedBoxes([[0.02,0.2,0.02,'#4f7a30', 0,0.1,0], [0.09,0.04,0.09,'#ffffff', 0,0.21,0], [0.035,0.05,0.035,'#ffd34a', 0,0.23,0]]);
+  const peb = mergedBoxes([[0.14,0.07,0.11,'#ffffff', 0,0.035,0], [0.07,0.05,0.07,'#d8d8d8', 0.11,0.025,0.06]]);
+      const G0 = [], F0 = [], Pb = [];
+      const C = P.local(-10, 0);
+  for (let z = Math.round(C.z) - 45; z <= C.z + 45; z++) for (let x = Math.round(C.x) - 45; x <= C.x + 45; x++) {
+    if (!inW(x, z)) continue; const lv = land[LI(x, z)]; if (!lv || rocky[LI(x, z)]) continue;
+    const y = topY(lv);
+    if (lv >= 6) {
+      if (rng() < 0.2) Pb.push({ x:x + rr(-0.4, 0.4), y, z:z + rr(-0.4, 0.4), s:rr(1, 3.4), c:['#8f8a80', '#aaa69b', '#77726a'][rng()*3 | 0] });
+      if (rng() < 0.22) G0.push({ x:x + rr(-0.4, 0.4), y, z:z + rr(-0.4, 0.4), s:rr(0.7, 1.5), c:['#7f8f45', '#657a36', '#8a8450'][rng()*3 | 0] });
+    } else if (lv >= 2 && lv <= 5) {
+      const n = 3 + (rng()*5 | 0);
+      for (let i = 0; i < n; i++) G0.push({ x:x + rr(-0.45, 0.45), y, z:z + rr(-0.45, 0.45), s:rr(0.7, 1.45), c:['#7fbf45', '#63a036', '#94c950', '#558c30'][rng()*4 | 0] });
+      if (rng() < 0.16) for (let i = 0; i < 3; i++) F0.push({ x:x + rr(-0.4, 0.4), y, z:z + rr(-0.4, 0.4), s:rr(0.8, 1.2), c:['#ffffff', '#ff6f61', '#ffd34a', '#b98cff'][rng()*4 | 0] });
+    } else if (lv === 1 && rng() < 0.3) Pb.push({ x:x + rr(-0.4, 0.4), y, z:z + rr(-0.4, 0.4), s:rr(0.6, 1.3), c:['#cfc3a8', '#a99d86', '#f1e6cc', '#e8a98c'][rng()*4 | 0] });
+  }
+  for (const l of [G0, F0, Pb]) for (let i = l.length - 1; i > 0; i--) { const j = rng()*(i + 1) | 0, t = l[i]; l[i] = l[j]; l[j] = t; }
+      const d = new T.Object3D(), col = new T.Color();
+      for (const [geo, list, sway] of [[tuft, G0, true], [flower, F0, true], [peb, Pb, false]]) {
+        if (!list.length) continue;
+    const mat = new T.MeshLambertMaterial({ vertexColors:true });
+    mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
+      if (sway) sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      transformed.x += sin(uTime*2.1 + instanceMatrix[3].x*1.7 + instanceMatrix[3].z*1.1)*0.22*position.y;`);
+      sh.fragmentShader = 'uniform float uWarm;\n' + GRADE + sh.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n if (uGrade > 0.5) gl_FragColor.rgb = grade(gl_FragColor.rgb, uWarm);'); };
+    mat.customProgramCacheKey = () => 'grass' + sway;
+    mat.userData.fx = 1;
+    const m = new T.InstancedMesh(geo, mat, list.length); m.receiveShadow = true; m.frustumCulled = false;
+        list.forEach((it, i) => { d.position.set(it.x, it.y, it.z); d.rotation.set(0, it.x*7 + it.z*3, 0); d.scale.setScalar(it.s); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, col.set(it.c)); });
+        fx.add(m); m.userData.noRefl = true; grass.push(m); m.userData.full = list.length;
+      }
+    }
+    // лавка с навесом, грузы, сети, фонари, мостовая, жители
+    {
+      const ry = P.ang;
+  const at = (a, b) => { const c = P.local(a, b); return { x:c.x, z:c.z, y:topY(Math.max(1, lvlAt(c.x, c.z))), ok:lvlAt(c.x, c.z) > 0 }; };
+  const taken = [];
+  const spots = portSpots(P); if (spots.tav) taken.push({ x:spots.tav.x, z:spots.tav.z, r:3.4 }); taken.push({ x:spots.sign.x, z:spots.sign.z, r:1.6 });
+  const obst = (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const l = LAND_OBS.get((Math.floor(x/8)+i) + ',' + (Math.floor(z/8)+j)); if (l) for (const o of l) if (Math.hypot(o.x - x, o.z - z) < o.r + 1.2) return true; } return false; };
+  const find = (a0, b0) => {
+    for (let r = 0; r < 9; r += 0.8) for (let k = 0; k < 6.28; k += 0.5) {
+      const c = at(a0 + Math.cos(k)*r, b0 + Math.sin(k)*r);
+      if (!c.ok) continue;
+      const flat = [[1,0],[-1,0],[0,1],[0,-1]].every(([dx, dz]) => { const q2 = lvlAt(c.x + dx, c.z + dz); return q2 > 0 && Math.abs(topY(q2) - c.y) < 0.6; });
+      if (!flat || obst(c.x, c.z) || taken.some(t => Math.hypot(t.x - c.x, t.z - c.z) < t.r + 1)) continue;
+      taken.push({ x:c.x, z:c.z, r:1.8 }); return c;
+    }
+    return null;
+  };
+  const person = (look, c, face, extra) => {
+    const m = buildSailor(scene, look); m.sword.visible = m.hilt.visible = false; m.g.position.set(c.x, c.y, c.z); m.g.rotation.y = face; m.g.visible = false;
+    folk.push(Object.assign({ m, face, look, port:P }, extra));
+  };
+  // лавка корабельных припасов
+  const stall = find(-3.2, -4.5);
+  if (stall) {
+    const g = new T.Group(); g.position.set(stall.x, stall.y, stall.z); g.rotation.y = ry + 0.35; fx.add(g);
+    const L = [];
+    for (const sx of [-1.3, 1.3]) for (const sz of [-0.75, 0.75]) L.push([0.13, 1.9, 0.13, '#5a3a22', sx, 0.95, sz]);
+    for (let i = 0; i < 9; i++) { const c = i % 2 ? '#e9e2cd' : '#b63a2e', x = -1.32 + i*0.33;
+      L.push([0.33, 0.07, 1.1, c, x, 2.08, -0.3, -0.18, 0, 0], [0.33, 0.07, 0.95, c, x, 1.96, 0.66, 0.32, 0, 0], [0.33, 0.16, 0.04, c, x, 1.74, 1.1]); }
+    L.push([2.7, 0.12, 0.7, '#8a5a34', 0, 0.86, 0.55], [2.6, 0.7, 0.08, '#a87a4a', 0, 0.45, 0.85]);
+    for (let i = 0; i < 5; i++) L.push([0.06, 0.72, 0.03, '#6b4426', -1.1 + i*0.55, 0.45, 0.9]);
+    for (let i = 0; i < 5; i++) L.push([0.14, 0.05, 0.6, i % 2 ? '#c49a62' : '#b5895a', -1.1 + i*0.155, 0.95 + (i%2)*0.05, 0.55]);      // доски
+    for (let i = 0; i < 4; i++) L.push([0.13, 0.2, 0.13, '#e8d9a0', -0.2 + i*0.18, 1.02, 0.45], [0.14, 0.04, 0.14, '#6b4426', -0.2 + i*0.18, 1.14, 0.45]);   // сало и смазка
+    for (let i = 0; i < 3; i++) L.push([0.16, 0.16, 0.3, '#7a3f2a', 0.62 + i*0.22, 1.0, 0.4], [0.17, 0.05, 0.32, '#c9a24a', 0.62 + i*0.22, 1.0, 0.4]);
+    mesh(L, g);
+    balls(1.05, 0.92, 0.62, g); barrel(-1.7, 0, 0.4, g); barrel(-1.75, 0, -0.35, g, 0.85); crate(1.8, 0, 0.2, g, 0.62, 0.3); sack(1.7, 0, 0.85, g); sack(1.4, 0, 1.25, g, '#b59c6c', 1); coil(-1.05, 0, 1.35, g);
+      const c = g.localToWorld(new V3(0, 0, -0.1)); person({ shirt:'#d9c7a0', stripes:'', vest:'#6a3b2a', band:'#3c5a3a', beard:true, hair:'#8a8a8a' }, { x:c.x, y:stall.y, z:c.z }, ry + 0.35);
+      const c2 = g.localToWorld(new V3(0.5, 0, 1.75)); person({ shirt:'#f2efe6', stripes:'#8c2b2b', band:'#2b4f8c' }, { x:c2.x, y:at(-3, -4).y, z:c2.z }, ry + 0.35 + Math.PI);
+      }
+  // штабели у корня причала
+  for (const [a, b] of [[-1.8, 3.4], [-4.6, 3.2], [-6.5, -3], [-8, 2.5]]) {
+    const c = find(a, b); if (!c) continue;
+    const g = new T.Group(); g.position.set(c.x, c.y, c.z); g.rotation.y = rr(0, 6); fx.add(g);
+    crate(0, 0, 0, g, 0.7, 0.1); crate(0.74, 0, 0.1, g, 0.62, -0.2); crate(0.25, 0.7, 0.05, g, 0.55, 0.5); barrel(-0.75, 0, 0.25, g); barrel(-0.5, 0, -0.5, g, 0.9); sack(0.4, 0, 0.75, g); coil(-0.2, 0, 0.85, g, 0.26);
+  }
+  // сети сушатся
+  const net = find(-7.5, -6.5);
+  if (net) {
+    const L = [[0.1,1.5,0.1,'#5a3a22', -1.2,0.75,0], [0.1,1.5,0.1,'#5a3a22', 1.2,0.75,0], [2.55,0.07,0.07,'#6b4426', 0,1.48,0]];
+    for (let i = 0; i <= 12; i++) L.push([0.02, 1.15 - (i%3)*0.08, 0.02, '#c8b48a', -1.15 + i*0.19, 0.9 + (i%3)*0.04, 0]);
+    for (let j = 0; j < 5; j++) L.push([2.3, 0.02, 0.02, '#c8b48a', 0, 0.45 + j*0.22, 0]);
+    for (let i = 0; i < 6; i++) L.push([0.12,0.1,0.08, i%2 ? '#c84a32' : '#d9b27a', -1 + i*0.4, 0.38, 0]);
+    mesh(L, fx, net.x, net.y, net.z, ry + 0.9);
+  }
+  // мостовая от причала
+  for (let a = 1.5; a > -10; a -= 0.42) for (let b = -1.3; b <= 1.3; b += 0.42) {
+    const c = at(a + rr(-0.06, 0.06), b + rr(-0.06, 0.06)); if (!c.ok) continue;
+    mesh([[rr(0.3, 0.4), 0.05, rr(0.3, 0.4), ['#a7a096', '#948d83', '#b7b0a2', '#857e74'][rng()*4 | 0], 0, 0.02, 0]], fx, c.x, c.y, c.z, ry + rr(-0.3, 0.3), false);
+  }
+  // фонарные столбы
+  for (const [a, b] of [[-0.5, -2.2], [-4.5, 2.1], [-9, -2.2]]) {
+    const c = at(a, b); if (!c.ok) continue;
+    mesh([[0.12,2.1,0.12,'#3a2a1a', 0,1.05,0], [0.5,0.07,0.07,'#3a2a1a', 0.2,2.05,0], [0.28,0.05,0.28,'#2a2a2e', 0.42,1.98,0], [0.26,0.05,0.26,'#2a2a2e', 0.42,1.66,0]], fx, c.x, c.y, c.z, ry);
+    const lamp = new T.Mesh(box(0.2, 0.27, 0.2), glowMat); lamp.position.set(c.x + Math.cos(ry)*0.42, c.y + 1.82, c.z - Math.sin(ry)*0.42); fx.add(lamp); skip.add(lamp);
+  }
+  // жители и грузчики
+  const f1 = find(-5.5, 1.2); if (f1) person({ shirt:'#7a8f6a', stripes:'', band:'#c9a24a', bare:false }, f1, ry + 2.2);
+  if (f1) person({ shirt:'#c9a27a', stripes:'', vest:'#2f4f6f', band:'#8c2b2b', beard:true }, { x:f1.x + 0.9, y:f1.y, z:f1.z + 0.3 }, ry - 1.2);
+  const a1 = P.local(9, 0.7); person({ bare:true, band:'#c8312b', patches:'#8a6a3c' }, { x:a1.x, y:PIER.deckY, z:a1.z }, ry, { walk:[4.5, 13], b:0.7, carry:true });
+  // припасы на самом причале
+  const pg = new T.Group(); pg.position.set(P.o.x, PIER.deckY, P.o.z); pg.rotation.y = P.ang; fx.add(pg);
+  barrel(-1.3, 0, 14.6, pg, 0.85); barrel(-1.25, 0, 15.2, pg, 0.75); coil(1.2, 0, 8.6, pg, 0.34); sack(-1.25, 0, 9.4, pg); sack(-1.2, 0, 9.9, pg, '#b59c6c', 0.6); crate(1.25, 0, 15.4, pg, 0.55, 0.3); coil(-1.2, 0, 3.2, pg, 0.28);
+    }
+    // окна домов светятся по вечерам, из труб идёт дым
+    {
+      const C = P.o, m4 = new T.Matrix4(), v = new V3(), qt = new T.Quaternion(), sc = new V3(), houses = [];
+      scene.traverse(o => { if (o.isInstancedMesh && o.material && o.material.map === TX.plank) houses.push(o); });
+      for (const h of houses) for (let i = 0; i < h.count; i++) {
+    h.getMatrixAt(i, m4); m4.decompose(v, qt, sc); v.add(h.position);
+    if (Math.hypot(v.x - C.x, v.z - C.z) > 60) continue;
+    const g = new T.Group(); g.position.copy(v); g.quaternion.copy(qt); fx.add(g);
+    for (const [x, z, w, d] of [[-0.42, 0.853, 0.3, 0.02], [0.2, -0.853, 0.3, 0.02], [0.943, 0.1, 0.02, 0.3], [-0.943, -0.1, 0.02, 0.3]]) {
+      const win = new T.Mesh(box(w, 0.28, d), winMat); win.position.set(x, 1.05, z); g.add(win); skip.add(win);
+      mesh([[w > 0.1 ? 0.035 : 0.01, 0.3, d > 0.1 ? 0.035 : 0.01, '#5c3a22', 0,0,0], [w, 0.03, d, '#5c3a22', 0,0,0]], g, x + Math.sign(x)*(w < 0.1 ? 0.012 : 0), 1.05, z + Math.sign(z)*(d < 0.1 ? 0.012 : 0), 0, false);
+    }
+    const flowers = [[0.42, 0.09, 0.14, '#6b4426', -0.42, 0.78, 0.9]];
+    for (let k = 0; k < 5; k++) flowers.push([0.07, 0.08, 0.07, k % 2 ? '#e0503c' : '#4f9a3a', -0.58 + k*0.08, 0.86, 0.9]);
+    mesh(flowers, g, 0, 0, 0, 0, false);
+    g.updateMatrixWorld(true);
+    smokes.push(g.localToWorld(new V3(-0.5, 2.85, 0.45)));
+      }
+    }
+    weld(fx, vcMat, true); weld(fx, glowMat, false); weld(fx, winMat, false);
+    const rec = { grp:fx, folk, smokes, grass };
+    ports.set(P, rec);
+    return rec;
+  }
+  // корабль: такелаж, носовая фигура, вымпел, припасы на палубе
+  const ropeTar = new T.MeshLambertMaterial({ color:'#2e2016' }), ropeHemp = new T.MeshLambertMaterial({ color:'#a5824e' });
+  let pennant = null;
+  function makeShipFx() {
+    rng = mulberry32(99);
+pennant = (() => {
+  const g = new T.PlaneGeometry(3.2, 0.34, 24, 1); g.translate(1.6, 0, 0);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i)*(1 - p.getX(i)/3.4));
+  const m = new T.Mesh(g, new T.MeshLambertMaterial({ color:'#c0322a', side:T.DoubleSide })); m.position.set(0, 11.1, 0.5); fxShip.add(m);
+  m.userData.base = Float32Array.from(p.array); skip.add(m); return m;
+})();
+{
+  const tar = ropeTar, hemp = ropeHemp;
+  const up = new V3(0, 1, 0), d = new V3();
+  const rope = (a, b, sag = 0, mat = tar, r = 0.022) => {
+    const A = new V3(...a), B = new V3(...b), n = sag ? 8 : 1;
+    let prev = A;
+    for (let i = 1; i <= n; i++) {
+      const t = i/n, cur2 = A.clone().lerp(B, t); cur2.y -= sag*4*t*(1 - t);
+      d.subVectors(cur2, prev); const len = d.length();
+      const m = new T.Mesh(new T.CylinderGeometry(r, r, len, 4), mat); m.position.copy(prev).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(up, d.normalize()); m.castShadow = true; fxShip.add(m); skip.add(m);
+      prev = cur2;
+    }
+  };
+  const top = [0, 10.1, 0.5], mid = [0, 7.6, 0.5];
+  rope(top, [0, 2.45, 9.4]); rope(mid, [0, 1.95, 8.2], 0.15); rope(top, [0, 3.0, -5.85], 0.25);
+  for (const s of [-1, 1]) { rope(top, [s*1.95, 1.6, -3.0], 0.1); rope(mid, [s*2.05, 1.2, 1.7], 0.05, hemp); rope([s*3.4, 5.4, 0.62], [s*1.9, 1.1, -0.8], 0.35, hemp, 0.018); rope([s*2.5, 8.8, 0.62], [s*1.85, 1.3, -2.6], 0.4, hemp, 0.018); rope([0, 2.45, 9.4], [s*1.6, 1.2, 4.9], 0.1); }
+  // гирлянда сигнальных флажков от клотика к корме
+  const cols = ['#d33a2c', '#f2c230', '#2f6fb3', '#f4f1e8', '#2f8a4f'];
+  for (let i = 1; i < 14; i++) { const t = i/15, y = lerp(10.1, 3.0, t) - 0.25*4*t*(1 - t), z = lerp(0.5, -5.85, t);
+    mesh([[0.03, 0.26, 0.24, cols[i % 5], 0, -0.15, 0], [0.032, 0.1, 0.09, cols[(i+2) % 5], 0, -0.15, 0]], fxShip, 0, y, z, 0, false); }
+  // носовая фигура: золотой сокол с расправленными крыльями
+  const gold = '#d9a93a', gd = '#b8862a', wing = [];
+  wing.push([0.34,0.5,0.3, gold, 0,0,0, 0.5,0,0], [0.26,0.26,0.26, gold, 0,0.36,0.16], [0.1,0.09,0.22, '#f2c230', 0,0.34,0.36], [0.06,0.06,0.04, '#1a120a', 0.135,0.4,0.22], [0.06,0.06,0.04, '#1a120a', -0.135,0.4,0.22], [0.24,0.4,0.12, gd, 0,-0.34,-0.2, 0.9,0,0]);
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) wing.push([0.2, 0.09, 0.62 - i*0.06, i % 2 ? gold : gd, s*(0.26 + i*0.16), 0.08 + i*0.06, -0.14 - i*0.1, 0.15, s*0.45, s*0.3]);
+  mesh(wing, fxShip, 0, 0.95, 6.75);
+  // припасы и снасти на палубе
+  barrel(1.5, deckY(4.1), 4.1, fxShip, 0.72); barrel(1.15, deckY(4.6), 4.65, fxShip, 0.62);
+  coil(-1.3, deckY(3.9), 3.95, fxShip, 0.3); coil(1.6, deckY(0.9), 0.95, fxShip, 0.24); coil(-1.6, deckY(0.6), 0.6, fxShip, 0.24); coil(0.6, deckY(-5.6), -5.65, fxShip, 0.24);
+  for (const s of [-1, 1]) { balls(s*1.55, deckY(1.3), 1.25, fxShip); balls(s*1.55, deckY(-0.75), -0.75, fxShip);
+    mesh([[0.2,0.22,0.2,'#8a5a34', 0,0.11,0], [0.22,0.03,0.22,'#34343a', 0,0.18,0], [0.02,0.1,0.2,'#34343a', 0,0.27,0]], fxShip, s*1.62, deckY(2.55), 2.55); }
+  // деревянные нагели по бортам
+  const pins = [];
+  for (let z = -3.2; z <= 2.8; z += 0.34) for (const s of [-1, 1]) if (Math.abs(z - 1.9) > 0.55 && Math.abs(z + 0.15) > 0.55) pins.push([0.05,0.26,0.05,'#d9b27a', s*1.92, 1.06, z]);
+  mesh(pins, fxShip, 0, 0, 0, 0, false);
+}
+    weld(fxShip, vcMat, true); weld(fxShip, ropeTar, true); weld(fxShip, ropeHemp, true);
+  }
+
+  // ---------- детальные персонажи ----------
+  const PEOPLE_MAT = new T.MeshLambertMaterial({ vertexColors:true });
+  const LOOK0 = { shirt:'#f2efe6', stripes:'#2b4f8c', pants:'#2f4f8f', band:'#c8312b', skin:'#e3ad7c', belt:'#4a2f1c', hair:'#3a2716', boot:'#6b4226' };
+// ---------- детальные персонажи: кубики в пять раз мельче, лицо, руки с пальцами, складки одежды ----------
+const CH = (() => {
+  const H = VOX.hex, sh = VOX.shade, hs = VOX.hash;
+  const vary = (c, k = 0.09) => (x, y, z) => sh(c, 1 - k/2 + hs(x*977|0, y*983|0, z*991|0)*k);
+  const geoOf = b => {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(b.pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(b.nor, 3)); g.setAttribute('color', new T.Float32BufferAttribute(b.col, 3));
+    g.setIndex(b.pos.length/3 > 65535 ? new T.Uint32BufferAttribute(b.idx, 1) : new T.Uint16BufferAttribute(b.idx, 1)); g.computeBoundingSphere(); return g;
+  };
+  const meshed = grid => geoOf(Object.values(VOX.mesh(grid, {}).buffers)[0]);
+  function kit(v) {
+    const G = new VOX.Grid(v);
+    const each = (x0, y0, z0, x1, y1, z1, fn) => {
+      for (let ix = Math.floor(x0/v); ix <= Math.floor(x1/v); ix++) for (let iy = Math.floor(y0/v); iy <= Math.floor(y1/v); iy++) for (let iz = Math.floor(z0/v); iz <= Math.floor(z1/v); iz++)
+        fn(ix, iy, iz, (ix + 0.5)*v, (iy + 0.5)*v, (iz + 0.5)*v);
+    };
+    const put = (ix, iy, iz, x, y, z, col) => G.seti(ix, iy, iz, typeof col === 'function' ? col(x, y, z) : col);
+    // скруглённый брусок: центр, полуразмеры, радиус скругления
+    const rb = (cx, cy, cz, hx, hy, hz, r, col) => each(cx - hx, cy - hy, cz - hz, cx + hx, cy + hy, cz + hz, (ix, iy, iz, x, y, z) => {
+      const qx = Math.max(Math.abs(x - cx) - (hx - r), 0), qy = Math.max(Math.abs(y - cy) - (hy - r), 0), qz = Math.max(Math.abs(z - cz) - (hz - r), 0);
+      if (qx*qx + qy*qy + qz*qz <= r*r + 1e-6) put(ix, iy, iz, x, y, z, col);
+    });
+    const bx = (cx, cy, cz, w, h, d, col) => each(cx - w/2 + v*0.2, cy - h/2 + v*0.2, cz - d/2 + v*0.2, cx + w/2 - v*0.2, cy + h/2 - v*0.2, cz + d/2 - v*0.2, (ix, iy, iz, x, y, z) => put(ix, iy, iz, x, y, z, col));
+    // перекрасить передний слой уже сделанной формы (глаза, рот), или выпустить на n кубиков вперёд
+    const face = (cx, cy, w, h, col, out = 0) => {
+      for (let ix = Math.floor((cx - w/2 + v*0.3)/v); ix <= Math.floor((cx + w/2 - v*0.3)/v); ix++) for (let iy = Math.floor((cy - h/2 + v*0.3)/v); iy <= Math.floor((cy + h/2 - v*0.3)/v); iy++) {
+        let iz = Math.floor(0.2/v); while (iz > 0 && !G.has(ix, iy, iz)) iz--;
+        for (let k = out ? 1 : 0; k <= out; k++) put(ix, iy, iz + k, (ix + 0.5)*v, (iy + 0.5)*v, (iz + k + 0.5)*v, col);
+      }
+    };
+    return { G, rb, bx, face, each, v, spar:(a, b, r0, r1, col) => G.spar(a, b, r0, r1, typeof col === 'function' ? (t, ix, iy, iz) => col((ix + 0.5)*v, (iy + 0.5)*v, (iz + 0.5)*v) : col) };
+  }
+
+  function head(v, L, cap) {
+    const k = kit(v), { rb, bx, face } = k;
+    const skin = H(L.skin), hair = H(cap ? '#5b3b24' : L.hair), band = H(L.band);
+    const skinC = vary(skin, 0.05), hairC = (x, y, z) => sh(hair, 0.78 + hs(x*430|0, y*140|0, z*430|0)*0.5);
+    rb(0, 0.148, 0, 0.15, 0.15, 0.15, 0.055, skinC);
+    rb(0, -0.01, -0.005, 0.065, 0.03, 0.065, 0.02, sh(skin, 0.88));                   // шея
+    // волосы: затылок, виски, чёлка
+    k.each(-0.17, 0.02, -0.17, 0.17, 0.32, 0.17, (ix, iy, iz, x, y, z) => {
+      if (!k.G.has(ix, iy, iz)) return;
+      const fringe = y > 0.262 + 0.022*Math.sin(x*75) || (y > 0.235 && x > 0.05 && z > 0.09);
+      if ((z < -0.035 && y > 0.075) || fringe || (Math.abs(x) > 0.115 && y > 0.19 - Math.max(0, z)*0.7 && z < 0.075)) k.G.seti(ix, iy, iz, hairC(x, y, z));
+    });
+    rb(0, 0.2, -0.085, 0.158, 0.11, 0.082, 0.04, hairC);
+    for (const s of [-1, 1]) {
+      bx(s*0.135, 0.11, 0.045, 0.035, 0.09, 0.04, hairC);                               // бакенбарды
+      rb(s*0.162, 0.145, 0.012, 0.022, 0.044, 0.035, 0.018, skinC); bx(s*0.175, 0.145, 0.02, v, 0.045, v, sh(skin, 0.7));   // уши
+    }
+    // глаза: белок, радужка, зрачок, блик, веко
+    const iris = H(hs(L.skin.length, hair & 255, band & 255) > 0.5 ? '#3f6f9e' : '#5a3a1e');
+    for (const s of [-1, 1]) {
+      face(s*0.064, 0.158, 0.074, 0.05, 0xf4f0e8);
+      face(s*0.053, 0.155, 0.037, 0.046, iris);
+      face(s*0.052, 0.153, 0.019, 0.026, 0x160f14);
+      face(s*0.058, 0.17, v, v, 0xffffff);
+      face(s*0.064, 0.187, 0.082, v, sh(skin, 0.72));
+      face(s*0.068, 0.213, 0.09, 0.022, hair === 0x8a8a8a ? 0x9a9a9a : sh(hair, 0.85), 1);        // брови
+      face(s*0.034, 0.205, 0.024, v, sh(hair, 0.85), 1);
+      face(s*0.104, 0.102, 0.036, 0.028, sh(skin, 0.93) + 0x0a0000);                     // румянец
+    }
+    face(0, 0.135, 0.028, 0.05, sh(skin, 1.03), 1);                                      // переносица и нос
+    face(0, 0.106, 0.052, 0.028, sh(skin, 0.95), 2);
+    for (const s of [-1, 1]) face(s*0.028, 0.096, v, v, sh(skin, 0.62), 1);
+    if (!L.grim) { face(0, 0.058, 0.094, 0.036, 0x6e2a26); face(0, 0.066, 0.076, v, 0xf6f2e8); face(0, 0.037, 0.066, v, sh(skin, 0.78)); for (const s of [-1, 1]) face(s*0.055, 0.073, v, v, 0x6e2a26); }
+    else { face(0, 0.058, 0.098, v*1.2, 0x5a2a22); face(0.07, 0.03, v, 0.07, sh(skin, 0.7)); face(0.07, 0.19, v, 0.07, sh(skin, 0.72)); }    // шрам у пирата
+    if (L.beard || cap) {
+      const long = cap ? 0.085 : 0.05;
+      rb(0, 0.01 - long*0.35, 0.1, 0.13, 0.042 + long*0.55, 0.062, 0.045, hairC);
+      for (const s of [-1, 1]) { rb(s*0.125, 0.055, 0.085, 0.034, 0.055, 0.06, 0.025, hairC); face(s*0.036, 0.081, 0.064, 0.022, hairC, 2); face(s*0.078, 0.067, 0.026, 0.02, hairC, 2); }
+      face(0, 0.052, 0.07, 0.022, 0x6e2a26, 1);
+    } else {
+      k.each(-0.16, -0.01, 0.06, 0.16, 0.085, 0.17, (ix, iy, iz, x, y, z) => { if (k.G.has(ix, iy, iz) && Math.abs(x) + (0.085 - y) > 0.07 && hs(ix, iy, iz) > 0.55) k.G.seti(ix, iy, iz, sh(skin, 0.83)); });   // щетина
+    }
+    if (hs(hair & 1023, band & 1023, 3) > 0.45 || L.beard) for (let a = 0; a < 6.3; a += 0.5) bx(-0.183, 0.095 + Math.sin(a)*0.022, 0.015 + Math.cos(a)*0.022, v, v, v, 0xe2c25a);   // серьга
+    if (cap) {                                                                             // треуголка с пером
+      const hat = 0x1c2034, gold = 0xe2b43c, hatC = vary(hat, 0.18);
+      rb(0, 0.33, -0.02, 0.15, 0.07, 0.14, 0.05, hatC);
+      bx(0, 0.285, -0.02, 0.33, 0.026, 0.3, 0xa3242c);
+      for (const [a, b] of [[[-0.27, -0.14], [0, 0.23]], [[0.27, -0.14], [0, 0.23]], [[-0.27, -0.14], [0.27, -0.14]]]) {
+        for (let t = 0; t <= 1.001; t += 0.02) {
+          const x = lerp(a[0], b[0], t), z = lerp(a[1], b[1], t), up = 0.035*Math.sin(Math.PI*t);
+          bx(x*0.93, 0.285, z*0.93, 0.07, 0.022, 0.07, hatC); bx(x, 0.305 + up*0.6, z, 0.03, 0.04 + up, 0.03, hatC); bx(x, 0.33 + up*1.1, z, 0.032, v, 0.032, gold);
+        }
+      }
+      bx(0, 0.34, 0.145, 0.05, 0.05, 0.02, gold); bx(0, 0.34, 0.16, v, v, v, 0xc8312b);
+      for (let t = 0; t <= 1; t += 0.04) { const x = -0.13 - t*0.17, y = 0.34 + Math.sin(t*2.4)*0.14, w = 0.05*(1 - t*0.6);
+        bx(x, y, -0.03 - t*0.14, 0.03, w*1.6, w, t > 0.62 ? 0xf4f1ea : 0xc8312b); bx(x, y - w*0.8, -0.03 - t*0.14, v, w, v, 0xe6d9c0); }
+    } else {                                                                               // бандана: полосы, горошек, узел, хвосты
+      const bc = (x, y, z) => sh(band, (Math.sin(x*70 + z*40) > 0.75 ? 0.86 : 1) + (hs(x*60|0, y*60|0, z*60|0) > 0.9 ? 0.28 : 0));
+      k.each(-0.175, 0.23, -0.175, 0.175, 0.33, 0.175, (ix, iy, iz, x, y, z) => {
+        const q = Math.max(Math.abs(x) - 0.105, 0)**2 + Math.max(y - 0.265, 0)**2 + Math.max(Math.abs(z) - 0.105, 0)**2;
+        if (q <= 0.063**2 && y > 0.247 - Math.max(0, -z)*0.25) k.G.seti(ix, iy, iz, bc(x, y, z));
+      });
+      bx(0, 0.247, 0.162, 0.31, v*1.5, v, sh(band, 0.78));
+      rb(0.075, 0.225, -0.172, 0.042, 0.036, 0.032, 0.022, sh(band, 0.9));
+      k.spar([0.085, 0.215, -0.185], [0.15, 0.07, -0.2], 0.026, 0.014, sh(band, 1)); k.spar([0.06, 0.215, -0.185], [0.045, 0.085, -0.215], 0.022, 0.012, sh(band, 0.82));
+    }
+    return meshed(k.G);
+  }
+  const lids = (v, L) => { const k = kit(v); for (const s of [-1, 1]) { k.bx(s*0.064, 0.16, 0.157, 0.08, 0.05, v, H(L.skin)); k.bx(s*0.064, 0.14, 0.157, 0.076, v, v, sh(H(L.skin), 0.55)); } return meshed(k.G); };
+
+  function torso(v, L, cap) {                              // координаты как у матроса в игре: пол — 0
+    const k = kit(v), { rb, bx } = k;
+    const skin = H(L.skin), shirt = H(L.bare ? L.skin : L.shirt), pants = H(L.pants), belt = H(L.belt), band = H(L.band), gold = 0xe2b43c;
+    const stripe = !L.bare && L.stripes ? H(L.stripes) : 0, vest = L.vest ? H(L.vest) : 0;
+    const coat = 0x7c1d2a;
+    const body = (x, y, z) => {
+      const n = 0.95 + hs(x*300|0, y*300|0, z*300|0)*0.1, fold = 1 - 0.13*Math.max(0, Math.sin(y*95 + x*22 + Math.sin(z*30)*2))*(y < 0.53 ? 1 : 0.35);
+      if (cap) return sh(coat, n*fold);
+      if (vest && (Math.abs(x) > 0.066 + (y - 0.45)*0.12 || z < -0.02)) return sh(vest, n*(Math.abs(Math.abs(x) - 0.15) < v ? 0.74 : 1));
+      if (z > 0.05 && y > 0.66 && Math.abs(x) < (y - 0.645)*0.75) return sh(skin, n*0.97);
+      if (L.bare) return sh(skin, n*(z > 0.08 && (Math.abs(x) < v || Math.abs(y - 0.615) < v*0.7 || (y < 0.58 && Math.abs(y*22 % 1) < 0.25 && Math.abs(x) < 0.07)) ? 0.84 : 1));
+      if (stripe && ((y - 0.437)/0.062 % 1) < 0.45) return sh(stripe, n*fold);
+      return sh(shirt, n*fold);
+    };
+    rb(0, 0.617, 0, 0.212, 0.125, 0.124, 0.055, body);      // грудь и плечи
+    rb(0, 0.485, 0, 0.19, 0.09, 0.114, 0.035, body);        // талия
+    rb(0, 0.415, 0, 0.19, 0.04, 0.112, 0.02, vary(pants, 0.1));
+    if (!L.bare && !cap) {
+      for (const s of [-1, 1]) for (let t = 0; t <= 1; t += 0.08) bx(s*(0.012 + t*0.062), 0.66 + t*0.075, 0.126 - t*0.012, 0.03, v*1.4, v, sh(shirt, 1.08));   // воротник
+      for (let y = 0.5; y < 0.65; y += 0.052) bx(0, y, 0.127, v, v, v, vest ? sh(shirt, 0.6) : 0x8a6a3c);             // пуговицы и шнуровка
+    }
+    if (vest && !cap) for (const s of [-1, 1]) { for (let t = 0; t <= 1; t += 0.06) bx(s*(0.07 + t*0.05), 0.47 + t*0.25, 0.128, 0.022, 0.022, v, sh(vest, 0.7)); for (let y = 0.5; y < 0.62; y += 0.05) bx(s*0.09, y, 0.129, v*1.2, v*1.2, v, 0xc9a24a); bx(s*0.14, 0.52, 0.128, 0.07, v, v, sh(vest, 0.6)); }
+    rb(0, 0.438, 0, 0.206, 0.028, 0.13, 0.014, vary(belt, 0.16));                                       // пояс
+    bx(0, 0.438, 0.133, 0.092, 0.068, v, 0xd9b04c); bx(0, 0.438, 0.14, 0.05, 0.032, v, belt); bx(0.012, 0.438, 0.146, 0.04, v, v, 0xf0cf72);
+    for (const x of [-0.155, -0.11, 0.11, 0.155]) bx(x, 0.438, 0.132, v, v, v, 0xc9a24a);
+    if (!cap) {
+      rb(0, 0.398, 0.002, 0.196, 0.022, 0.121, 0.012, vary(band, 0.16));                                // кушак с узлом
+      rb(-0.13, 0.395, 0.125, 0.03, 0.028, 0.022, 0.014, sh(band, 0.85)); k.spar([-0.135, 0.38, 0.135], [-0.16, 0.265, 0.13], 0.024, 0.016, sh(band, 1)); k.spar([-0.11, 0.38, 0.135], [-0.095, 0.29, 0.135], 0.018, 0.012, sh(band, 0.82));
+      rb(0.165, 0.375, 0.115, 0.042, 0.047, 0.026, 0.014, 0x6b4426); bx(0.165, 0.404, 0.145, 0.086, v, v, 0x3a2414); bx(0.165, 0.382, 0.146, v, v, v, 0xc9a24a);   // кошель
+      k.spar([0.218, 0.43, -0.01], [0.235, 0.27, -0.09], 0.024, 0.016, 0x3a2414); k.spar([0.215, 0.445, -0.005], [0.205, 0.515, 0.035], 0.018, 0.018, 0x8a5a2e); bx(0.217, 0.437, -0.005, 0.06, v, 0.04, 0xc9a24a);   // нож
+      if (!vest && hs(shirt & 511, band & 511, 9) > 0.4) for (let t = 0; t <= 1; t += 0.03) { bx(-0.15 + t*0.31, 0.69 - t*0.24, 0.128, 0.03, 0.03, v, belt); bx(-0.15 + t*0.31, 0.69 - t*0.24, -0.128, 0.03, 0.03, v, belt); }   // перевязь
+      if (L.patches) bx(-0.1, 0.52, 0.122, 0.07, 0.06, v, H(L.patches));
+    } else {                                                                                          // капитанский кафтан
+      for (const s of [-1, 1]) {
+        for (let y = 0.2; y < 0.41; y += v) { const w = 0.085 + (0.41 - y)*0.12; bx(s*(0.11 + (0.41 - y)*0.09), y, 0.108, w*2 - 0.02, v, v*2, sh(coat, 1.03 - (Math.sin(s*y*60) > 0.6 ? 0.12 : 0))); bx(s*0.028 + s*(0.41 - y)*0.1, y, 0.122, v*1.4, v, v, gold); bx(s*(0.2 + (0.41 - y)*0.12), y, 0.05, v*2, v, 0.12, sh(coat, 0.9)); }
+        bx(s*0.14, 0.198, 0.122, 0.14, v*1.5, v, gold);
+        for (let y = 0.48; y < 0.7; y += 0.052) { bx(s*0.082, y, 0.128, 0.03, 0.028, v, gold); bx(s*0.052, y, 0.127, 0.035, v, v, 0xb8862a); }
+        bx(s*0.03, 0.59, 0.126, v*1.4, 0.26, v, gold);
+        rb(s*0.21, 0.738, 0, 0.055, 0.022, 0.085, 0.014, gold); for (let z = -0.07; z <= 0.07; z += 0.028) bx(s*0.262, 0.708, z, v, 0.045, v, 0xf0cf72);   // эполеты
+      }
+      for (let y = 0.2; y < 0.41; y += v) bx(0, y, -0.11, 0.36 + (0.41 - y)*0.3, v, v*2, sh(coat, 0.88));
+      for (let i = 0; i < 4; i++) bx(0, 0.71 - i*0.028, 0.136, 0.085 - i*0.016, v*1.3, v, 0xf4f1ea);   // кружевное жабо
+    }
+    return meshed(k.G);
+  }
+
+  function arm(v, L, cap, side) {                          // начало в плече, рука висит вниз
+    const k = kit(v), { rb, bx } = k;
+    const skin = H(L.skin), shirt = H(L.shirt), coat = 0x7c1d2a, gold = 0xe2b43c;
+    const stripe = !L.bare && L.stripes ? H(L.stripes) : 0;
+    const sleeve = (x, y, z) => cap ? sh(coat, 0.95 + hs(x*300|0, y*300|0, z*300|0)*0.1) : L.bare ? sh(skin, 0.98 + hs(x*300|0, y*300|0, z*300|0)*0.05) : sh(stripe && ((y + 0.2)/0.055 % 1) < 0.45 ? stripe : shirt, 0.95 + hs(x*300|0, y*300|0, z*300|0)*0.1);
+    rb(0, -0.022, 0, 0.07, 0.05, 0.072, 0.038, sleeve);
+    k.spar([0, -0.02, 0], [0, -0.17, 0], 0.074, 0.066, sleeve);
+    if (cap) { k.spar([0, -0.16, 0], [0, -0.265, 0.008], 0.063, 0.068, sleeve); rb(0, -0.27, 0.008, 0.078, 0.038, 0.08, 0.02, sh(coat, 0.82)); bx(0, -0.238, 0.008, 0.162, v, 0.166, gold); bx(0, -0.305, 0.008, 0.162, v, 0.166, gold); rb(0, -0.318, 0.008, 0.056, 0.014, 0.058, 0.008, 0xf4f1ea); for (const y of [-0.255, -0.29]) bx(side*0.08, y, 0.008, v, v, v*2, 0xf0cf72); }
+    else {
+      if (!L.bare) rb(0, -0.176, 0, 0.074, 0.02, 0.076, 0.012, sh(shirt, 0.86));                        // закатанный рукав
+      k.spar([0, -0.18, 0], [0, -0.32, 0.008], 0.06, 0.044, (x, y, z) => sh(skin, 0.97 + hs(x*300|0, y*300|0, z*300|0)*0.06));
+      if (L.bare) rb(0, -0.11, 0, 0.074, 0.014, 0.074, 0.008, H(L.band));
+      rb(0, -0.305, 0.006, 0.054, 0.022, 0.056, 0.012, 0x4a2f1c); bx(side*0.055, -0.305, 0.008, v, v, v, 0xc9a24a);
+      if (side > 0 && hs(shirt & 255, skin & 255, 5) > 0.35) for (const [dy, dz] of [[-0.215, 0], [-0.233, 0], [-0.251, 0], [-0.269, 0], [-0.233, -0.02], [-0.233, 0.02], [-0.262, -0.026], [-0.262, 0.026], [-0.273, -0.012], [-0.273, 0.012]]) {
+        let ix = Math.floor(0.09/v); const iy = Math.floor(dy/v), iz = Math.floor(dz/v); while (ix > 0 && !k.G.has(ix, iy, iz)) ix--; k.G.seti(ix, iy, iz, 0x2f4a6a); }   // наколка-якорь
+    }
+    rb(0, -0.352, 0.01, 0.05, 0.036, 0.058, 0.018, skin);                                              // ладонь и пальцы
+    for (let i = 0; i < 4; i++) { const z = -0.036 + i*0.029; k.spar([0, -0.37, z + 0.008], [-side*0.006, -0.42 - (i === 1 || i === 2 ? 0.01 : 0), z + 0.012], 0.0145, 0.012, sh(skin, i % 2 ? 0.95 : 1.02)); }
+    k.spar([-side*0.035, -0.345, 0.045], [-side*0.05, -0.39, 0.066], 0.018, 0.013, sh(skin, 0.97));
+    return meshed(k.G);
+  }
+
+  function leg(v, L, side) {                               // начало в бедре
+    const k = kit(v), { rb, bx } = k;
+    const pants = H(L.pants), boot = H(L.boot);
+    const cloth = (x, y, z) => sh(pants, 0.94 + hs(x*300|0, y*300|0, z*300|0)*0.12 - (Math.sin(y*90 + x*25) > 0.62 && y < -0.1 ? 0.14 : 0));
+    rb(0, -0.085, 0, 0.082, 0.098, 0.09, 0.03, cloth);
+    rb(0, -0.2, 0.004, 0.089, 0.055, 0.097, 0.035, cloth);                                             // напуск над сапогом
+    rb(0, -0.305, 0.004, 0.08, 0.072, 0.086, 0.022, vary(boot, 0.12));
+    rb(0, -0.243, 0.004, 0.096, 0.019, 0.102, 0.012, vary(sh(boot, 1.28), 0.12));                      // отворот
+    rb(0, -0.368, 0.048, 0.084, 0.03, 0.128, 0.025, vary(boot, 0.12));
+    rb(0, -0.393, 0.048, 0.092, 0.012, 0.136, 0.008, 0x23160d);
+    bx(0, -0.31, 0.092, 0.17, v*1.4, v, 0x3a2414); bx(0, -0.31, 0.1, 0.045, 0.034, v, 0xc9a24a); bx(0, -0.31, 0.106, v, v, v, 0x3a2414);
+    if (L.patches && side > 0) { bx(0.005, -0.12, 0.093, 0.07, 0.07, v, H(L.patches)); for (const [x, y] of [[-0.035, -0.085], [0.045, -0.155]]) bx(x, y, 0.098, v, v, v, 0x2a2016); }
+    return meshed(k.G);
+  }
+
+  const cache = new Map();
+  const get = (key, make) => { let g = cache.get(key); if (!g) cache.set(key, g = make()); return g; };
+  return { head, lids, torso, arm, leg, get };
+})();
+  const cast = new Map();                                 // фигурка → { key, parts, lid, head, seed }
+  const HURT = 'ff5050';
+  let castN = 0;
+  function isExtra(o, m) { for (; o && o !== m.g; o = o.parent) if (o.userData.hd || o.userData.keep || o === m.box || o === m.sword || o === m.hilt) return true; return false; }
+  function visibleInScene(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
+  function swapPeople(v) {                                // на время кадра: детальные вместо прежних
+    const was = []; let built = 0;
+    for (const g of PEOPLE) {
+      const m = g.userData.model;
+      if (!m || !g.parent || !visibleInScene(g)) continue;
+      // раненых (без ноги, с крюком, в бинтах) и мигающих от удара рисуем по-старому: у них свой вид
+      if (m.peg.visible || m.hook.visible || m.crutch.visible || m.patch.visible || m.headWrap.visible || m.armWrap.visible || m.legWrap.visible) continue;
+      const col = m.shirt.material.color.getHexString(); if (col === HURT) continue;
+      const cap = !!m.cap.visible;
+      const key = v + ' ' + cap + ' ' + col + ' ' + (g.userData.lookKey || (g.userData.lookKey = JSON.stringify(g.userData.look || {})));
+      let c = cast.get(m);
+      if (!c || c.key !== key) {
+        if (built >= 2) continue;                          // по паре фигур за кадр, чтобы не было рывка
+        built++;
+        if (c) c.parts.forEach(q => q.removeFromParent());
+        const L = Object.assign({}, LOOK0, g.userData.look || {});
+        if (L.bare) { L.shirt = L.skin; L.stripes = ''; } else L.shirt = '#' + col;
+        const k = v + JSON.stringify(L) + cap, parts = [];
+        const put = (geo, parent, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, PEOPLE_MAT); o.userData.hd = true; o.castShadow = true; o.receiveShadow = true; o.position.set(x, y, z); o.visible = false; parent.add(o); parts.push(o); return o; };
+        const t = put(CH.get('t' + k, () => CH.torso(v, L, cap)), m.g); t.scale.set(1.08, 1, 1.08);
+        const head = put(CH.get('h' + k, () => CH.head(v, L, cap)), m.g, 0, 0.742, 0); head.scale.setScalar(1.13);
+        const lid = put(CH.get('e' + v + L.skin, () => CH.lids(v, L)), head);
+        for (const [ar, side] of [[m.armL, 1], [m.armR, -1]]) put(CH.get('a' + side + k, () => CH.arm(v, L, cap, side)), ar).scale.set(1.08, 1, 1.08);
+        for (const [lg, side] of [[m.legL, 1], [m.legR, -1]]) put(CH.get('l' + side + k, () => CH.leg(v, L, side)), lg).scale.set(1.08, 1, 1.08);
+        c = { key, parts, lid, head, seed:(++castN)*1.7 + 0.4 };
+        cast.set(m, c);
+        for (const q of parts) detailPatch(q.material, 2);
+      }
+      m.g.traverse(o => { if (o.isMesh && o.visible && !isExtra(o, m)) { was.push(o); o.visible = false; } });
+      const t = U.uTime.value;
+      for (const q of c.parts) q.visible = true;
+      c.lid.visible = ((t + c.seed*2.3) % (3.1 + (c.seed % 1.3))) < 0.13;
+      was.push(c);
+    }
+    return () => { for (const o of was) if (o.parts) o.parts.forEach(q => q.visible = false); else o.visible = true; };
+  }
+
+  // ---------- отражение в воде (только полная, в видах с горизонтом) ----------
+  let reflRT = null;
+  const rcam = new T.PerspectiveCamera();
+  function renderReflection(cam) {
+    const dir = new V3(); cam.getWorldDirection(dir);
+    const pos = new V3(); cam.getWorldPosition(pos);
+    rcam.fov = cam.fov; rcam.aspect = cam.aspect; rcam.near = Math.max(0.5, cam.near); rcam.far = cam.far; rcam.zoom = cam.zoom;
+    rcam.position.set(pos.x, -pos.y, pos.z); rcam.up.set(0, 1, 0);
+    rcam.lookAt(pos.x + dir.x, -pos.y - dir.y, pos.z + dir.z);
+    rcam.updateProjectionMatrix(); rcam.updateMatrixWorld();
+    WU.uReflM.value.set(0.5,0,0,0.5, 0,0.5,0,0.5, 0,0,0.5,0.5, 0,0,0,1).multiply(rcam.projectionMatrix).multiply(rcam.matrixWorldInverse);
+    const plane = new T.Plane(new V3(0, 1, 0), 0.15).applyMatrix4(rcam.matrixWorldInverse);
+    const cp = new T.Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
+    const pm = rcam.projectionMatrix.elements;
+    const qv = new T.Vector4((Math.sign(cp.x) + pm[8])/pm[0], (Math.sign(cp.y) + pm[9])/pm[5], -1, (1 + pm[10])/pm[14]);
+    cp.multiplyScalar(2/cp.dot(qv));
+    pm[2] = cp.x; pm[6] = cp.y; pm[10] = cp.z + 1; pm[14] = cp.w;
+    const hidden = [waterFull, skyDome, rainMesh, cloudMesh];
+    for (const r of ports.values()) r.grp.traverse(o => { if (o.userData.noRefl) hidden.push(o); });
+    const was = hidden.map(o => o.visible); hidden.forEach(o => o.visible = false);
+    const bg = scene.background; scene.background = null;
+    renderer.setRenderTarget(reflRT); renderer.setClearColor(0x000000, 0); renderer.clear();
+    renderer.render(scene, rcam);
+    renderer.setRenderTarget(null);
+    scene.background = bg; hidden.forEach((o, i) => o.visible = was[i]);
+  }
+
+  // ---------- постобработка: мягкие тени в щелях, свечение, цвет ----------
+  let P = null;
+  function makePost() {
+    const quad = new T.Mesh(new T.PlaneGeometry(2, 2)); const qscene = new T.Scene(); qscene.add(quad);
+    const qcam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const VS = 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+    const pass = (frag, uniforms) => new T.ShaderMaterial({ vertexShader:VS, fragmentShader:'varying vec2 vU;\n' + frag, uniforms, depthTest:false, depthWrite:false });
+    const mainRT = new T.WebGLRenderTarget(4, 4, { type:T.HalfFloatType, samples:4, depthTexture:new T.DepthTexture(4, 4, T.UnsignedIntType) });
+    const aoRT = new T.WebGLRenderTarget(4, 4), blA = new T.WebGLRenderTarget(4, 4, { type:T.HalfFloatType }), blB = blA.clone();
+    reflRT = new T.WebGLRenderTarget(4, 4, { type:T.HalfFloatType }); WU.uRefl.value = reflRT.texture;
+    const aoMat = pass(`uniform sampler2D tD; uniform vec2 px; uniform float near, far, proj, ortho;
+      float lin(vec2 u){ float d = texture2D(tD, u).x; return ortho > 0.5 ? near + d*(far - near) : near*far/(far - d*(far - near)); }
+      void main(){ float z = lin(vU); if (ortho < 0.5 && z > 140.0) { gl_FragColor = vec4(1.0); return; }
+        float rad = clamp(ortho > 0.5 ? proj*0.55 : proj*0.55/z, 3.0, 44.0), occ = 0.0;
+        float a0 = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)))*43758.5453)*6.283;
+        for (int i = 0; i < 8; i++) {
+          float fi = float(i), a = a0 + fi*2.39996, r = rad*sqrt((fi + 0.5)/8.0);
+          vec2 o = vec2(cos(a), sin(a))*r*px;
+          float z1 = lin(vU + o), z2 = lin(vU - o);
+          float d = z - (z1 + z2)*0.5;
+          occ += clamp(d/0.28, 0.0, 1.0)*(1.0 - smoothstep(0.55, 1.6, max(z - z1, z - z2)));
+        }
+        gl_FragColor = vec4(vec3(1.0 - occ/8.0), 1.0); }`, { tD:{ value:null }, px:{ value:new T.Vector2() }, near:{ value:0.5 }, far:{ value:1400 }, proj:{ value:800 }, ortho:{ value:0 } });
+const brightMat = pass(`uniform sampler2D tC; uniform vec2 px; uniform float th;
+  void main(){ vec3 c = vec3(0.0); for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) c += texture2D(tC, vU + px*vec2(float(i), float(j))).rgb;
+    c *= 0.25; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c*smoothstep(th, th + 0.35, l), 1.0); }`, { tC:{ value:null }, px:{ value:new T.Vector2() }, th:{ value:0.86 } });
+const blurMat = pass(`uniform sampler2D tC; uniform vec2 dir;
+  void main(){ vec3 c = texture2D(tC, vU).rgb*0.227;
+    c += (texture2D(tC, vU + dir*1.385).rgb + texture2D(tC, vU - dir*1.385).rgb)*0.316;
+    c += (texture2D(tC, vU + dir*3.231).rgb + texture2D(tC, vU - dir*3.231).rgb)*0.07;
+    gl_FragColor = vec4(c, 1.0); }`, { tC:{ value:null }, dir:{ value:new T.Vector2() } });
+const compMat = pass(`uniform sampler2D tC, tA, tB; uniform vec2 px; uniform float warm, storm;
+  void main(){ vec3 c = texture2D(tC, vU).rgb;
+    float ao = 0.0; for (int i = -1; i <= 2; i++) for (int j = -1; j <= 2; j++) ao += texture2D(tA, vU + px*vec2(float(i) - 0.5, float(j) - 0.5)*2.0).r;
+    ao /= 16.0; c *= mix(vec3(0.42, 0.45, 0.56), vec3(1.0), ao);
+    c += texture2D(tB, vU).rgb*(0.45 + warm*0.2);
+    c = max(c, 0.0);
+    c = mix(c, c*c*(3.0 - 2.0*c), 0.22*step(c, vec3(1.0)));
+    c = mix(c, 1.0 - exp(-c*1.9), smoothstep(0.82, 1.3, c));                  // мягкие засветы
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(vec3(l), c, 1.1 - storm*0.22);
+    c *= mix(mix(vec3(0.96, 0.99, 1.05), vec3(0.95, 0.93, 1.06), warm), mix(vec3(1.035, 1.01, 0.965), vec3(1.1, 1.0, 0.88), warm), smoothstep(0.15, 0.85, l));
+    vec2 v = vU - 0.5; c *= 1.0 - dot(v, v)*0.42;
+    gl_FragColor = vec4(c, 1.0); }`, { tC:{ value:null }, tA:{ value:null }, tB:{ value:null }, px:{ value:new T.Vector2() }, warm:{ value:0 }, storm:{ value:0 } });
+    let RW = 0, RH = 0;
+    const size = () => {
+      const s = renderer.getDrawingBufferSize(new T.Vector2());
+      if (s.x === RW && s.y === RH) return;
+      RW = s.x; RH = s.y;
+      mainRT.setSize(RW, RH); aoRT.setSize(RW >> 1, RH >> 1); blA.setSize(RW >> 2, RH >> 2); blB.setSize(RW >> 2, RH >> 2); reflRT.setSize(RW >> 1, RH >> 1);
+    };
+    const draw = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(qscene, qcam); };
+    P = { size, draw, mainRT, aoRT, blA, blB, aoMat, brightMat, blurMat, compMat, w:() => RW, h:() => RH };
+  }
+
+  // ---------- свет и цвета новой картинки: из времени суток и погоды самой игры ----------
+  const C = h => new T.Color(h);
+  const COL = {
+    sun:  [C('#fff1d0'), C('#ffb45a'), C('#8ea0b4'), C('#2f3b63')],
+    hor:  [C('#c3e4f7'), C('#f7a861'), C('#76858f'), C('#263652')],
+    zen:  [C('#3f8fdc'), C('#4a5590'), C('#38434f'), C('#0d1832')],
+    deep: [C('#10567f'), C('#1c3f62'), C('#17303f'), C('#0b1f36')],
+    shal: [C('#2fc0bc'), C('#4a8f8a'), C('#3a6a72'), C('#175058')],
+  };
+  const pick = (out, list, dk, du, st) => out.copy(list[3]).lerp(list[0], dk).lerp(list[1], du*0.85).lerp(list[2], st*(0.35 + 0.65*dk));
+  const tmp = new T.Color();
+  const HW_ABYSS = new T.Color();
+  function setOthers() {
+    const O = WU.uOther.value, set = (i, on, s, g) => {
+      if (on) { O[i].set(s.x, s.z, s.psi, SHIP_K); WU.uOtherY.value.setComponent(i, s.sink ? 100 : g.position.y); }
+      else O[i].set(0, 0, 0, 0);
+    };
+    set(0, foe.on, foe, foeG); set(1, allyLive(), ally, allyG);
+  }
+  function look(cam) {
+    const ortho = !!cam.isOrthographicCamera;
+    const dk = dayK(), du = duskK(), st = clamp(wind.storm, 0, 1), fg = env.fog, rn = env.rain, fl = env.flash;
+    const keep = { si:sun.intensity, hi:hemi.intensity, fc:scene.fog.color.clone(), fn:scene.fog.near, ff:scene.fog.far,
+      v:[water && water.visible, hwMesh.visible, farSea.visible, abyss.visible], ab:abyss.material.color.clone() };
+    sun.intensity *= 1.2; hemi.intensity *= 0.92;
+    U.uFx.value = 1; U.uWarm.value = du; U.uStorm.value = st; U.uGrade.value = lite() ? 1 : 0;
+    WU.uSun.value.set(sunOff.x, sunOff.y, sunOff.z).normalize();
+    pick(WU.uSunCol.value, COL.sun, dk, du, st).lerp(WHITE, fl*0.8);
+    pick(WU.uHor.value, COL.hor, dk, du, st); tmp.copy(FOG_COL).multiplyScalar(lerp(0.32, 1, dk)); WU.uHor.value.lerp(tmp, Math.max(fg*0.9, rn*0.35)).lerp(WHITE, fl*0.5);
+    pick(WU.uZen.value, COL.zen, dk, du, st).lerp(tmp, Math.max(fg*0.8, rn*0.2)).lerp(WHITE, fl*0.4);
+    pick(WU.uDeep.value, COL.deep, dk, du*0.7, st);
+    pick(WU.uShal.value, COL.shal, dk, du*0.7, st);
+    const haze = Math.max(fg, rn*0.3, st*0.4);
+    if (!ortho) {
+      scene.fog.color.copy(WU.uHor.value);
+      if (!fpOn) { scene.fog.near = lerp(100, 6, haze); scene.fog.far = lerp(520, 80, haze); }
+    }
+    WU.uFogC.value.copy(scene.fog.color); WU.uFogN.value = scene.fog.near; WU.uFogF.value = scene.fog.far;
+    WU.uOrtho.value = ortho ? 1 : 0;
+    if (ortho) cam.getWorldDirection(WU.uView.value).negate();
+    WU.uT.value = simT*WAVE_SLOW; WU.uAmp.value = wind.amp; WU.uDir.value = wind.waveDir; WU.uSw.value = swellAmp(); WU.uSt.value = st;
+    const under = state === 'sinking' || ship.drag > 0.25 || ship.sinking > 0;      // корабль под водой: воду из корпуса не вырезаем
+    WU.uShip.value.set(ship.x, ship.z, ship.psi, SHIP_K); WU.uShipY.value = under ? 100 : shipG.position.y;
+    setOthers();
+    buildShore(camPos.x, camPos.z); WU.uOrg.value.set(shoreOrg.x, shoreOrg.z, SD);
+    if (water) water.visible = false; hwMesh.visible = false; farSea.visible = false;
+    abyss.visible = true; abyss.material.color.copy(WU.uDeep.value).multiplyScalar(0.8);
+    const sea2 = lite() ? waterLite : waterFull; sea2.position.set(Math.round(camPos.x), 0, Math.round(camPos.z)); sea2.visible = true;
+    skyDome.visible = !ortho;
+    fxShip.visible = true;
+    const shown = [];
+    for (const r of ports.values()) r.grp.visible = false;
+    for (const rec of near) { rec.grp.visible = true; for (const f of rec.folk) { f.m.g.visible = true; shown.push(f.m.g); } }
+    const people = swapPeople(lite() ? 0.0225 : 0.0172);
+    rainMesh.material.emissive.set('#76879a');
+    return () => {
+      U.uFx.value = 0; U.uGrade.value = 0; people();
+      sun.intensity = keep.si; hemi.intensity = keep.hi; scene.fog.color.copy(keep.fc); scene.fog.near = keep.fn; scene.fog.far = keep.ff;
+      abyss.material.color.copy(keep.ab); rainMesh.material.emissive.set('#000000');
+      if (water) water.visible = keep.v[0]; [hwMesh.visible, farSea.visible, abyss.visible] = keep.v.slice(1);
+      sea2.visible = skyDome.visible = fxShip.visible = false;
+      for (const r of ports.values()) r.grp.visible = false;
+      for (const g of shown) g.visible = false;
+    };
+  }
+
+  // ---------- живость: дым, жители, вымпел ----------
+  let smokeT = 0, near = [], scanT = 0;
+  const puffs = new T.InstancedMesh(box(1, 1, 1), new T.MeshLambertMaterial({ color:'#e8e4dc', transparent:true, opacity:0.5, depthWrite:false }), 120);
+  puffs.frustumCulled = false; puffs.visible = false; scene.add(puffs); skip.add(puffs);
+  const puff = []; const pd = new T.Object3D();
+  function scanPorts(dt) {
+    if ((scanT -= dt) > 0) return;
+    scanT = 0.5;
+    near = [];
+    let built = false;
+    PORTS.forEach((p, i) => {
+      if (Math.hypot(p.o.x - camPos.x, p.o.z - camPos.z) > 110) return;
+      let rec = ports.get(p);
+      if (!rec) { if (built) return; rec = decoratePort(p, i); built = true; patchScene(); scanT = 0; }
+      for (const m of rec.grass) m.count = Math.floor(m.userData.full*(lite() ? 0.3 : 1));
+      near.push(rec);
+    });
+  }
+  function animate(dt) {
+    U.uTime.value += dt;
+    const t = U.uTime.value, wv = windVec();
+    scanPorts(dt);
+    const smokes = near.length ? near[0].smokes : [];
+    if ((smokeT -= dt) < 0) { smokeT = 0.22; if (smokes.length) { const s = smokes[Math.random()*smokes.length | 0]; puff.push({ x:s.x, y:s.y, z:s.z, t:0 }); if (puff.length > 120) puff.shift(); } }
+    for (let i = 0; i < 120; i++) {
+      const p = puff[i];
+      if (!p || p.t > 6) { puffs.setMatrixAt(i, HIDE); continue; }
+      p.t += dt; p.y += dt*0.55; p.x += wv.x*dt*0.05; p.z += wv.z*dt*0.05;
+      pd.position.set(p.x, p.y, p.z); pd.rotation.set(p.t*0.3, p.t*0.5, 0); pd.scale.setScalar(0.12 + Math.sin(Math.min(1, p.t/6)*Math.PI)*0.34); pd.updateMatrix(); puffs.setMatrixAt(i, pd.matrix);
+    }
+    puffs.instanceMatrix.needsUpdate = true;
+    const night = dayK() < 0.6 || env.fog > 0.4;
+    winMat.color.set(night ? '#ffc45a' : '#8fb6cc'); glowMat.color.set(night ? '#ffdc8a' : '#d8c89a');
+    const pa = pennant.geometry.attributes.position, b = pennant.userData.base;
+    for (let i = 0; i < pa.count; i++) { const x = b[i*3]; pa.setZ(i, Math.sin(x*3.2 - t*7)*0.16*(x/3.2)); pa.setY(i, b[i*3+1] + Math.sin(x*2 - t*5)*0.07*(x/3.2)); }
+    pa.needsUpdate = true; pennant.geometry.computeVertexNormals();
+    pennant.rotation.y = wind.th - ship.psi - Math.PI/2;
+    for (const rec of near) for (const f of rec.folk) {
+      if (f.walk) {
+        const span = f.walk[1] - f.walk[0], k = (t*1.1) % (span*2), a = f.walk[0] + (k < span ? k : span*2 - k), c = f.port.local(a, f.b);
+        f.m.g.position.set(c.x, PIER.deckY, c.z); f.m.g.rotation.y = f.port.ang + (k < span ? 0 : Math.PI);
+        const sw = Math.sin(t*7)*0.55; f.m.legL.rotation.x = sw; f.m.legR.rotation.x = -sw;
+        f.m.box.visible = k < span; f.m.armL.rotation.x = f.m.armR.rotation.x = k < span ? -2.9 : sw*0.6;
+      } else {
+        f.m.g.rotation.y = f.face + Math.sin(t*0.5 + f.face*7)*0.18;
+        f.m.armR.rotation.x = Math.max(0, Math.sin(t*1.3 + f.face*5))*-0.8;
+      }
+    }
+  }
+
+  // ---------- переключение и кадр ----------
+  function switchTo(md) {
+    cur = md;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, md === 'full' ? 1.5 : md === 'lite' ? 1.25 : 2)); resize();
+    const sz = md === 'lite' ? 1024 : 2048;
+    if (sun.shadow.mapSize.x !== sz) { sun.shadow.mapSize.set(sz, sz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
+    renderer.shadowMap.autoUpdate = true;
+    puffs.visible = md !== 'old';
+    if (md === 'old') { U.uFx.value = 0; return; }
+    if (!ready) { ready = true; makeSky(); makeShipFx(); }
+    if (md === 'lite' && !waterLite) waterLite = makeWater(130, true);
+    if (md === 'full') { if (!waterFull) waterFull = makeWater(300, false); if (!P) makePost(); }
+    if (skyDome.material.defines.OCT !== (lite() ? 3 : 5)) { skyDome.material.defines.OCT = lite() ? 3 : 5; skyDome.material.needsUpdate = true; }
+    scanT = 0;
+    patchScene();
+  }
+  let lastAt = 0, slowT = 0, slowN = 0, frames = 0;
+  function adapt(d) {                                      // не тянет: полная уходит в лёгкую, лёгкой убавляем чёткость
+    if (d <= 0 || d > 250 || document.hidden || state !== 'play') return;
+    slowT += d; slowN++;
+    if (slowN < 150) return;
+    const ms = slowT/slowN; slowT = slowN = 0;
+    if (ms <= 42) return;
+    if (cur === 'full') { auto = 'lite'; toast('Полная графика на этом устройстве тормозит: включил лёгкую. Выбор графики — в настройках', 'warn', 4200); }
+    else if (renderer.getPixelRatio() > 0.9) { renderer.setPixelRatio(Math.max(0.9, renderer.getPixelRatio()*0.85)); resize(); }
+  }
+  function render(cam) {
+    const md = mode();
+    if (md !== cur) switchTo(md);
+    const now = performance.now(), d = now - lastAt; lastAt = now;
+    if (md === 'old') { renderer.render(scene, cam); return; }
+    adapt(d); frames++;
+    if (frames % 90 === 2) patchScene();
+    animate(Math.min(0.05, Math.max(0, d/1000)));
+    const back = look(cam);
+    if (md === 'lite') { try { renderer.render(scene, cam); } finally { back(); } return; }
+    try {
+      P.size();
+      const ortho = !!cam.isOrthographicCamera;
+      renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+      WU.uRefOn.value = ortho ? 0 : 1;
+      if (!ortho) renderReflection(cam);
+      renderer.setRenderTarget(P.mainRT); renderer.setClearColor(0x000000, 1); renderer.clear();
+      renderer.render(scene, cam);
+      renderer.shadowMap.autoUpdate = true;
+    } finally { back(); }
+    const RW = P.w(), RH = P.h(), ortho = !!cam.isOrthographicCamera, a = P.aoMat.uniforms;
+    a.tD.value = P.mainRT.depthTexture; a.px.value.set(1/RW, 1/RH); a.ortho.value = ortho ? 1 : 0; a.near.value = cam.near; a.far.value = cam.far;
+    a.proj.value = ortho ? RH*cam.zoom/(cam.top - cam.bottom) : RH/(2*Math.tan(cam.fov*Math.PI/360));
+    P.draw(P.aoMat, P.aoRT);
+    const b = P.brightMat.uniforms; b.tC.value = P.mainRT.texture; b.px.value.set(1/RW, 1/RH); b.th.value = dayK() > 0.6 ? 0.98 : 0.9; P.draw(P.brightMat, P.blA);
+    for (const s of [1, 2]) {
+      const u = P.blurMat.uniforms;
+      u.tC.value = P.blA.texture; u.dir.value.set(s*4/RW, 0); P.draw(P.blurMat, P.blB);
+      u.tC.value = P.blB.texture; u.dir.value.set(0, s*4/RH); P.draw(P.blurMat, P.blA);
+    }
+    const c = P.compMat.uniforms; c.tC.value = P.mainRT.texture; c.tA.value = P.aoRT.texture; c.tB.value = P.blA.texture; c.px.value.set(1/RW, 1/RH);
+    c.warm.value = duskK(); c.storm.value = clamp(wind.storm, 0, 1);
+    renderer.setRenderTarget(null);
+    P.draw(P.compMat, null);
+  }
+  return {
+    render, on:() => mode() !== 'old', full:() => mode() === 'full',
+    reset:() => { auto = ''; cur = ''; }, debug:() => ({ mode:mode(), auto, ports:ports.size, cast:cast.size }),
+  };
+})();
+
+
+// ================= Гроза: молнии бьют в море =================
+// Только картинка и звук, у каждого игрока свои. Видно в любой графике.
+var BOLT = (() => {
+  const N = 90, up = new T.Vector3(0, 0, 1), dv = new T.Vector3(), o = new T.Object3D();
+  const coreMat = new T.MeshBasicMaterial({ color:'#ffffff', fog:false }), glowMat = new T.MeshBasicMaterial({ color:'#8fb4ff', fog:false, transparent:true, opacity:0.45, blending:T.AdditiveBlending, depthWrite:false });
+  const core = new T.InstancedMesh(box(1,1,1), coreMat, N), glow = new T.InstancedMesh(box(1,1,1), glowMat, N);
+  const ringMat = new T.MeshBasicMaterial({ color:'#cfe0ff', fog:false, transparent:true, opacity:0, blending:T.AdditiveBlending, depthWrite:false, side:T.DoubleSide });
+  const ring = new T.Mesh(new T.RingGeometry(0.15, 1, 24), ringMat); ring.rotation.x = -Math.PI/2;
+  for (const m of [core, glow, ring]) { m.frustumCulled = false; m.visible = false; scene.add(m); }
+  let t = 9, dist = 0, last = null;
+  // ломаная: середину каждого куска сдвигаем в сторону, и так несколько раз
+  function jag(a, b, levels, spread) {
+    let pts = [a, b];
+    for (let l = 0; l < levels; l++) {
+      const out = [pts[0]];
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i-1], q = pts[i], m = p.clone().add(q).multiplyScalar(0.5), k = spread*p.distanceTo(q);
+        m.x += R(-k, k); m.z += R(-k, k); m.y += R(-k, k)*0.3; out.push(m, q);
+      }
+      pts = out;
+    }
+    return pts;
+  }
+  // куда бить: в море, которое сейчас на экране, и не в свой корабль
+  function spot() {
+    const cam = viewCam || camera, p = new T.Vector3(), dir = new T.Vector3();
+    cam.updateMatrixWorld(); cam.getWorldDirection(dir);
+    for (let k = 0; k < 12; k++) {
+      if (cam.isOrthographicCamera) {
+        p.set(R(-0.8, 0.8), R(-0.75, 0.3), -1).unproject(cam);
+        if (dir.y > -0.05) return null;
+        p.addScaledVector(dir, -p.y/dir.y);
+      } else {
+        const yaw = Math.atan2(dir.x, dir.z) + R(-0.5, 0.5), d = R(28, 85);
+        cam.getWorldPosition(p); p.x += Math.sin(yaw)*d; p.z += Math.cos(yaw)*d; p.y = 0;
+      }
+      if (Math.hypot(p.x - ship.x, p.z - ship.z) > 14) { p.y = waveH(p.x, p.z); return p; }
+    }
+    return null;
+  }
+  function strike() {
+    const end = spot(); if (!end) return 40;
+    const start = new T.Vector3(end.x + R(-7, 7), 40, end.z + R(-7, 7));
+    const main = jag(start, end, 5, 0.2), segs = [];
+    for (let i = 1; i < main.length; i++) segs.push([main[i-1], main[i], 1]);
+    for (let b = 0; b < 4; b++) {                 // боковые ветки
+      const i = 4 + Math.floor(Math.random()*(main.length - 8)), a = main[i];
+      const e = a.clone(); e.x += R(-7, 7); e.z += R(-7, 7); e.y = Math.max(1, a.y - R(4, 11));
+      const br = jag(a, e, 3, 0.22);
+      for (let j = 1; j < br.length; j++) segs.push([br[j-1], br[j], 0.45]);
+    }
+    for (let i = 0; i < N; i++) {
+      const s = segs[i];
+      if (!s) { core.setMatrixAt(i, HIDE); glow.setMatrixAt(i, HIDE); continue; }
+      dv.subVectors(s[1], s[0]); const len = dv.length(); dv.normalize();
+      o.position.copy(s[0]).add(s[1]).multiplyScalar(0.5); o.quaternion.setFromUnitVectors(up, dv);
+      o.scale.set(0.22*s[2], 0.22*s[2], len + 0.1); o.updateMatrix(); core.setMatrixAt(i, o.matrix);
+      o.scale.set(0.8*s[2], 0.8*s[2], len + 0.1); o.updateMatrix(); glow.setMatrixAt(i, o.matrix);
+    }
+    core.instanceMatrix.needsUpdate = glow.instanceMatrix.needsUpdate = true;
+    ring.position.set(end.x, end.y + 0.25, end.z); t = 0; last = end;
+    for (let i = 0; i < 40; i++) spawn(end.x, end.y + 0.3, end.z, R(-4, 4), R(2, 9), R(-4, 4), R(0.4, 1), i % 3 ? '#eaf6ff' : '#ffffff', false, R(0.8, 1.8));
+    dist = Math.hypot(end.x - ship.x, end.z - ship.z);
+    return dist;
+  }
+  function update(dt) {
+    t += dt;
+    const on = t < 0.07 || (t > 0.11 && t < 0.2) || (t > 0.25 && t < 0.5);      // молния мигает
+    core.visible = glow.visible = on;
+    glowMat.opacity = t < 0.25 ? 0.5 : 0.5*Math.max(0, 1 - (t - 0.25)/0.25);
+    ring.visible = t < 0.8;
+    if (ring.visible) { ring.scale.setScalar(1 + t*9); ringMat.opacity = 0.8*(1 - t/0.8); if (on && last) env.flash = Math.max(env.flash, 0.35); }
+  }
+  return { strike, update, get last() { return last; } };
+})();
+
+// ================= Замахи шпагой, выстрелы и заряжание =================
+const SWING_RATE = 2.4, MUSKET_T = 1.3, PISTOL_T = 0.8, FIRE_AT = 0.3;
+const easeK = k => k*k*(3 - 2*k);
+const seg = (p, a, b) => easeK(clamp((p - a)/(b - a), 0, 1));
+const FIGHT_MAT = () => new T.MeshBasicMaterial({ color:'#ffffff', transparent:true, opacity:0, blending:T.AdditiveBlending, depthWrite:false, side:T.DoubleSide });
+// всё оружие и следы клинка заводятся у фигурки, когда впервые понадобились
+function fightKit(m) {
+  if (m.kit) return m.kit;
+  const k = m.kit = {};
+  const keep = o => { o.userData.keep = true; o.visible = false; return o; };
+  const wood = '#5a3418', iron = '#3c3f46', brass = '#c9a24a';
+  const part = (par, w, h, d, col, x, y, z) => { const q = new T.Mesh(box(w, h, d), lam(null, col)); q.position.set(x, y, z); q.castShadow = true; q.userData.keep = true; par.add(q); return q; };
+  k.musket = keep(new T.Group()); m.g.add(k.musket);
+  part(k.musket, 0.075, 0.13, 0.22, wood, 0, -0.035, -0.08); part(k.musket, 0.06, 0.075, 0.42, wood, 0, 0, 0.22); part(k.musket, 0.038, 0.038, 0.62, iron, 0, 0.045, 0.6);
+  part(k.musket, 0.07, 0.085, 0.04, brass, 0, 0.012, 0.4); part(k.musket, 0.05, 0.05, 0.03, brass, 0, 0.045, 0.9); part(k.musket, 0.02, 0.06, 0.07, iron, 0, 0.075, 0.06);
+  k.pistol = keep(new T.Group()); m.armR.add(k.pistol); k.pistol.position.set(0, -0.4, 0.02);
+  part(k.pistol, 0.045, 0.26, 0.045, iron, 0, -0.14, 0.02); part(k.pistol, 0.06, 0.12, 0.06, wood, 0, -0.03, 0); part(k.pistol, 0.055, 0.03, 0.055, brass, 0, -0.26, 0.02);
+  // след клинка: дуга, которая прорисовывается вслед за ударом
+  const arc = (from, len) => { const q = keep(new T.Mesh(new T.RingGeometry(0.5, 1.08, 20, 1, from, len), FIGHT_MAT())); q.frustumCulled = false; m.g.add(q); return q; };
+  k.chop = arc(-1.75, 2.62); k.chop.position.set(-0.27, 0.72, 0.04); k.chop.rotation.y = -Math.PI/2; k.chop.scale.y = -1;
+  k.side = arc(-0.2, Math.PI + 0.2); k.side.position.set(-0.2, 0.66, 0.02); k.side.rotation.x = Math.PI/2; k.side.scale.x = -1;
+  k.thrust = keep(new T.Mesh(box(0.06, 0.06, 1), FIGHT_MAT())); m.g.add(k.thrust);
+  return k;
+}
+function fightHide(k) { k.musket.visible = k.pistol.visible = k.chop.visible = k.side.visible = k.thrust.visible = false; }
+function trail(q, p, color) {
+  q.visible = p > 0.26 && p < 0.78;
+  if (!q.visible) return;
+  q.material.color.set(color); q.material.opacity = 0.8*(1 - seg(p, 0.5, 0.78));
+  if (q.geometry.type === 'RingGeometry') q.geometry.setDrawRange(0, 6*Math.max(1, Math.ceil(20*clamp((p - 0.26)/0.26, 0, 1))));
+}
+// s: 1 → 0 ход удара; виды: 0 — рубящий сверху, 1 — боковой наотмашь, 2 — укол с выпадом
+function swingPose(m, s, kind, color) {
+  const k = fightKit(m), p = 1 - s, w = seg(p, 0, 0.28), st = seg(p, 0.28, 0.52), back = seg(p, 0.7, 1), lunge = seg(p, 0.26, 0.5) - back;
+  let ra, rz = 0, yaw = 0, fwd = 0.12*lunge;
+  if (kind === 1) { ra = lerp(lerp(-0.9, -1.55, w), -0.9, back); rz = lerp(lerp(-1.5*w, 0.95, st), 0, back); yaw = lerp(lerp(-0.6*w, 0.6, st), 0, back); }
+  else if (kind === 2) { ra = lerp(lerp(lerp(-0.9, -0.35, w), -1.6, st), -0.9, back); rz = -0.15*(w - back); yaw = 0.4*lunge; fwd = 0.26*lunge - 0.06*(w - st); }
+  else { ra = lerp(lerp(lerp(-0.9, -3.15, w), -0.25, st), -0.9, back); rz = lerp(lerp(-0.45*w, 0.2, st), 0, back); yaw = lerp(lerp(-0.4*w, 0.45, st), 0, back); }
+  m.armR.rotation.x = ra; m.armR.rotation.z = rz;
+  m.armL.rotation.x = 0.35*lunge - 0.5*(w - st); m.armL.rotation.z = 0.7*Math.max(0, lunge);
+  if (!m.crutch.visible) { m.legL.rotation.x = -0.75*lunge; m.legR.rotation.x = 0.55*lunge; }
+  m.g.rotation.y += yaw; m.g.position.x += Math.sin(m.g.rotation.y)*fwd; m.g.position.z += Math.cos(m.g.rotation.y)*fwd;
+  k.musket.visible = k.pistol.visible = false;
+  k.chop.visible = k.side.visible = k.thrust.visible = false;
+  if (kind === 1) trail(k.side, p, color); else if (kind === 0) trail(k.chop, p, color);
+  else { trail(k.thrust, p, color); k.thrust.position.set(-0.24, 0.66, 0.55 + 0.45*st); k.thrust.scale.set(1, 1, 0.2 + 0.9*st); }
+}
+// выстрел: вскинуть, прицелиться, отдача, опустить
+function shotPose(m, s, gun) {
+  const k = fightKit(m), p = 1 - s, raise = seg(p, 0, 0.2) - seg(p, 0.8, 1), rec = p > FIRE_AT ? Math.max(0, 1 - (p - FIRE_AT)/0.2) : 0;
+  k.chop.visible = k.side.visible = k.thrust.visible = false;
+  if (gun === 'musket') {
+    k.pistol.visible = false; k.musket.visible = raise > 0.05;
+    k.musket.position.set(-0.13, 0.42 + 0.22*raise, -0.02*rec); k.musket.rotation.set(-0.3*rec + 0.6*(1 - raise), 0, 0);
+    m.armR.rotation.x = lerp(m.armR.rotation.x, -1.25, raise) - 0.25*rec; m.armR.rotation.z = 0.1*raise;
+    m.armL.rotation.x = lerp(m.armL.rotation.x, -1.5, raise) - 0.25*rec; m.armL.rotation.z = -0.5*raise;
+    if (!m.crutch.visible) { m.legL.rotation.x = -0.3*raise; m.legR.rotation.x = 0.28*raise; }
+    m.g.rotation.y -= 0.22*raise;
+  } else {
+    k.musket.visible = false; k.pistol.visible = raise > 0.05;
+    m.armR.rotation.x = lerp(m.armR.rotation.x, -1.55, raise) - 0.4*rec; m.armR.rotation.z = 0.12*raise;
+    m.armL.rotation.x = 0.2*raise; m.armL.rotation.z = 0.25*raise;
+  }
+}
+// заряжание мушкета на охоте: приклад в землю, шомпол ходит в стволе
+function reloadPose(m) {
+  const k = fightKit(m); fightHide(k);
+  k.musket.visible = true; k.musket.position.set(-0.17, 0.2, 0.2); k.musket.rotation.set(-Math.PI/2, 0, 0);
+  m.armR.rotation.x = -1.75 + 0.45*Math.sin(simT*9); m.armR.rotation.z = 0.2; m.armL.rotation.x = -0.85; m.armL.rotation.z = -0.3;
+}
+function fightRest(m) { m.armR.rotation.z = m.armL.rotation.z = 0; if (m.kit) fightHide(m.kit); }
+// после обычной позы: что сейчас делает боец (свой матрос, товарищ по сети)
+function fightPose(m, c) {
+  if (c.swing > (c.swingLast || 0) + 0.15) c.swingN = ((c.swingN | 0) + 1) % 3;
+  c.swingLast = c.swing;
+  const reload = c === crew && crew.prel > 0 && crew.pistol !== 'loaded' && crew.onLand && !crew.moving && !crew.st;
+  m.armR.rotation.z = m.armL.rotation.z = 0;
+  if (c.swing > 0) swingPose(m, c.swing, c.swingN | 0, '#dfefff');
+  else if (c.shot > 0) shotPose(m, c.shot, c.shotGun);
+  else if (reload) reloadPose(m);
+  else fightRest(m);
+  m.sword.visible = m.hilt.visible = (c.onFoe || c.swing > 0 || c.drawn > 0) && !(c.shot > 0) && !reload && !c.carry;
+}
+// пират: долго замахивается (это видно), потом бьёт
+function pirateFight(m, p) {
+  if (p.wind > 0 && !(p.windLast > 0)) p.swingN = ((p.swingN | 0) + 1) % 2;
+  p.windLast = p.wind;
+  m.armR.rotation.z = m.armL.rotation.z = 0;
+  const kind = p.swingN | 0;
+  if (p.wind > 0) {
+    if (kind === 1) { m.armR.rotation.x = -1.55; m.armR.rotation.z = -1.5; m.g.rotation.y -= 0.6; }
+    else { m.armR.rotation.x = -3.15; m.armR.rotation.z = -0.45; m.g.rotation.y -= 0.4; }
+    m.armL.rotation.x = -0.5; if (m.kit) fightHide(m.kit);
+  } else if (p.atk > 0) swingPose(m, 0.72*p.atk, kind, '#ffb070');
+  else if (m.kit) fightHide(m.kit);
+}
+// свои таймеры: шпага в руке ещё пару секунд после удара; выстрел на охоте происходит, когда мушкет вскинут
+const tracerMat = new T.MeshBasicMaterial({ color:'#ffe9a8', transparent:true, opacity:0, blending:T.AdditiveBlending, depthWrite:false });
+const tracer = new T.Mesh(box(0.05, 0.05, 1), tracerMat); tracer.visible = false; tracer.frustumCulled = false; scene.add(tracer);
+function shotTrace(a, b) {
+  const d = a.distanceTo(b); tracer.position.copy(a).add(b).multiplyScalar(0.5); tracer.scale.set(1, 1, d); tracer.lookAt(b); tracerMat.opacity = 0.95; tracer.visible = true;
+}
+function updateShots(dt) {
+  if (tracer.visible) { tracerMat.opacity -= dt*7; if (tracerMat.opacity <= 0) tracer.visible = false; }
+  crew.drawn = Math.max(0, (crew.drawn || 0) - dt);
+  if (!(crew.shot > 0)) return;
+  crew.shot = Math.max(0, crew.shot - dt/(crew.shotGun === 'musket' ? MUSKET_T : PISTOL_T));
+  const q = crew.pend;
+  if (!q || 1 - crew.shot < FIRE_AT) return;
+  crew.pend = null;
+  const e = q.e, mz = sailor.g.localToWorld(new T.Vector3(-0.13, 0.69, 0.95)), at = new T.Vector3(e.x, (e.y || 0.5) + 0.35, e.z);
+  const dx = at.x - mz.x, dz = at.z - mz.z, h = Math.hypot(dx, dz) || 1, ux = dx/h, uz = dz/h;
+  sfx('boom'); shake = Math.max(shake, 0.12);
+  for (let i = 0; i < 10; i++) spawn(mz.x, mz.y, mz.z, ux*R(1,5) + R(-0.5,0.5), R(-0.3,0.8), uz*R(1,5) + R(-0.5,0.5), R(0.12,0.3), i % 2 ? '#ffd06a' : '#ff8a2a', false, R(0.7,1.2));
+  for (let i = 0; i < 9; i++) spawn(mz.x, mz.y, mz.z, ux*R(0.3,1.8) + R(-0.3,0.3), R(0.2,0.9), uz*R(0.3,1.8) + R(-0.3,0.3), R(0.6,1.3), '#d8d8d8', 2, R(0.35,0.75));
+  if (!q.hit) at.set(at.x + R(-1.2,1.2), at.y + R(0.2,0.9), at.z + R(-1.2,1.2));
+  shotTrace(mz, at);
+  if (e.die) return;
+  if (q.hit) { e.hp -= 3; e.hurt = 0.4; wildBlood(e, ux, uz); if (e.hp <= 0) wildKill(e, 'pistol'); else { e.mode = e.kind === 'boar' ? 'charge' : 'flee'; toastL('Ранил! Добей саблей', '', 1500); } }
+  else { e.mode = 'flee'; splash(at.x, at.z, 0); toastL('Промах: зверь убегает', 'warn', 1500); }
+}
+function wildBlood(e, ux, uz) { for (let i = 0; i < 9; i++) spawn(e.x, (e.y || 0.5) + 0.35, e.z, ux*R(0.3,2) + R(-0.8,0.8), R(0.6,2.2), uz*R(0.3,2) + R(-0.8,0.8), R(0.3,0.6), i % 3 ? '#8a2a2a' : '#c9b08a', false, 0.55); }
+// выстрел товарища приходит по сети одним числом: минус — мушкет, плюс — пистоль
+function netShot(m, v) { v = numIn(v, -1, 1, 0); if (Math.abs(v) > (m.shot || 0) + 0.2) { m.shot = Math.abs(v); m.shotGun = v < 0 ? 'musket' : 'pistol'; } }
+
+// ================= Эффекты боя (только в полной графике): щепки, искры, огоньки, следы ядер =================
+var BFX = (() => {
+  const DN = 220, SN = 160, o = new T.Object3D(), V = new T.Vector3(), up = new T.Vector3(0, 0, 1), col = new T.Color();
+  const on = () => GFX.full();
+  const debris = new T.InstancedMesh(box(1,1,1), new T.MeshLambertMaterial({ color:'#ffffff' }), DN);
+  const sparks = new T.InstancedMesh(box(1,1,1), new T.MeshBasicMaterial({ color:'#ffffff', transparent:true, blending:T.AdditiveBlending, depthWrite:false }), SN);
+  for (const m of [debris, sparks]) { m.frustumCulled = false; for (let i = 0; i < m.count; i++) { m.setMatrixAt(i, HIDE); m.setColorAt(i, col.set('#ffffff')); } scene.add(m); }
+  debris.castShadow = true;
+  const D = [], S_ = [], embers = [], scars = [];
+  let di = 0, si = 0, flash = null, flashK = 0, flames = 0;
+  const WOOD = ['#8a5a34', '#6b4426', '#b98b57', '#4a2f1c', '#d9b27a'];
+  function chip(x, y, z, vx, vy, vz, c, w, h, d, life = 2.2) { D[di] = { x, y, z, vx, vy, vz, c, w, h, d, t:0, life, rx:R(0,6), ry:R(0,6), sx:R(-9,9), sy:R(-9,9) }; debris.setColorAt(di, col.set(c)); debris.instanceColor.needsUpdate = true; di = (di + 1) % DN; }
+  function spark(x, y, z, vx, vy, vz, c = '#ffb347', life = 0.5) { S_[si] = { x, y, z, vx, vy, vz, t:0, life }; sparks.setColorAt(si, col.set(c)); sparks.instanceColor.needsUpdate = true; si = (si + 1) % SN; }
+  function light(x, y, z, k) {
+    if (!flash) { flash = new T.PointLight('#ffab55', 0, 16, 1.6); scene.add(flash); }
+    flash.position.set(x, y, z); flashK = Math.max(flashK, k);
+  }
+  function sparkBurst(x, y, z, n, v = 6) { for (let i = 0; i < n; i++) spark(x, y, z, R(-v, v), R(-1, v), R(-v, v), i % 3 === 0 ? '#fff3c0' : i % 3 === 1 ? '#ffb347' : '#ff6a2a', R(0.25, 0.7)); }
+  function splinters(x, y, z, n, ax = 0, az = 0) {
+    for (let i = 0; i < n; i++) chip(x, y, z, ax + R(-3.5, 3.5), R(1.5, 6.5), az + R(-3.5, 3.5), WOOD[i % WOOD.length], R(0.05,0.12), R(0.03,0.07), R(0.18,0.55), R(1.4, 2.8));
+  }
+  // ядро в борт: щепки и искры наружу, вспышка, тлеющие огоньки и след в обшивке
+  function hit(res, g, b) {
+    if (!on()) return;
+    const back = -0.12;                                   // щепки летят навстречу ядру
+    splinters(b.x, b.y, b.z, 34, b.vx*back, b.vz*back);
+    sparkBurst(b.x, b.y, b.z, 26);
+    for (let i = 0; i < 16; i++) spawn(b.x, b.y, b.z, R(-1.2,1.2), R(0.3,1.6), R(-1.2,1.2), R(0.9,2), i % 3 ? '#5a5a5a' : '#8a8a8a', 2, R(1,2.2));
+    light(b.x, b.y + 0.6, b.z, 4);
+    if (!res || !g) return;
+    const side = Math.sign(res.lx) || 1, f = clamp(res.f, -5.4, 5.4), y = clamp(res.ly, 0.05, 0.8);
+    const x = side*(deckHalf(f) + 0.03);
+    const L = [[0.05, 0.3, 0.36, '#140c06', 0, 0, 0], [0.05, 0.18, 0.5, '#2a1a0c', 0.004, 0.02, 0]];
+    for (let i = 0; i < 6; i++) L.push([R(0.05,0.2), R(0.03,0.06), R(0.04,0.09), i % 2 ? '#d9b27a' : '#8a5a34', side*R(0.02,0.09), R(-0.2,0.2), R(-0.26,0.26), R(-0.6,0.6), R(-0.6,0.6), R(-0.6,0.6)]);
+    const m = new T.Mesh(mergedBoxes(L), new T.MeshLambertMaterial({ vertexColors:true })); m.position.set(x, y, f); g.add(m);
+    scars.push({ m, g });
+    while (scars.filter(s => s.g === g).length > 10) { const i = scars.findIndex(s => s.g === g); drop(i); }
+    if (embers.length < 14) embers.push({ g, x:x + side*0.05, y:y + 0.05, z:f + R(-0.2,0.2), t:0, life:R(4, 8) });
+  }
+  function drop(i) { const s = scars[i]; s.g.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); scars.splice(i, 1); }
+  function clear(g) { for (let i = scars.length - 1; i >= 0; i--) if (scars[i].g === g) drop(i); for (let i = embers.length - 1; i >= 0; i--) if (embers[i].g === g) embers.splice(i, 1); }
+  function burst(b) { if (!on()) return; splinters(b.x, b.y, b.z, 18); sparkBurst(b.x, b.y, b.z, 18); light(b.x, b.y + 0.5, b.z, 2.5); }
+  function sail(b) { if (!on()) return; for (let i = 0; i < 16; i++) chip(b.x, b.y, b.z, b.vx*0.1 + R(-2,2), R(-0.5,2.5), b.vz*0.1 + R(-2,2), i % 2 ? '#efe6d2' : '#d9ccae', R(0.15,0.4), 0.02, R(0.15,0.4), R(1.5,3)); splinters(b.x, b.y, b.z, 6); }
+  function water(x, z) {
+    if (!on()) return;
+    const y = waveH(x, z);
+    for (let i = 0; i < 34; i++) spawn(x + R(-0.3,0.3), y, z + R(-0.3,0.3), R(-0.7,0.7), R(4, 11), R(-0.7,0.7), R(0.6,1.2), i % 3 ? '#eaf6ff' : '#bfe0f5', false, R(1,2.2));
+  }
+  function muzzle(p, ex, ez) {
+    if (!on()) return;
+    light(p.x + ex, p.y, p.z + ez, 3.5);
+    for (let i = 0; i < 20; i++) spark(p.x + ex*0.4, p.y, p.z + ez*0.4, ex*R(3,12) + R(-1.5,1.5), R(-1,2.5), ez*R(3,12) + R(-1.5,1.5), i % 2 ? '#ffd06a' : '#ff7a2a', R(0.12,0.4));
+    for (let i = 0; i < 12; i++) spawn(p.x + ex*0.5, p.y, p.z + ez*0.5, ex*R(0.5,3) + R(-0.8,0.8), R(0.1,0.7), ez*R(0.5,3) + R(-0.8,0.8), R(1.2,2.2), '#cfcfcf', 2, R(1,1.9));
+  }
+  function clash(w) { if (!on()) return; sparkBurst(w.x, w.y, w.z, 14, 3.5); light(w.x, w.y, w.z, 1); }
+  // пират падает: платок и щепки летят, клинок звенит о палубу
+  function fall(p) {
+    if (!on() || !p) return;
+    const w = foeG.localToWorld(V.set(p.x, deckY(p.z) + 0.8, p.z)).clone();
+    for (let i = 0; i < 5; i++) chip(w.x, w.y + 0.4, w.z, R(-1.5,1.5), R(2,4), R(-1.5,1.5), '#8c2b2b', 0.16, 0.05, 0.16, 2.5);
+    chip(w.x, w.y, w.z, R(-2,2), R(2.5,4), R(-2,2), '#dfe4ea', 0.05, 0.06, 0.7, 2.5);
+    sparkBurst(w.x, w.y, w.z, 8, 2.5);
+  }
+  function update(dt) {
+    if (scars.length) for (const g of [shipG, foeG, allyG])    // починили или корабль пропал — следы убираем
+      if (g === shipG ? ship.hull >= 100 : g === foeG ? !foe.on : !ally.on || ally.hull >= 100) clear(g);
+    for (let i = 0; i < DN; i++) {
+      const c = D[i];
+      if (!c) continue;
+      c.t += dt; c.vy -= 9.8*dt; c.x += c.vx*dt; c.y += c.vy*dt; c.z += c.vz*dt; c.rx += c.sx*dt; c.ry += c.sy*dt;
+      if (c.t > c.life || (c.vy < 0 && c.y < waveH(c.x, c.z))) { if (c.t <= c.life) spawn(c.x, c.y + 0.1, c.z, 0, R(1,2), 0, 0.35, '#eaf6ff', false, 0.6); D[i] = null; debris.setMatrixAt(i, HIDE); continue; }
+      o.position.set(c.x, c.y, c.z); o.rotation.set(c.rx, c.ry, 0); o.scale.set(c.w, c.h, c.d); o.updateMatrix(); debris.setMatrixAt(i, o.matrix);
+    }
+    let n = 0;
+    for (let i = 0; i < SN; i++) {
+      const s = S_[i];
+      if (!s) continue;
+      s.t += dt; s.vy -= 7*dt; s.x += s.vx*dt; s.y += s.vy*dt; s.z += s.vz*dt;
+      if (s.t > s.life) { S_[i] = null; sparks.setMatrixAt(i, HIDE); continue; }
+      const v = Math.hypot(s.vx, s.vy, s.vz) || 1, k = 1 - s.t/s.life;
+      o.position.set(s.x, s.y, s.z); o.quaternion.setFromUnitVectors(up, V.set(s.vx/v, s.vy/v, s.vz/v)); o.scale.set(0.07*k + 0.02, 0.07*k + 0.02, Math.min(0.7, v*0.06) + 0.05); o.updateMatrix(); sparks.setMatrixAt(i, o.matrix);
+    }
+    for (let i = embers.length - 1; i >= 0; i--) {
+      const e = embers[i]; e.t += dt;
+      if (e.t > e.life || !e.g.visible) { embers.splice(i, 1); continue; }
+      const w = e.g.localToWorld(V.set(e.x, e.y, e.z)), k = 1 - e.t/e.life;
+      if (Math.random() < dt*30*k) spark(w.x + R(-0.15,0.15), w.y, w.z + R(-0.15,0.15), R(-0.3,0.3), R(1.2,3.2), R(-0.3,0.3), Math.random() < 0.5 ? '#ffb347' : '#ff6a2a', R(0.3,0.7));
+      if (Math.random() < dt*7) spawn(w.x, w.y + 0.2, w.z, R(-0.2,0.2), R(0.5,1.1), R(-0.2,0.2), R(1.2,2.4), '#6a6a6a', 2, R(0.9,1.8));
+    }
+    debris.instanceMatrix.needsUpdate = sparks.instanceMatrix.needsUpdate = true;
+    if (flash) { flashK *= Math.exp(-dt*11); flash.intensity = flashK < 0.03 ? 0 : flashK; }
+  }
+  // у гостя попадания считает капитан: по пропавшему ядру сами решаем, во что оно ударило
+  function guess(b) {
+    if (!on()) return;
+    let res = null, g = null;
+    if (b.owner !== 'foe' && foe.on) { res = hullTest(b, foe.x, foe.z, foe.psi, foeG.position.y, foe.area, SHIP_K); g = foeG; }
+    else if (b.owner === 'foe') { res = hullTest(b, ship.x, ship.z, ship.psi, shipG.position.y, ship.area, SHIP_K); g = shipG; if (!res && allyLive()) { res = hullTest(b, ally.x, ally.z, ally.psi, allyG.position.y, ally.area, SHIP_K); g = allyG; } }
+    if (res === 'sail') sail(b); else if (res) hit(res, g, b); else if (b.y < waveH(b.x, b.z) + 1) water(b.x, b.z);
+  }
+  return { guess, hit, burst, sail, water, muzzle, clash, fall, update, clear, count:() => ({ scars:scars.length, embers:embers.length }) };
+})();
 
 // ================= Старт =================
 resetGame();
