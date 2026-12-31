@@ -350,6 +350,9 @@
   }
   /* кнопка-«гамбургер» окна порта и крестик — только на телефоне */
   #portBtn, #portClose { display:none; }
+  #dockBtn { position:fixed; z-index:4; left:50%; bottom:calc(84px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%); width:auto; font-size:clamp(8px,0.85vw,10px); padding:9px 12px; border-width:2px;
+    box-shadow:3px 3px 0 rgba(0,0,0,.45); background:#ffd84a; border-color:#7a5a00; color:#3a2a00; white-space:nowrap; }
+  #dockBtn.hidden { display:none; }
   /* телефон (и узкое окно): всё компактно — компас слева и меньше, порт свёрнут в кнопку, джойстики и кнопки меньше */
   @media (pointer:coarse), (max-width:820px) {
     body:not(.tab) #hud { font-size:7px; column-gap:8px; row-gap:0; padding:4px 6px; padding-top:calc(4px + env(safe-area-inset-top,0px)); line-height:1.6; }
@@ -370,6 +373,7 @@
     body:not(.tab) #portBtn { display:block; position:fixed; z-index:4; left:calc(6px + env(safe-area-inset-left,0px)); top:calc(var(--hudH, 46px) + 196px); width:112px;
       font-size:7px; padding:6px 4px; border-width:2px; box-shadow:2px 2px 0 #7a5a00; background:#ffd84a; border-color:#7a5a00; color:#3a2a00; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     body:not(.tab) #portBtn.hidden { display:none; }
+    body:not(.tab) #dockBtn { bottom:auto; top:calc(var(--hudH, 46px) + 44px); font-size:8px; padding:7px 9px; }
     body:not(.tab) #port { top:calc(var(--hudH, 46px) + 6px); left:calc(6px + env(safe-area-inset-left,0px)); width:min(300px, calc(100vw - 12px)); z-index:6;
       max-height:calc(100vh - var(--hudH, 46px) - 160px); padding-top:4px; }
     body:not(.tab) #portClose { display:block; position:sticky; top:0; align-self:flex-end; margin-bottom:-22px; width:26px; height:22px; padding:0; font-size:10px;
@@ -521,6 +525,7 @@
   </div>
 </div>
 <button type="button" id="portBtn" class="hidden">☰ ПОРТ</button>
+<button type="button" id="dockBtn" class="hidden"></button>
 <div id="touch" class="off">
   <div id="tStickL" class="stick"><div class="tag">ХОДЬБА</div><div class="knob"></div></div>
   <div id="tStickR" class="stick"><div class="tag">ПРИЦЕЛ · ОБЗОР</div><div class="knob"></div></div>
@@ -1227,7 +1232,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-37';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-38';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -2843,10 +2848,12 @@ function physicsStep(dt) {
   // движение и столкновения
   const prev = { x:ship.x, z:ship.z, psi:ship.psi };
   const f = shipFwd(), r = shipRight();
-  ship.x += (f.x*ship.u + r.x*ship.v)*dt;
-  ship.z += (f.z*ship.u + r.z*ship.v)*dt;
-  ship.psi -= ship.r*dt;
-  collide(prev, dt);
+  if (!dockDrive(dt)) {
+    ship.x += (f.x*ship.u + r.x*ship.v)*dt;
+    ship.z += (f.z*ship.u + r.z*ship.v)*dt;
+    ship.psi -= ship.r*dt;
+    collide(prev, dt);
+  }
   foeStep(dt);
   allyStep(dt);
   shipsCollide();
@@ -3087,7 +3094,7 @@ function updateThrow(dt) {
       if (f.ok) {
         const w = attachWorld(f.i);
         ropes[f.i] = { bl: f.bl, L: Math.hypot(f.bl.x - w.x, f.bl.z - w.z) + 0.3, T:0, prevD:0 };
-        toast(f.bl.foe ? 'Кошка зацепилась за борт пирата! Подтяни шпилем вплотную' : (f.i ? 'Кормовой' : 'Носовой') + ' канат на кнехте! Подтяни шпилем', 'good', 2600); sfx('clunk');
+        if (!dockP.k) toast(f.bl.foe ? 'Кошка зацепилась за борт пирата! Подтяни шпилем вплотную' : (f.i ? 'Кормовой' : 'Носовой') + ' канат на кнехте! Подтяни шпилем', 'good', 2600); sfx('clunk');
       } else { splash(f.to.x, f.to.z, 12); toast('Мимо! Канат в воде. Попробуй ещё раз', 'warn', 2000); sfx('splash'); }
     }
   }
@@ -3178,6 +3185,152 @@ function mooredState() {
   const close = gap < 2.0;
   return { p, ok: par && slow && furled && close, par, slow, furled, close, gap };
 }
+// ================= Аркадная швартовка: команда сама ставит корабль к причалу =================
+// Корабль ведётся по рассчитанному пути (ветер и инерция не мешают): подход с моря, разворот за концом
+// причала, ровный заход вдоль стенки, потом сами бросаются оба конца. Шлюпкой никто не тащит.
+const dockP = { k:null, from:null, skip:null, wait:0 };   // k — текущий заход, from — порт, откуда отчаливаем, skip — где сами не швартуемся
+const dockDist = p => { const c = p.local(10, 0); return Math.hypot(ship.x - c.x, ship.z - c.z); };
+function dockNear(r) { let best = null, bd = r; for (const p of PORTS) { const d = dockDist(p); if (d < bd) { bd = d; best = p; } } return best; }
+const dockDanger = () => ship.sinking > 0 || kraken.on || escOn() || (foe.on && foe.state !== 'sinking' && (foe.hostile || foe.state === 'grappled') && Math.hypot(foe.x - ship.x, foe.z - ship.z) < 60);
+function dockHumanSteers() {          // живой игрок крутит штурвал или ставит парус — ему и решать
+  if ((crew.st === STN.helm && crew.Rr) || (crew.st === STN.halyard && crew.U > 0)) return true;
+  for (const m of net.mates.values()) if (m.st && m.st.by === m && ((m.st.id === 'helm' && m.Rr) || (m.st.id === 'halyard' && m.U > 0))) return true;
+  return false;
+}
+function dockWet(pts) {               // весь путь по воде, с запасом на ширину корпуса
+  let q = { x:ship.x, z:ship.z };
+  for (const w of pts) {
+    const dx = w.x - q.x, dz = w.z - q.z, l = Math.hypot(dx, dz) || 1, nx = -dz/l*3.6, nz = dx/l*3.6;
+    for (let t = 1; t <= 16; t++) { const x = q.x + dx*t/16, z = q.z + dz*t/16;
+      if (lvlAt(x, z) > 0 || lvlAt(x + nx, z + nz) > 0 || lvlAt(x - nx, z - nz) > 0) return false; }
+    q = w;
+  }
+  return true;
+}
+function dockPlan(p) {
+  const L = PIER.L, b = PIER.W/2 + 2.22*SHIP_K + 0.35, aB = MOOR_A;
+  const a = (ship.x - p.o.x)*p.d.x + (ship.z - p.o.z)*p.d.z, c = (ship.x - p.o.x)*p.perp.x + (ship.z - p.o.z)*p.perp.z;
+  let sd = c >= 0 ? 1 : -1;
+  if (ally.on && ally.dock && ally.dock.p === p && ally.dock.phase !== 'out') sd = ally.dock.sd;    // бриг уже стоит с другой стороны
+  const along = Math.cos(ship.psi - p.ang) >= 0 ? p.ang : p.ang + Math.PI;
+  const at = (A, C, mode, psi) => Object.assign(p.local(A, C), { mode, psi });
+  const steps = [];
+  let psiB;
+  if (c*sd > 0 && a > 0 && a < L + 9 && Math.abs(c) < 15) {       // уже у своей стенки: без разворота на 180°, только выровняться и подойти
+    psiB = along;
+    if (Math.abs(angDiff(ship.psi, psiB)) > 0.2 && Math.abs(c) < 13) steps.push(at(a, sd*14, 'hold'), at(a, sd*14, 'turn', psiB));
+    else if (Math.abs(c) < b) steps.push(at(a, sd*b, 'hold'));
+  } else {
+    psiB = p.ang + Math.PI;                                       // с моря, носом к берегу
+    let fromC = c;
+    if (a < L + 12) {                                             // сбоку или не с той стороны: сперва в море за конец причала
+      const sc = c >= 0 ? 1 : -1; fromC = sc*clamp(Math.abs(c), 12, 20);        // заодно отходим от берега
+      if (Math.abs(c) < 12) steps.push(at(a, fromC, 'hold'));
+      steps.push(at(L + 16, fromC, 'go'));
+    }
+    const near = Math.hypot(a - (L + 14), c - sd*(b + 1));
+    if (near > 1.5) steps.push(at(L + 14, sd*(b + 1), 'go'));
+    steps.push(at(L + 14, sd*(b + 1), 'turn', psiB));
+  }
+  steps.push(at(aB, sd*b, 'slide', psiB));
+  if (!dockWet(steps)) return null;
+  const bls = p.bollards.filter(bl => Math.sign(bl.b) === sd).sort((x, y) => x.a - y.a);
+  const bowOut = Math.cos(psiB - p.ang) >= 0;                     // носом в море — носовой на дальний кнехт
+  return { p, sd, b, psi:psiB, end:p.local(aB, sd*b), steps, spd:Math.max(0, ship.u), bls: bowOut ? [bls[1], bls[0]] : [bls[0], bls[1]] };
+}
+function dockStart(p, auto) {
+  if (ship.anchorDown) { if (!auto) toast('Сначала выбери якорь на баке', 'warn', 2200); return false; }
+  if (dockDanger()) { if (!auto) toast('Сейчас не до швартовки: рядом враг', 'warn', 2200); return false; }
+  const k = dockPlan(p);
+  if (!k) { if (!auto) toast('Отсюда к причалу не подойти: выйди на открытую воду перед ним', 'warn', 2800); return false; }
+  ropes[0] = ropes[1] = null; flying = null; throwSt = null; if (boat.out) stowBoat();
+  dockP.k = k; dockP.wait = 0;
+  toast('Команда швартуется: ' + p.name + '. Поверни штурвал, чтобы взять управление', 'good', 3200);
+  return true;
+}
+function dockCancel(msg) { const k = dockP.k; if (!k) return; dockP.k = null; dockP.skip = k.p; if (msg) toast(msg, 'warn', 2200); }
+function dockToggle() {
+  if (state !== 'play') return;
+  if (net.client) { netEv({ k:'dock' }); return; }
+  if (dockP.k) { dockCancel('Швартовку отменили, управление у тебя'); return; }
+  if (shipMode() !== 'arcade' || mooredAt()) return;
+  const p = dockNear(45);
+  if (!p) { toast('Причал далеко: подойди ближе', 'warn', 2000); return; }
+  dockStart(p, false);
+}
+// решает, когда команде пора швартоваться самой (только с ботами, только аркада)
+function dockTick(dt) {
+  if (net.client) return;
+  const mp = mooredAt(), k = dockP.k;
+  if (mp) { dockP.from = dockP.skip = mp; if (k && k.steps.length) dockP.k = null; }
+  if (dockP.from && dockDist(dockP.from) > 55) dockP.from = null;
+  if (dockP.skip && dockDist(dockP.skip) > 55) dockP.skip = null;
+  if (k) {
+    if (dockDist(k.p) > 100) dockP.k = null;
+    else if (shipMode() !== 'arcade') dockCancel('');
+    else if (ship.anchorDown) dockCancel('Отдан якорь: швартовку остановили');
+    else if (dockDanger()) dockCancel('Враг рядом: швартовку остановили');
+    else if (dockHumanSteers()) dockCancel('Швартовку отменили, управление у тебя');
+    return;
+  }
+  if (mp || shipMode() !== 'arcade' || !bots.length || ropes[0] || ropes[1] || ship.anchorDown || dockDanger() || dockHumanSteers()) { dockP.wait = 0; return; }
+  const p = dockNear(34); if (!p || p === dockP.skip) { dockP.wait = 0; return; }
+  const c = p.local(10, 0), d = dockDist(p) || 1, f = shipFwd(), toward = ((c.x - ship.x)*f.x + (c.z - ship.z)*f.z)/d;
+  const qt = questTarget(), here = qt && Math.hypot(qt.x - p.o.x, qt.z - p.o.z) < 25;
+  if (!(here || (ship.u > 0.3 && toward > 0.55) || (Math.hypot(ship.u, ship.v) < 1.2 && d < 22))) { dockP.wait = 0; return; }
+  dockP.wait += dt;
+  if (dockP.wait > 0.6 && !dockStart(p, true)) dockP.wait = -3;
+}
+// движение корабля во время захода (внутри шага физики вместо паруса, ветра и инерции)
+function dockDrive(dt) {
+  const k = dockP.k; if (!k) return false;
+  ship.areaT = Math.max(0, ship.areaT - dt*0.8);
+  const st = k.steps[0], ox = ship.x, oz = ship.z, opsi = ship.psi;
+  const aground = () => HULL_PTS.some(hp => { const w = shipLocal({ r:hp[0], f:hp[1] }); return lvlAt(w.x, w.z) > 0; });
+  if (st) {
+    const dx = st.x - ship.x, dz = st.z - ship.z, d = Math.hypot(dx, dz);
+    let want = 0, rate = 1.6, done = false;
+    if (st.mode === 'go') {
+      const err = d > 0.3 ? angDiff(ship.psi, Math.atan2(dx, dz)) : 0;
+      ship.psi = turnTo(ship.psi, ship.psi + err, 1.1*dt);
+      want = Math.min(4.5, 1.2 + d*0.35)*(Math.abs(err) > 0.7 ? 0.35 : 1); done = d < 1;
+    } else if (st.mode === 'hold') { want = Math.min(3, 0.6 + d*0.45); done = d < 0.25; }
+    else if (st.mode === 'turn') { ship.psi = turnTo(ship.psi, st.psi, 1.0*dt); want = Math.min(1.6, d*0.8); rate = 3; done = Math.abs(angDiff(ship.psi, st.psi)) < 0.02; }
+    else {
+      ship.psi = turnTo(ship.psi, st.psi, 0.9*dt);
+      want = Math.min(3, 0.45 + d*0.25); done = d < 0.08 && Math.abs(angDiff(ship.psi, st.psi)) < 0.02;
+    }
+    k.spd += clamp(want - k.spd, -4*dt*rate, 2.5*dt);
+    const step = Math.min(d, Math.max(0, k.spd)*dt);
+    if (step > 0) { ship.x += dx/d*step; ship.z += dz/d*step; }
+    if (ship.psi !== opsi && st.mode === 'go' && aground()) ship.psi = opsi;     // у берега не разворачиваемся: корма заденет сушу
+    if (done) k.steps.shift();
+  } else {
+    ship.x = k.end.x; ship.z = k.end.z; ship.psi = k.psi;
+    for (let i = 0; i < 2; i++) {
+      if (ropes[i] && ropes[i].bl !== k.bls[i]) ropes[i] = null;
+      if (!ropes[i] && !flying) { const bl = k.bls[i]; flying = { i, bl, from:attachWorld(i), to:{ x:bl.x, z:bl.z, y:bl.y }, t:0, dur:0.5, ok:true }; sfx('throw'); }
+    }
+    if (ropes[0] && ropes[1]) {
+      for (let i = 0; i < 2; i++) { const w = attachWorld(i); ropes[i].L = Math.hypot(ropes[i].bl.x - w.x, ropes[i].bl.z - w.z) + 0.1; ropes[i].prevD = 0; ropes[i].T = 0; }
+      ship.areaT = ship.area = 0; dockP.k = null; dockP.from = dockP.skip = k.p; sfx('clunk');
+      toast('Ошвартовались: ' + k.p.name, 'good', 2600);
+    }
+  }
+  const f = shipFwd(), r = shipRight(), vx = (ship.x - ox)/dt, vz = (ship.z - oz)/dt;
+  ship.u = vx*f.x + vz*f.z; ship.v = vx*r.x + vz*r.z; ship.r = 0;
+  return true;
+}
+function updateDockBtn() {
+  const el = $('dockBtn');
+  const show = state === 'play' && shipMode() === 'arcade' && !mooredAt() && (!!dockP.k || (!!dockNear(45) && !dockDanger() && !crew.onLand && !crew.ally));
+  el.classList.toggle('hidden', !show);
+  if (!show) return;
+  const t = (dockP.k ? '✕ ОТМЕНИТЬ ШВАРТОВКУ' : net.client ? '⚓ ШВАРТОВКА' : '⚓ ПРИШВАРТОВАТЬСЯ') + (TOUCH ? '' : ' (L)');
+  if (el.textContent !== t) el.textContent = t;
+}
+$('dockBtn').addEventListener('click', e => { e.currentTarget.blur(); dockToggle(); });
+
 function craneReach(p) {
   const h = shipLocal(SH.hold);
   return Math.hypot(h.x - p.craneBase.x, h.z - p.craneBase.z) < 11;
@@ -3481,7 +3634,7 @@ function updateModeTag() {
   const ms = 'НАСТРОЙКИ · ' + MODE_NAME[m]; if ($('mSettings').textContent !== ms) $('mSettings').textContent = ms;
 }
 function updateHud() {
-  updateModeTag();
+  updateModeTag(); updateDockBtn();
   setTxt('gold', String(gold));
   setTxt('cargo', ship.cargo.length + '/' + cap() + (ship.cargo.length ? ' ' + GOODS[ship.cargo[0].good].name : ''));
   setTxt('speed', knots(Math.hypot(ship.u, ship.v)));
@@ -4031,6 +4184,7 @@ addEventListener('keydown', e => {
   if (c === 'Space' && !e.repeat && gunFireKey()) { e.preventDefault(); return; }
   if ((c === 'KeyE' || c === 'KeyF' || c === 'Space') && !e.repeat) { e.preventDefault(); interact(); }
   if (c === 'KeyQ' && !e.repeat) { pistolKey(); return; }
+  if (c === 'KeyL' && !e.repeat) { dockToggle(); return; }
   if (c === 'KeyG' && !e.repeat) portKey();
   if (c === 'KeyH' && !e.repeat) portRepair();
   if (c === 'KeyB' && !e.repeat) portAmmo();
@@ -7416,6 +7570,7 @@ function mateEvent(m, msg) {
       case 'pump': if (st && st.id === 'pump') pumpStroke(); break;
       case 'med': if (st && st.id === 'medic' && ship.bandages > 0) ship.bandages--; break;
       case 'flag': if (FLAG_NAME[msg.f]) setFlag(msg.f); break;
+      case 'dock': dockToggle(); break;
       case 'rel': { const i = msg.i | 0; if (st && st.rope === i) releaseRope(i); break; }
       case 'throw': {
         const i = msg.i | 0; if (!st || st.rope !== i || flying || ropes[i]) break;
@@ -8023,6 +8178,7 @@ const diverBusy = () => bots.some(b => b.role.id === 'dive' && (diveTarget() || 
 function botWant(b) {
   const r = b.role.id;
   if (r === 'dive') {
+    if (dockP.k && !b.diving) return null;
     if (b.diving) return DIVE_SPOT;
     const w = diveTarget();
     if (w) {
@@ -8107,11 +8263,11 @@ function botAct(b, s, dt) {
   const roped = !!(ropes[0] || ropes[1]);
   switch (s.id) {
     case 'helm': {
-      if (roped) { b.hdg = ship.psi; break; }
+      if (roped || dockP.k) { b.hdg = ship.psi; break; }
       if (boat.out && boat.rowing) { b.hdg = ship.psi; const err = angDiff(boatBase(), boat.ang), wR = clamp(-err*2, -1, 1) * (ship.u >= -0.05 ? 1 : -1); if (Math.abs(wR - ship.rudder) > 0.06) { input.rud = clamp(input.rud + Math.sign(wR - ship.rudder), -1, 1); b.work = true; } break; }
       { const qt = questTarget(), dq = qt ? Math.hypot(qt.x - ship.x, qt.z - ship.z) : 0;        // умный рулевой: ведёт к цели поручения (капитан командует курс по карте)
         if (qt && dq > 26 && !threat) { b.navT = (b.navT || 0) - dt; if (b.navT <= 0) { b.navT = 2; b.hdg = Math.atan2(qt.x - ship.x, qt.z - ship.z); botSay(b, 'nav' + qt.name, 'держу курс на ' + qt.name + ' (' + courseTo(qt.x, qt.z).deg + '°)'); } }
-        else if (qt && dq <= 26 && b.navT !== undefined) { b.navT = undefined; botSay(b, 'arr' + qt.name, qt.name + ' рядом, швартоваться будем вручную'); } }
+        else if (qt && dq <= 26 && b.navT !== undefined) { b.navT = undefined; botSay(b, 'arr' + qt.name, qt.name + (shipMode() === 'arcade' ? ' рядом, сейчас пришвартуемся' : ' рядом, швартоваться будем вручную')); } }
       { const upw = wind.th + Math.PI, off = angDiff(upw, b.hdg);                 // прямо против ветра не пройти: идём в бейдевинд
         if (Math.abs(off) < 1.05) b.hdg = upw + (off >= 0 ? 1.1 : -1.1); }
       let des = b.hdg;
@@ -8129,7 +8285,7 @@ function botAct(b, s, dt) {
       if (b.role.id === 'dive') { if (ship.areaT > 0.02) { input.sail = clamp(input.sail - 1, -1, 1); b.work = true; } break; }
       const pd = Math.min(...PORTS.map(p => Math.hypot(ship.x - p.o.x, ship.z - p.o.z)));
       let tgt = 1;
-      if (roped || foe.state === 'grappled' && foe.on || boat.out) tgt = 0;         // на буксире шлюпкой парус мешает
+      if (roped || dockP.k || foe.state === 'grappled' && foe.on || boat.out) tgt = 0;         // на буксире шлюпкой парус мешает
       else if (wind.storm > 0.15 || wind.warn) tgt = 0.45;
       else if (reefWanted() > (ship.reef | 0)) tgt = REEF_CAP[(ship.reef | 0) + 1];
       else if (pd < 24) tgt = 0.35;
@@ -8169,7 +8325,10 @@ function botAct(b, s, dt) {
       let pi = 0, pd = 1e9; PORTS.forEach((p, i) => { const d = Math.hypot(ship.x - p.o.x, ship.z - p.o.z); if (d < pd) { pd = d; pi = i; } });
       const sp = Math.hypot(ship.u, ship.v), sailing = ship.area > 0.3 && ship.thrust > 0.55 && ship.u > 1.4;
       const hold = ship.anchorDown || diverBusy() || (wreckNear(20) && !wreckNear(20).done && ship.area < 0.3);   // стоим у обломков или на якоре — шлюпку не спускаем
-      if (!boat.out) { if (!roped && pd < 32 && !sailing && !foe.on && !hold) boatWork(1, 0, dt, b); else boatWork(0, 0, dt, b); break; }
+      if (dockP.k) { if (boat.out) boatWork(-1, 0, dt, b); break; }
+      // в аркаде шлюпка нужна только чтобы отойти от причала: на подходе она таскала корабль в стороны
+      const leaving = shipMode() !== 'arcade' || dockP.from === PORTS[pi];
+      if (!boat.out) { if (!roped && leaving && pd < 32 && !sailing && !foe.on && !hold) boatWork(1, 0, dt, b); else boatWork(0, 0, dt, b); break; }
       if (hold) { boatWork(-1, 0, dt, b); break; }
       if (roped) break;
       if (pd > 44 || sailing || foe.on) { boatWork(-1, 0, dt, b); break; }        // вышли на чистую воду — шлюпку на борт
@@ -10616,7 +10775,7 @@ function simTick(dt, now, live, running) {
     if (net.client) clientWorld(dt); else updateWind(dt);
     if (live) {
       pollPad(); updateCrew(dt, state !== 'play');
-      if (!net.client) { mateWork(dt); botWork(dt); const n = 4; for (let i=0;i<n;i++) physicsStep(dt/n); updateThrow(dt); updateGuns(dt); updateHoles(dt); updateFoe(dt); updateAlly(dt); }
+      if (!net.client) { mateWork(dt); botWork(dt); dockTick(dt); const n = 4; for (let i=0;i<n;i++) physicsStep(dt/n); updateThrow(dt); updateGuns(dt); updateHoles(dt); updateFoe(dt); updateAlly(dt); }
       updateMelee(dt); updateCrewHealth(dt); updateMorale(dt); updateHunger(dt); updateFishing(dt); updateWounds(dt); updateMarket(dt); updatePistol(dt); updateLand(dt);
       updateDig(dt);
       if (!net.client) { updateJobs(dt); updateShore(); updateAutosave(dt); }
