@@ -30,7 +30,7 @@
   #bigMap { position:fixed; inset:0; z-index:6; background:rgba(12,12,22,.28); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; cursor:pointer; }
   #bigMap.hidden { display:none; }
   /* открыта карта: всё лишнее прячем, карта начинается под верхней строкой */
-  body.mapOpen #compassBar, body.mapOpen #krBar, body.mapOpen #tips, body.mapOpen #questBar, body.mapOpen #mapWrap, body.mapOpen #act, body.mapOpen #foeTag, body.mapOpen #allyTag, body.mapOpen .nameTag { display:none !important; }
+  body.mapOpen #compassBar, body.mapOpen #krBar, body.mapOpen #tips, body.mapOpen #questBar, body.mapOpen #mapWrap, body.mapOpen #act, body.mapOpen #foeTag, body.mapOpen #allyTag, body.mapOpen .nameTag, body.mapOpen #dockBtn { display:none !important; }
   #bigMap { padding:calc(var(--hudH, 46px) + 4px) 0 8px; box-sizing:border-box; justify-content:flex-start; gap:6px; }
   #bigMap .panelTitle { font-size:clamp(8px,1vw,11px); margin:0; letter-spacing:2px; }
   #bigMapC { width:min(92vw, calc(100dvh - 130px)); height:auto; aspect-ratio:1; image-rendering:pixelated; opacity:.82; border:4px solid #ffd84a; box-shadow:0 6px 0 rgba(0,0,0,.5); }
@@ -189,7 +189,7 @@
   #botRows .bl span { color:#fff3d6; font-size:clamp(6px,0.8vw,9px); line-height:1.6; }
   #botRows .bl i { color:#8be04e; font-style:normal; font-size:clamp(6px,0.8vw,9px); }
   #botRows button { font-size:clamp(8px,1vw,11px); padding:8px 10px; flex:none; }
-  .nameTag.bot { border-color:#9aa3ad; color:#d6dbe1; }
+  .nameTag.bot { border-color:transparent; background:rgba(12,12,22,.18); color:#fff3d6; opacity:.42; text-shadow:0 0 2px #000, 1px 1px 0 #000; }
   #panelTavern { width:min(480px,94vw); }
   #tavWind, #tavGold { font-size:clamp(7px,1vw,11px); line-height:1.8; color:#fff3d6; text-align:center; }
   #tavWind b { font-weight:normal; }
@@ -424,7 +424,11 @@
   #mapBtn i { position:absolute; left:9px; top:50%; width:15px; height:12px; margin-top:-6px; background:#e8d4a2; border-top:2px solid #6b4423; border-bottom:2px solid #6b4423; box-shadow:inset 3px 2px 0 #9fbf6a, inset -4px -3px 0 #b3201b; }
   #mapHeld { position:relative; padding:6px 10px; background:#e8d4a2; box-shadow:0 10px 30px rgba(0,0,0,.55), inset 0 0 22px rgba(120,80,30,.45); border-radius:3px; animation:mapOpen .28s ease-out; }
   @keyframes mapOpen { from { transform:scaleY(.15) translateY(30px); opacity:.3; } to { transform:none; opacity:1; } }
-  #mapHeld #bigMapC { border:none; box-shadow:none; opacity:.95; width:min(84vw, calc(100dvh - var(--hudH, 46px) - 150px)); display:block; }
+  #mapHeld #bigMapC { border:none; box-shadow:none; opacity:.95; width:min(84vw, calc(100dvh - var(--hudH, 46px) - 196px)); display:block; cursor:crosshair; }
+  #bigMap .mapBtns { display:flex; gap:10px; }
+  #bigMap .mapBtns button { font-size:8px; padding:8px 12px; margin:0; width:auto; }
+  #misBar { position:fixed; left:50%; transform:translateX(-50%); top:calc(var(--hudH, 46px) + 40px); z-index:4; pointer-events:none; font-size:8px; color:#ffe9b0; background:rgba(90,30,10,.82); padding:6px 9px; border-radius:4px; white-space:nowrap; max-width:94vw; overflow:hidden; text-overflow:ellipsis; }
+  #misBar.hidden, body.mapOpen #misBar { display:none; }
   #mapHeld .mRoll { height:12px; margin:0 -16px; background:linear-gradient(#8a5a34, #5a3a22 60%, #3e2716); border-radius:6px; box-shadow:0 2px 0 rgba(0,0,0,.35); }
   #mapHeld .mRoll:first-child { margin-bottom:6px; } #mapHeld .mRoll:nth-child(3) { margin-top:6px; }
   #mapHeld .mHand { position:absolute; top:50%; width:44px; height:58px; margin-top:-29px; background:#e3ad7c; border-radius:6px;
@@ -491,7 +495,8 @@
 </div>
 <div id="mapWrap"><canvas id="minimap" width="128" height="128"></canvas><button type="button" id="mapBtn" aria-label="Карта"><i></i>КАРТА</button></div>
 <div id="lots" class="hidden"><div id="lotsLogo">ПАРУСНИК<small>ЭПОХА ПАРУСА</small></div><div id="lotsBox"><h3>ЖЕРЕБЬЁВКА: КТО ПОВЕДЁТ КОРАБЛЬ</h3><div id="lotsTip"></div><div id="lotsFist"></div><div id="lotsCap"></div><div id="lotsT"></div></div></div>
-<div id="bigMap" class="hidden"><div class="panelTitle">КАРТА КАПИТАНА</div><div id="mapHeld"><div class="mRoll"></div><canvas id="bigMapC" width="384" height="384"></canvas><div class="mRoll"></div><div class="mHand mL"></div><div class="mHand mR"></div></div><div id="bigMapNote"></div><div id="bigMapHint">N, КАРТА, ESC или нажми на карту — свернуть</div></div>
+<div id="bigMap" class="hidden"><div class="panelTitle">КАРТА КАПИТАНА</div><div id="mapHeld"><div class="mRoll"></div><canvas id="bigMapC" width="384" height="384"></canvas><div class="mRoll"></div><div class="mHand mL"></div><div class="mHand mR"></div></div><div id="bigMapNote"></div><div id="bigMapHint">N, КАРТА, ESC или нажми на карту — свернуть</div><div class="mapBtns"><button type="button" class="alt" id="mapClear">СНЯТЬ КУРС</button><button type="button" class="alt" id="mapShut">ЗАКРЫТЬ</button></div></div>
+<div id="misBar" class="hidden"></div>
 <div id="act"></div>
 <div id="netBar" class="hidden"><div id="netInfo">КОМАНДА</div><button type="button" id="netShare">ПОЗВАТЬ ДРУЗЕЙ</button></div>
 <div id="foeTag"></div>
@@ -966,7 +971,7 @@ var SHIPHD = (function () {
     const BR = G ? 0 : 0.16, cb = Math.cos(BR), sb = Math.sin(BR);
     const rot = (x, y, z) => [x * cb + (z - MZ) * sb, y, -x * sb + (z - MZ) * cb + MZ];     // поворот вокруг мачты
     const YZ = MZ + 0.27;                                                                   // реи чуть впереди мачты
-    const YARDS = [{ y: 5.45, half: 3.4, r: 0.12 }, { y: 8.85, half: 2.55, r: 0.09 }];
+    const YARDS = [{ y: 5.45, half: 3.4, r: 0.12 }, { y: 8.85, half: 3.4, r: 0.11 }];
     for (const Y of YARDS) {
       const YG = G ? yardG : main, YR = G ? yardR : rope;
       YG.spar(rot(-Y.half, Y.y, YZ), rot(0, Y.y, YZ), 0.08, Y.r, (t, ix, iy, iz) => jit(H.wood, ix, iy, iz, 0.05));
@@ -978,8 +983,8 @@ var SHIPHD = (function () {
     const SAIL0 = sail;
     // паруса: высота над палубой поверхности, пузо вперёд (ветер с кормы)
     const SAILS = [
-      { top: 5.32, bot: 1.62, wTop: 3.2, wBot: 3.2, belly: 0.78, roach: 0.28, emblem: true },
-      { top: 8.72, bot: 5.62, wTop: 2.35, wBot: 3.15, belly: 0.58, roach: 0.12 },
+      { top: 5.32, bot: 2.22, wTop: 3.2, wBot: 3.2, belly: 0.66, roach: 0.16, emblem: true },
+      { top: 8.72, bot: 5.62, wTop: 3.2, wBot: 3.2, belly: 0.66, roach: 0.16 },
     ];
     const sailZ = (S, x, y) => {                                         // смещение поверхности паруса вперёд
       const vv = (S.top - y) / (S.top - S.bot), hw = S.wTop + (S.wBot - S.wTop) * vv, u = x / hw;
@@ -1053,9 +1058,9 @@ var SHIPHD = (function () {
     // ---------- бегучий такелаж: топенанты, брасы, шкоты, гитовы (в игре реи ходят — эти концы не рисуем) ----------
     if (!G) for (const s of [-1, 1]) {
       rope.rope(rot(s * 3.3, YARDS[0].y + 0.05, YZ), [s * 0.15, 7.05, MZ + 0.1], H.hemp, 0.05);
-      rope.rope(rot(s * 2.45, YARDS[1].y + 0.05, YZ), [s * 0.08, 10.3, MZ + 0.05], H.hemp, 0.04);
+      rope.rope(rot(s * 3.3, YARDS[1].y + 0.05, YZ), [s * 0.08, 10.3, MZ + 0.05], H.hemp, 0.04);
       rope.rope(rot(s * 3.35, YARDS[0].y, YZ - 0.05), [s * 1.55, 2.0, -5.7], H.hemp, 0.22);       // брасы к корме
-      rope.rope(rot(s * 2.5, YARDS[1].y, YZ - 0.05), [s * 1.7, 1.5, -4.2], H.hemp, 0.18);
+      rope.rope(rot(s * 3.35, YARDS[1].y, YZ - 0.05), [s * 1.7, 1.5, -4.2], H.hemp, 0.18);
       const clew = rot(s * 3.18, SAILS[0].bot + 0.06, sailZ(SAILS[0], s * 3.18, SAILS[0].bot + 0.06));
       rope.rope(clew, [s * 1.95, 1.0, -1.7], H.hemp, 0.12);                                       // шкоты
       rope.rope(clew, [s * 1.9, 1.5, 3.9], H.hemp, 0.12);                                         // галсы
@@ -1239,7 +1244,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-47';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-48';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -1390,6 +1395,7 @@ const VOLC = [
   { x:2392, z:1912, r:58, h:36, cr:8 },
   { x:2928, z:1330, r:95, h:58, cr:11, onLand:true },
 ];
+const SPOT = {};                             // приметные места: ставятся вместе с материками
 {
   const crng = mulberry32(777031);
   const cNoise = scale => {
@@ -1552,6 +1558,73 @@ const VOLC = [
     // на лаве ничего не растёт
     for (const key of ['trees','pines','palms','rocks']) CONT_DECO[key] = CONT_DECO[key].filter(o => cont[LI(o.x,o.z)] !== CM.LAVA && (Math.hypot(o.x-v.x, o.z-v.z) > v.r*0.86 || (cont[LI(o.x,o.z)] !== CM.SNOW)));
   }
+
+  // ---------- приметные места: скалы, арка, бухты, форт (свои случайные числа) ----------
+  {
+    const srng = mulberry32(5150);
+    const ok = (x, z, r) => {
+      if (x < 260 || z < 260 || x > WS-260 || z > WS-260) return false;
+      for (const p of PORTS) if (Math.hypot(x - p.o.x, z - p.o.z) < 300 + r) return false;
+      for (const [a, b] of routes) if (segD(x, z, a, b) < r + 55) return false;
+      for (const is of ISL) if (Math.hypot(x - is.x, z - is.z) < is.r*1.4 + r + 95) return false;
+      for (const v of VOLC) if (Math.hypot(x - v.x, z - v.z) < v.r*1.4 + r + 90) return false;
+      for (const s of Object.values(SPOT)) if (Math.hypot(x - s.x, z - s.z) < 240) return false;
+      for (let dz = -r-50; dz <= r+50; dz += 6) for (let dx = -r-50; dx <= r+50; dx += 6) if (inW(x+dx|0, z+dz|0) && land[LI(x+dx|0, z+dz|0)]) return false;
+      return true;
+    };
+    for (const [id, wx, wz, r] of [['fort',2150,2100,40], ['grot',1150,2250,38], ['cove',2150,900,50], ['fangs',1000,1080,56], ['arch',2000,1420,42], ['falls',1650,1880,40], ['light',800,2150,24]]) {
+      find: for (let ring = 0; ring < 70; ring++) for (let k = 0; k < 20; k++) {
+        const a = k/20*6.283 + ring, x = Math.round(wx + Math.cos(a)*ring*18), z = Math.round(wz + Math.sin(a)*ring*18);
+        if (ok(x, z, r)) { SPOT[id] = { id, x, z, r, a:Math.atan2(WS/2 - z, WS/2 - x) }; break find; }
+        if (!ring) break;
+      }
+    }
+    const blob = (cx, cz, r, fn) => {
+      const R2 = Math.ceil(r*1.3);
+      for (let z = cz-R2; z <= cz+R2; z++) for (let x = cx-R2; x <= cx+R2; x++) {
+        const X = Math.round(x), Z = Math.round(z); if (X < 1 || Z < 1 || X > WS-2 || Z > WS-2) continue;
+        const dx = X-cx, dz = Z-cz, d = Math.hypot(dx, dz)/r + (N3(X, Z)-0.5)*0.36 + (N4(X, Z)-0.5)*0.14;
+        if (d >= 1) continue;
+        const q = fn(d, X, Z, dx, dz); if (!q || q[0] <= land[LI(X, Z)]) continue;
+        put(X, Z, q[0], q[1]);
+        const t = srng();
+        if (q[1] === CM.GRASS && t < 0.03) CONT_DECO.trees.push({ x:X, z:Z });
+        else if (q[1] === CM.SAND && d > 0.75 && t < 0.012) CONT_DECO.palms.push({ x:X, z:Z });
+      }
+    };
+    const stone = (X, Z) => NF(X+200, Z) > 0.55 ? CM.DROCK : CM.ROCK;
+    let s;
+    if ((s = SPOT.fangs)) for (const [k, a] of [0.5, 1.25, 2.05, 2.6, 3.75, 4.5, 5.2, 5.8].entries()) {
+      const r = 7 + (k*3 % 4), h = 20 + (k*11 % 22), cx = s.x + Math.cos(a)*46, cz = s.z + Math.sin(a)*46;
+      blob(cx, cz, r, (d, X, Z) => [Math.max(1, Math.round(h*(1 - Math.pow(d, 3)*0.6)) & ~1 || 1), N4(X, Z) > 0.5 ? CM.BASALT : CM.DROCK]);
+    }
+    if ((s = SPOT.arch)) for (const side of [-1, 1]) blob(s.x + side*27, s.z, 13, (d, X, Z) => [d > 0.85 ? 6 : Math.round(46 - d*d*10) & ~1, d < 0.5 ? CM.GRASS : stone(X, Z)]);
+    if ((s = SPOT.falls)) blob(s.x, s.z, s.r, (d, X, Z, dx, dz) => {
+      const front = (dx*Math.cos(s.a) + dz*Math.sin(s.a))/s.r;
+      if (d > 0.86) return [1, CM.SAND];
+      if (front > 0.34) return [d > 0.7 ? 1 : 3, d > 0.7 ? CM.SAND : CM.ROCK];
+      if (d < 0.55) return [36, CM.GRASS];
+      return [Math.max(4, Math.round(36 - (d - 0.55)*105) & ~1), stone(X, Z)];
+    });
+    if ((s = SPOT.grot)) blob(s.x, s.z, s.r, (d, X, Z, dx, dz) => {
+      const front = (dx*Math.cos(s.a) + dz*Math.sin(s.a))/s.r;
+      if (d > 0.84 || front > 0.45) return [1, CM.SAND];
+      if (d > 0.62) return [6 + (NC(X, Z)*5 | 0), stone(X, Z)];
+      return [14 + (NH(X, Z)*10 | 0) & ~1, d < 0.45 ? CM.GRASS : stone(X, Z)];
+    });
+    if ((s = SPOT.cove)) {                 // подкова с тихой водой внутри, вход со стороны моря
+      const R0 = 36, R2 = Math.ceil(R0 + 20);
+      for (let z = s.z-R2; z <= s.z+R2; z++) for (let x = s.x-R2; x <= s.x+R2; x++) {
+        const dx = x - s.x, dz = z - s.z, rr = Math.hypot(dx, dz) + (N3(x, z)-0.5)*7, w = Math.abs(rr - R0)/13;
+        if (w >= 1 || Math.abs(angDiff(Math.atan2(dz, dx), s.a)) < 0.62) continue;
+        const lv = w > 0.65 ? 1 : Math.round(6 + (1 - w)*8 + NH(x, z)*4) & ~1, m = lv === 1 ? CM.SAND : w > 0.35 ? stone(x, z) : CM.GRASS;
+        put(x, z, lv, m);
+        const t = srng(); if (m === CM.GRASS && t < 0.03) CONT_DECO.trees.push({ x, z }); else if (m === CM.SAND && t < 0.02) CONT_DECO.palms.push({ x, z });
+      }
+    }
+    if ((s = SPOT.fort)) blob(s.x, s.z, s.r, d => [d > 0.82 ? 2 : 4, d > 0.82 ? CM.ROCK : d > 0.6 ? CM.HIGH : CM.GRASS]);
+    if ((s = SPOT.light)) blob(s.x, s.z, s.r, (d, X, Z) => [d > 0.7 ? 3 : 8, d > 0.45 ? stone(X, Z) : CM.HIGH]);
+  }
 }
 // гавань укрыта: у причалов штормовая зыбь почти гаснет (доска причала остаётся над водой), дальше в море растёт до полной
 const HARBOR = PORTS.map(p => p.local(10, 0)), HARBOR_IN = 32, HARBOR_OUT = 75, HARBOR_K = 0.1;
@@ -1646,7 +1719,12 @@ function tiltBy(d, quiet) {
   S.tilt = v; saveSettings();
   if (!quiet) toastL('Наклон камеры: ' + Math.round(v) + '°' + (v >= 70 ? ' — сверху' : v < TILT_PERSP ? ' — корабль сзади, виден горизонт' : ''), '', 900);
 }
-function zoomBy(f) { viewSize = clamp(viewSize * f, ZOOM_MIN, QUAL[S.quality].maxView); resize(); }
+const CAP_ZOOM = 72;
+const zoomMax = () => S.cam === 'helm' ? CAP_ZOOM : QUAL[S.quality].maxView;
+// расстояние камеры капитанского вида: вблизи как было, дальше 40 быстро уходит далеко и выше
+const capDist = () => viewSize <= 40 ? clamp(viewSize*0.222, 6.2, 9) : 8.9*Math.pow(viewSize/40, 3.6);
+const capFar = () => clamp((capDist() - 9)/45, 0, 1);
+function zoomBy(f) { viewSize = clamp(viewSize * f, ZOOM_MIN, zoomMax()); resize(); }
 addEventListener('resize', resize); resize();
 
 const hemi = new T.HemisphereLight('#ffffff', '#6a8aa0', 0.62);
@@ -2378,7 +2456,7 @@ function applySky(dt = 0) {
   // дымка: у пушки (перспектива) — настоящий туман до горизонта; сверху — лёгкая, круг тумана рисует #wxVeil
   const haze = Math.max(fg, rn*0.3, st*0.4);
   if (fpOn) { scene.fog.near = lerp(160, 5, haze); scene.fog.far = lerp(600, 44, haze); }
-  else if (haze > 0.01) { const D = 38.4, h = viewSize*viewMul*0.55; scene.fog.near = D + h*(1.8 - 1.6*haze); scene.fog.far = D + h*(3.5 - 2.4*haze); }
+  else if (haze > 0.01) { const D = capOn ? Math.max(38.4, capDist()*1.4) : 38.4, h = viewSize*viewMul*0.55; scene.fog.near = D + h*(1.8 - 1.6*haze); scene.fog.far = D + h*(3.5 - 2.4*haze); }
   else { scene.fog.near = 1e4; scene.fog.far = 2e4; }
   // фонари на кораблях и причалах, маяк
   const lampK = clamp(nk*1.15 + fg*0.6 + st*0.35, 0, 1);
@@ -2548,18 +2626,22 @@ function updateClouds(dt, cx, cz) {
   cloudMesh.material.color.set('#ffffff').lerp(CLOUD_GREY, Math.max(wind.storm, env.rain*0.7, env.fog*0.4));
 }
 // при приближении камеры облака и паруса становятся полупрозрачными, чтобы было видно палубу
-let zoomFade = 0;
+let zoomFade = 0, sailSee = 0;
 function setFade(mat, op) {
   const tr = op < 0.99;
   if (mat.transparent !== tr) { mat.transparent = tr; mat.depthWrite = !tr; mat.needsUpdate = true; }
   mat.opacity = tr ? op : 1;
 }
 function applyZoomFade(dt, gunFp) {
-  const vs = viewSize*viewMul, want = state === 'menu' ? 0 : tpOn ? 1 : capOn ? 0.38 : clamp((22 - vs)/10, 0, 1);
+  const vs = viewSize*viewMul, want = state === 'menu' ? 0 : tpOn ? 1 : capOn ? (capFar() > 0.15 ? 0 : 0.38) : clamp((22 - vs)/10, 0, 1);
   zoomFade += (want - zoomFade) * Math.min(1, dt*6);
   setFade(cloudMesh.material, lerp(0.55, 0.28, zoomFade));   // облака полупрозрачные всегда, вблизи ещё прозрачнее
   const sk = gunFp ? 0 : zoomFade;
-  for (const pp of [shipParts, foeParts, allyParts]) if (pp && pp.sailMat) setFade(pp.sailMat, lerp(1, 0.42, sk));
+  for (const pp of [foeParts, allyParts]) if (pp && pp.sailMat) setFade(pp.sailMat, lerp(1, 0.42, sk));
+  // свои паруса не должны мешать смотреть и ходить: от первого лица и с кормы вблизи почти прозрачные, издалека плотные
+  const near = state === 'menu' || scopeOn ? 0 : fpOn || tpOn || (capOn && capFar() < 0.15) ? 1 : capOn ? 0 : clamp((22 - vs)/10, 0, 1)*0.75;
+  sailSee += (near - sailSee) * Math.min(1, dt*6);
+  if (shipParts.sailMat) setFade(shipParts.sailMat, lerp(1, 0.17, sailSee));
   for (const m of PIR.mats) setFade(m, lerp(1, 0.42, sk));
   if (typeof mastSailMat !== 'undefined' && mastSailMat) setFade(mastSailMat, lerp(1, 0.42, sk));
 }
@@ -2573,7 +2655,7 @@ const rain = []; for (let i=0;i<RAIN_MAX;i++) rain.push({ x:R(-30,30), y:R(0,20)
 // половина ширины дождя: вид сверху — по размеру кадра, низкий наклон — с запасом за спину камеры
 function rainHalf() {
   if (fpOn || tpOn) return RAIN_R;
-  if (capOn) return RAIN_R*1.5;
+  if (capOn) return clamp(capDist()*1.8, RAIN_R*1.5, 130);
   const vs = viewSize*viewMul, a = innerWidth/Math.max(1, innerHeight), tr = camTilt*Math.PI/180;
   const need = camTilt >= TILT_PERSP ? Math.hypot(vs*a/2, vs/(2*Math.sin(tr))) + 10 : vs*1.45*Math.max(1.15, a*0.75);
   return clamp(need, RAIN_R, 130);
@@ -2827,7 +2909,7 @@ function buildShipModel(g, o) {
     hdMeshes(HD.sails[si], sailMat, inner, S.quality > 0);
     return { m, hd:true, belly:S.belly };
   };
-  const sails = hdOn ? [mkSailHD(0), mkSailHD(1)] : [mkSail(6.4, 3.7, 5.3), mkSail(4.7, 2.9, 8.7)];
+  const sails = hdOn ? [mkSailHD(0), mkSailHD(1)] : [mkSail(6.4, 3.1, 5.3), mkSail(6.4, 3.1, 8.7)];
   // флаг на топе мачты
   const flagGeo = new T.PlaneGeometry(1.5, 0.9, 5, 1); flagGeo.translate(0.75, 0, 0);
   const flagBase = Float32Array.from(flagGeo.attributes.position.array);
@@ -3112,7 +3194,7 @@ function resetGame() {
   ropes[0] = ropes[1] = null;
   const bowB = p.bollards.find(b => b.b > 0 && b.a > 10), sternB = p.bollards.find(b => b.b > 0 && b.a < 10);
   [bowB, sternB].forEach((bl, i) => { const w = shipLocal(ATTACH[i]); ropes[i] = { bl, L: Math.hypot(bl.x-w.x, bl.z-w.z) + 0.15, T:0, prevD:0 }; });
-  gold = 60; tut = 0; goalPort = 1; won = false;
+  gold = 60; tut = 0; goalPort = 1; won = false; ship.route = null; ship.stay = null; misReset();
   MARKET.t = 120;
   PORTS.forEach(pt => { pt.price = pt.base; pt.bought = 0; pt.ev = ''; pt.evT = 0; pt.rent = false; pt.store = []; pt.crane.task = null; pt.crane.queue = []; pt.crane.carried.visible = false; });
   // ветер дует так, чтобы выйти из гавани бакштагом
@@ -4241,7 +4323,11 @@ function drawCompass() {
 const mm = $('minimap'), mg = mm.getContext('2d');
 $('minimap').addEventListener('click', e => { e.stopPropagation(); toggleBigMap(); });
 $('mapBtn').addEventListener('click', e => { e.stopPropagation(); toggleBigMap(); });
-$('bigMap').addEventListener('click', () => toggleBigMap(false));
+$('bigMap').addEventListener('click', e => {
+  e.stopPropagation();
+  if (e.target === $('bigMapC')) { const r = $('bigMapC').getBoundingClientRect(); if (r.width) mapPick((e.clientX - r.left)/r.width*WS, (e.clientY - r.top)/r.height*WS); }
+  else if (!(e.target.closest && e.target.closest('#mapHeld, .mapBtns'))) toggleBigMap(false);
+});
 function paintCont(g, size) {
   const img = g.createImageData(size, size), d = img.data, k = WS/size, sea = [59,143,214];
   const rgb = CONT_COL.map(c => c && [1,3,5].map(i => parseInt(c[0].slice(i,i+2),16)));
@@ -4307,7 +4393,7 @@ const bigBase = document.createElement('canvas'); bigBase.width = bigBase.height
 function toggleBigMap(on = !bigMapOn) {
   if (on && isMenuState()) return;
   if (on && !canMap()) { toastL('Карта у капитана ' + capName() + ': он ведёт корабль, ты — его команда', '', 1800); return; }
-  bigMapOn = on; $('bigMap').classList.toggle('hidden', !on); bigMapCache = ''; document.body.classList.toggle('mapOpen', on);
+  bigMapOn = on; $('bigMap').classList.toggle('hidden', !on); bigMapCache = ''; mapCur = null; document.body.classList.toggle('mapOpen', on);
   if (on) drawBigMap();
 }
 function drawBigMap() {
@@ -4323,6 +4409,7 @@ function drawBigMap() {
     g.strokeStyle = 'rgba(255,216,74,.55)'; g.lineWidth = 1; g.beginPath(); g.moveTo(a.o.x*s, a.o.z*s); g.lineTo(b.o.x*s, b.o.z*s); g.stroke();
   }
   g.setLineDash ? g.setLineDash([]) : 0;
+  drawRoute(g, s);
   const gp = PORTS[goalPort];
   g.font = '7px "Press Start 2P", monospace'; g.textAlign = 'center';
   for (const p of known) {
@@ -4336,11 +4423,12 @@ function drawBigMap() {
     mapLab(x, z, lines, isQ ? 'rgba(90,14,10,.9)' : 'rgba(12,12,22,.82)', isQ ? 9 : 5);
   }
   drawMapMarks(g, s);
+  drawPlaces(g, s);
   { const t = questTarget(); if (t) {           // цель капитана: красный круг и курс
     const x = Math.round(t.x*s), z = Math.round(t.z*s), c = courseTo(t.x, t.z), pul = 7 + (Math.floor(performance.now()/300) % 2)*2;
     g.strokeStyle = '#b3201b'; g.lineWidth = 2; g.beginPath(); g.arc(x, z, pul, 0, 6.283); g.stroke(); g.beginPath(); g.arc(x, z, pul + 4, 0, 6.283); g.stroke();
-    g.setLineDash ? g.setLineDash([3, 3]) : 0; g.strokeStyle = 'rgba(179,32,27,.7)'; g.beginPath(); g.moveTo(ship.x*s, ship.z*s); g.lineTo(x, z); g.stroke(); g.setLineDash ? g.setLineDash([]) : 0;
-    if (!known.some(p => Math.hypot(t.x - p.o.x, t.z - p.o.z) < 1)) mapLab(x, z, [{ t:'★ ЦЕЛЬ: ' + t.name + ' · КУРС ' + c.deg + '° ' + c.short, c:'#ffe9b0' }], 'rgba(90,14,10,.9)', 9);
+    if (!ship.route) { g.setLineDash ? g.setLineDash([3, 3]) : 0; g.strokeStyle = 'rgba(179,32,27,.7)'; g.beginPath(); g.moveTo(ship.x*s, ship.z*s); g.lineTo(x, z); g.stroke(); g.setLineDash ? g.setLineDash([]) : 0; }
+    if ((!ship.route || ship.route.key === 'free') && !known.some(p => Math.hypot(t.x - p.o.x, t.z - p.o.z) < 1)) mapLab(x, z, [{ t:'★ ЦЕЛЬ: ' + t.name + ' · КУРС ' + c.deg + '° ' + c.short, c:'#ffe9b0' }], 'rgba(90,14,10,.9)', 9);
   } }
   if (ally.on && ally.st !== 'sinking') { const ax = Math.round(ally.x*s), az = Math.round(ally.z*s); g.fillStyle = '#1b1030'; g.fillRect(ax-3, az-3, 7, 7); g.fillStyle = '#8be04e'; g.fillRect(ax-2, az-2, 5, 5); mapLab(ax, az, [{ t:allyName(), c:'#8be04e' }], 'rgba(12,12,22,.7)', 4); }
   // корабль
@@ -4349,10 +4437,11 @@ function drawBigMap() {
   g.fillStyle = '#ff3b3b'; g.fillRect(Math.round(x + f.x*4)-2, Math.round(z + f.z*4)-2, 4, 4);
   if (foe.on && foe.state !== 'sinking' && Math.hypot(foe.x - ship.x, foe.z - ship.z) < (crew.nest ? 105 : 45)) { g.fillStyle = '#ff3b3b'; g.fillRect(Math.round(foe.x*s)-2, Math.round(foe.z*s)-2, 5, 5); }
   mapLabDraw(g);
+  drawCursor(g, s);
   const unk = PORTS.length - known.length;
   const qt = $('questBar').textContent;            // задание видно только здесь, на карте капитана
   $('bigMapNote').textContent = qt || (unk ? 'Неизвестных портов: ' + unk + '. Плыви в туман, чтобы их найти' : 'Все порты открыты');
-  $('bigMapHint').textContent = '↑ продаёт · ↓ берёт · пунктир — выгодный путь' + (qt && unk ? ' · неизвестных портов: ' + unk : '') + ((ship.jobs || []).some(j => j.to >= 0) ? ' · синяя рамка — порт поручения' : '') + (ally.on ? ' · зелёная точка — твой бриг' : '') + ((ship.maps || []).some(m => !m.found) ? ' · Красный крест — клад' : '') + ' · N — свернуть';
+  $('bigMapHint').textContent = 'Нажми на отметку: проложу курс · ↑ продаёт · ↓ берёт' + (qt && unk ? ' · неизвестных портов: ' + unk : '') + ((ship.jobs || []).some(j => j.to >= 0) ? ' · синяя рамка — порт поручения' : '') + (ally.on ? ' · зелёная точка — твой бриг' : '') + ((ship.maps || []).some(m => !m.found) ? ' · Красный крест — клад' : '') + ' · N — свернуть';
 }
 var MINI_ON = false;       // мини-карта в углу убрана: карта — у капитана в руках (N, кнопка КАРТА, SELECT)
 var heldMapMesh = null;
@@ -4612,6 +4701,7 @@ addEventListener('keydown', e => {
   }
   if (lots.phase === 2 && (c === 'KeyE' || c === 'Space' || c === 'Enter')) lotsSkip();
   if (lotsKey(c)) { e.preventDefault(); return; }
+  if (bigMapOn && mapKey(c)) { e.preventDefault(); return; }
   if (KEYMAP[c]) { e.preventDefault(); kb[KEYMAP[c]] = true; return; }
   if (c === 'Space' && !e.repeat && gunFireKey()) { e.preventDefault(); return; }
   if ((c === 'KeyE' || c === 'KeyF' || c === 'Space') && !e.repeat) { e.preventDefault(); interact(); }
@@ -5366,6 +5456,7 @@ function updateBalls(dt) {
     }
     if (res === 'sail') { if (!b.sailHit) { b.sailHit = true; BFX.sail(b); if (b.owner !== 'foe') foeSailHit(); else if (toAlly) allySailHit(); else playerSailHit(); } }
     else if (res) { BFX.hit(res, b.owner !== 'foe' ? foeG : toAlly ? allyG : shipG, b); if (b.owner !== 'foe') foeHit(b); else if (toAlly) allyHit(b); else playerHit(b, res); balls.splice(i,1); continue; }
+    if (!net.client && b.owner !== 'foe' && fortBall(b)) { BFX.burst(b); balls.splice(i,1); continue; }
     const lv = lvlAt(b.x, b.z);
     if (lv > 0 && b.y < topY(lv) + 0.2) { for (let k=0;k<8;k++) spawn(b.x, b.y, b.z, R(-2,2), R(1,3), R(-2,2), R(0.4,0.8), '#c8b88a'); balls.splice(i,1); if (net.client) net.deadBalls.add(b.id); continue; }
     if (b.y < waveH(b.x, b.z) || b.t > 6) { splash(b.x, b.z, 18); BFX.water(b.x, b.z); sfx('splash'); balls.splice(i,1); if (net.client) net.deadBalls.add(b.id); }
@@ -5960,6 +6051,7 @@ function toggleWalkFp() { viewSize = walkFp ? 10 : ZOOM_MIN; resize(); }
 // C по кругу: изометрия → за кормой → со спины матроса
 function nextCam() {
   lookYaw = 0; S.cam = S.cam === 'helm' ? 'iso' : S.cam === 'iso' ? 'chase' : S.cam === 'chase' ? 'third' : 'helm'; saveSettings();
+  if (viewSize > zoomMax()) { viewSize = zoomMax(); resize(); }
   toastL('Камера: ' + (S.cam === 'helm' ? 'капитанская' : S.cam === 'iso' ? 'изометрия' : S.cam === 'chase' ? 'за кормой' : 'со спины матроса'), '', 1200);
   if (S.cam === 'helm' && state === 'play' && !crew.st && !mooredState().ok && !ropes[0] && !ropes[1]) takeHelm(true);      // в море сразу встаём за штурвал
 }
@@ -6326,6 +6418,7 @@ const foeGuns = foeParts.guns.map(() => ({ recoil:0, elev:0.3, rust:0.5, broken:
 const foe = { on:false, x:0, z:0, psi:0, vx:0, vz:0, hull:100, sail:100, state:'hunt', reload:[0,0], sink:0, heel:0, roll:0, pitch:0,
   area:1, yard:0, desPsi:0, tgtSpd:0, stuck:0, F:{ x:0, z:0 }, salvo:[], portWarn:0 };
 let foeTimer = 30;
+var foeForce = null;    // кого вызвать по заданию (патруль)
 var foeTip = null;      // наводка спасённого: пират с награбленным у отметки
 
 // ================= Репутация и флаги =================
@@ -6470,6 +6563,7 @@ function buyLetter() {
 // кого как встречают в море
 function foeHostile() {
   if (foe.provoked) return true;
+  if (foe.patrol) return !!foe.spotted;
   if (foe.kind === 'pirate') return !(ship.flag === 'pirate' && ship.rep.brd > -30);
   if (foe.kind === 'navy') return ship.flag === 'pirate' || ship.rep[foe.nat] <= -30 || ship.flag === ENEMY[foe.nat];
   return false;
@@ -6535,13 +6629,13 @@ function spawnFoe() {
     if (!ok) continue;
     // кто это: пират, патруль или торговец, и чей
     const rp = Math.random(), pir = (ship.flag === 'pirate' ? 0.2 : 0.45) + (huntWants('pirate') ? 0.25 : 0);     // поручение на пирата — пираты чаще
-    let kind = foeTip ? 'pirate' : rp < pir ? 'pirate' : rp < pir + (1 - pir)*0.45 ? 'navy' : 'trader';
-    if (kind === 'navy' && huntWants('trader') && Math.random() < 0.5) kind = 'trader';
+    let kind = foeForce || (foeTip ? 'pirate' : rp < pir ? 'pirate' : rp < pir + (1 - pir)*0.45 ? 'navy' : 'trader');
+    if (!foeForce && kind === 'navy' && huntWants('trader') && Math.random() < 0.5) kind = 'trader';
     let nat = 'brd';
     if (kind !== 'pirate') { const np = PORTS.filter(q => q.nat !== 'brd').sort((a, b) => Math.hypot(a.o.x - x, a.o.z - z) - Math.hypot(b.o.x - x, b.o.z - z))[0]; nat = Math.random() < 0.6 ? np.nat : CIVIL[Math.floor(Math.random()*3)]; }
     const pass = Math.atan2(ship.x + R(-18, 18) - x, ship.z + R(-18, 18) - z);
     Object.assign(foe, { on:true, x, z, psi:pass, vx:0, vz:0, hull:100, sail:100, state:'hunt', sink:0, area:1, stuck:0, salvo:[], reload:[R(3,5), R(3,5)],
-      kind, nat, provoked:false, route:pass, paid:false, lvl:rollFoeLvl(kind), known:false, rich:!!foeTip });
+      kind, nat, patrol:!!foeForce, spotted:false, provoked:false, route:pass, paid:false, lvl:rollFoeLvl(kind), known:false, rich:!!foeTip });
     foe.hostile = foeHostile();
     foe.state = foe.kind === 'trader' ? (traderAfraid() ? 'flee' : 'pass') : foe.hostile ? 'hunt' : 'pass';
     if (foe.state === 'hunt') foe.psi = Math.atan2(ship.x - x, ship.z - z);
@@ -7865,6 +7959,8 @@ function pollPad() {
       const pnav = !menu && portPad && state === 'play';
       const lnav = !menu && !pnav && lots.phase === 1 && state === 'play';
       if (lnav) { lotsPadNav(); pad.up = pad.dn = pad.lf = pad.rt = false; pad.mx = pad.my = 0; }
+      const mnav = !menu && !pnav && !lnav && bigMapOn && state === 'play';
+      if (mnav) { mapPadNav(); pad.up = pad.dn = pad.lf = pad.rt = false; pad.mx = pad.my = 0; }
       if (menu) padMenuNav(); else if (pnav) { portPadNav(); pad.up = pad.dn = pad.lf = pad.rt = false; pad.mx = pad.my = 0; } else padSelClear();
       for (const a of PAD_ACTIONS) {
         if (a.k === 'up' || a.k === 'dn' || a.k === 'lf' || a.k === 'rt') continue;
@@ -7873,6 +7969,7 @@ function pollPad() {
           audioInit();
           if (pnav && (a.k === 'act' || a.k === 'ammo' || a.k === 'port' || a.k === 'pause')) { if (a.k === 'act') portPadPress(); else if (a.k === 'pause') { portPadSet(false); togglePause(); } else portPadSet(false); }
           else if (menu) { if (a.k === 'act') padMenuPress(); else if (a.k === 'pause') { if (state === 'pause' && $('menu').classList.contains('hidden') === false) startPlay(); else padMenuPress(); } else if (a.k === 'ammo') menuBack(); }
+          else if (mnav && (a.k === 'act' || a.k === 'ammo')) { if (a.k === 'act') mapConfirm(); else toggleBigMap(false); }
           else if (a.k === 'act' && lots.phase === 2 && lotsOpen()) lotsSkip();
           else if (lnav && a.k !== 'pause') { if (a.k === 'act') { lotsMyPull(); renderLots(); } }
           else if (padHit[a.k]) padHit[a.k]();
@@ -8275,6 +8372,7 @@ function mateEvent(m, msg) {
         netPub({ t:'carry', to:m.id, ok:r.ok ? 1 : 0, g:r.ok ? (r.g || '') : (GOODS[msg.g] ? String(msg.g) : ''), msg:r.msg || '' });
         break;
       }
+      case 'route': if (m.id === lots.cap) { curActor = null; if (msg.off) ship.route = null; else routeSet(numIn(msg.x, 0, WS, 0), numIn(msg.z, 0, WS, 0), String(msg.n || '').slice(0, 40), String(msg.key || '').slice(0, 8), true); bigMapCache = ''; } break;
       case 'job': if (msg.a === 'drop') { const j = (ship.jobs || []).find(x => x.id === (msg.j | 0)); if (j) { curActor = null; failJob(j, m.nick + ' отказался'); } } break;
       case 'dig': { const mp = (ship.maps || []).find(x => x.id === (msg.mp | 0) && !x.found); if (mp && m.onLand && Math.hypot(m.tx - mp.x, m.tz - mp.z) < 2.5) { curActor = null; treasureFound(mp, m); } break; }
       case 'port': { if (msg.a === 'store') { storeOp(String(msg.op || ''), GOODS[msg.g] ? String(msg.g) : null); break; } if (msg.a === 'doctor') { const c = Math.max(0, Math.min(200, msg.c | 0)); if (gold >= c) { gold -= c; } break; } const f = { buy:portBuy, sell:portSell, repair:portRepair, ammo:portAmmo, key:portKey, supply:portSupply, rod:portRod, letter:buyLetter }[msg.a]; if (f) f(); else if (msg.a === 'yard' && msg.u === 'ally') buyAlly(); else if (msg.a === 'yard' && msg.u === 'cls') buyClass(); else if (msg.a === 'yard' && msg.u === 'ram') buyRam(); else if (msg.a === 'yard' && UPG.some(u => u.k === msg.u)) buyUpgrade(msg.u); break; }
@@ -8342,7 +8440,7 @@ function sendSnap() {
     fg:foe.on ? foeGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     pi:foe.on ? pirates.map(p => [r2(p.x), r2(p.z), r2(p.face), p.hp, p.alive ? 1 : 0, r2(p.atk), p.moving ? 1 : 0, r2(p.wind || 0)]) : 0,
     ba:balls.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), b.owner === 'me' ? 1 : b.owner === 'ally' ? 2 : 0]),
-    lt:lotsWire(), kr:krWire(), es:escWire(), wr:wrWire(), cw:cwWire(), cl:[ship.cls | 0 || 1, ship.up.ram | 0 || 1], al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
+    lt:lotsWire(), kr:krWire(), es:escWire(), wr:wrWire(), cw:cwWire(), ms:misWire(), rt:routeWire(), cl:[ship.cls | 0 || 1, ship.up.ram | 0 || 1], al:allyWire(), ag:ally.on ? allyGuns.map(g => [r2(g.recoil), r2(g.elev)]) : 0,
     bo:[boat.out ? 1 : 0, r3(boat.ang), r2(boat.prog), boat.rowing ? 1 : 0, boat.end],
     po:PORTS.map(p => { const c = p.crane; return [r2(c.yaw), r2(c.trol), r2(c.drop), c.carried.visible && c.task ? c.task.good : '', p.price, c.task ? 1 : 0, c.queue.length, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).map(g => GKEY.indexOf(g)).join('')]; }),
     bv:BUILD, sl:r2(ship.sailLoad || 0), fs:FISH_SLOTS().map(q => [q.act ? 1 : 0, r2(q.x), r2(q.z), FISH_ST.indexOf(q.fst || 'idle'), r2(q.ft || 0), r2(q.prog || 0), r2(q.tens || 0), r2(q.surge || 0)]), jb:jobWire(), tm:mapWire(), sb:ship.shore ? [r2(ship.shore.x), r2(ship.shore.z)] : 0, an:ship.anchor ? 1 : 0, ad:ship.anchorDown ? 1 : 0,
@@ -8555,7 +8653,7 @@ function applySnap(S0) {
     if (throwSt && throwSt.cand.bl.foe) throwSt = null;
   }
   applyAllyWire(S0.al, S0.ag, now);
-  applyKrWire(S0.kr); applyWrWire(S0.wr); applyCwWire(S0.cw);
+  applyKrWire(S0.kr); applyWrWire(S0.wr); applyCwWire(S0.cw); misApply(S0.ms); routeLoad(S0.rt);
   if (Array.isArray(S0.cl)) { const c = numIn(S0.cl[0], 1, 3, 1) | 0, rm = numIn(S0.cl[1], 1, 2, 1) | 0; if (c !== (ship.cls | 0) || rm !== (ship.up.ram | 0)) { ship.cls = c; ship.up.ram = rm; applyCls(); } }
   applyEscWire(S0.es);
   // ядра: новые — выстрел, пропавшие раньше воды — попадание
@@ -8942,7 +9040,7 @@ function botAct(b, s, dt) {
     case 'helm': {
       if (roped || dockP.k) { b.hdg = ship.psi; break; }
       if (boat.out && boat.rowing) { b.hdg = ship.psi; const err = angDiff(boatBase(), boat.ang), wR = clamp(-err*2, -1, 1) * (ship.u >= -0.05 ? 1 : -1); if (Math.abs(wR - ship.rudder) > 0.06) { input.rud = clamp(input.rud + Math.sign(wR - ship.rudder), -1, 1); b.work = true; } break; }
-      { const qt = questTarget(), dq = qt ? Math.hypot(qt.x - ship.x, qt.z - ship.z) : 0;        // умный рулевой: ведёт к цели поручения (капитан командует курс по карте)
+      { const stay = !ship.route && (MIS.run || (ship.stay && Math.hypot(ship.stay.x - ship.x, ship.stay.z - ship.z) < 90)), qt = stay ? null : navTarget(), dq = qt ? Math.hypot(qt.fx - ship.x, qt.fz - ship.z) : 0;        // умный рулевой: ведёт к цели поручения (капитан командует курс по карте)
         if (qt && dq > 26 && !threat) { b.navT = (b.navT || 0) - dt; if (b.navT <= 0) { b.navT = 2; b.hdg = Math.atan2(qt.x - ship.x, qt.z - ship.z); botSay(b, 'nav' + qt.name, 'держу курс на ' + qt.name + ' (' + courseTo(qt.x, qt.z).deg + '°)'); } }
         else if (qt && dq <= 26 && b.navT !== undefined) { b.navT = undefined; botSay(b, 'arr' + qt.name, qt.name + (shipMode() === 'arcade' ? ' рядом, сейчас пришвартуемся' : ' рядом, швартоваться будем вручную')); } }
       { const upw = wind.th + Math.PI, off = angDiff(upw, b.hdg);                 // прямо против ветра не пройти: идём в бейдевинд
@@ -8952,6 +9050,9 @@ function botAct(b, s, dt) {
       if (threat && dF < 34) {                       // борт к пирату: пушки смотрят на него
         const toF = Math.atan2(foe.x - ship.x, foe.z - ship.z), a1 = toF + Math.PI/2, a2 = toF - Math.PI/2;
         des = Math.abs(angDiff(ship.psi, a1)) < Math.abs(angDiff(ship.psi, a2)) ? a1 : a2;
+      } else if (MIS.run === 'fort' && MIS.st !== 'loot') {          // так же бортом к пушкам форта
+        const fn = fortNear();
+        if (fn && fn.d < 34) { const to = Math.atan2(fn.g.x - ship.x, fn.g.z - ship.z), a1 = to + Math.PI/2, a2 = to - Math.PI/2; des = Math.abs(angDiff(ship.psi, a1)) < Math.abs(angDiff(ship.psi, a2)) ? a1 : a2; b.hdg = des; }
       }
       des = shipFree(des);
       const wantR = clamp(-angDiff(ship.psi, des)*2.2, -1, 1) * (ship.u >= -0.05 ? 1 : -1), diff = wantR - ship.rudder;   // задним ходом руль наоборот
@@ -8965,6 +9066,7 @@ function botAct(b, s, dt) {
       if (roped || dockP.k || foe.state === 'grappled' && foe.on || boat.out) tgt = 0;         // на буксире шлюпкой парус мешает
       else if (wind.storm > 0.15 || wind.warn) tgt = 0.45;
       else if (reefWanted() > (ship.reef | 0)) tgt = REEF_CAP[(ship.reef | 0) + 1];
+      else if (misSlow()) tgt = 0;
       else if (pd < 24) tgt = 0.35;
       // умный парусный: следит за нагрузкой на парус — трещит, убавляет; стихло — понемногу ставит снова
       b.cap = b.cap ?? 1;
@@ -8987,8 +9089,8 @@ function botAct(b, s, dt) {
     }
     case 'gunL': case 'gunR': case 'gunL2': case 'gunR2': {
       const gn = GUNS[s.gun]; if (gn.broken) break;
-      if (gn.st !== 'loaded') { if (!threat && (gn.grease ?? 0.7) < 0.35 && ship.tallow > 0) { greaseWork(gn, dt, b); break; } if (gn.st === 'dirty' || (threat && ship.ammo > 0)) gunWork(gn, 1, dt, b); break; }
-      if (!threat) break;
+      if (gn.st !== 'loaded') { if (!threat && (gn.grease ?? 0.7) < 0.35 && ship.tallow > 0) { greaseWork(gn, dt, b); break; } if (gn.st === 'dirty' || ((threat || MIS.run === 'fort') && ship.ammo > 0)) gunWork(gn, 1, dt, b); break; }
+      if (!threat) { fortBot(gn, b, dt); break; }
       const a = aimLanding(gn), br = a.br;
       const fx = foe.x - br.p.x, fz = foe.z - br.p.z, fd = Math.hypot(fx, fz) || 1;
       if (fd > 30 || (fx*br.hx + fz*br.hz)/fd < 0.6) break;            // пират не с этого борта или далеко
@@ -9592,7 +9694,8 @@ function updateQuestBar() {
   const el = $('questBar'); if (!el) return;
   { const h = Math.round($('hud').getBoundingClientRect().bottom); if (h !== hudHC && h > 0) { hudHC = h; document.documentElement.style.setProperty('--hudH', h + 'px'); } }
   let t = '', late = false;
-  if (state === 'play') {
+  if (state === 'play' && ship.route) { const c = courseTo(ship.route.x, ship.route.z); t = 'КУРС: ' + ship.route.name + ' · ' + routeLen() + 'М · ' + c.deg + '° ' + c.short; }
+  else if (state === 'play') {
     const js = (ship.jobs || []).slice().sort((a, b) => jobLeft(a) - jobLeft(b)), j = js[0];
     if (j) {
       const left = jobLeft(j), to = PORTS[j.to], d = to && j.kind !== 'hunt' ? ' · ' + Math.round(Math.hypot(ship.x - to.o.x, ship.z - to.o.z)) + 'М' : '';
@@ -9649,6 +9752,8 @@ const dirIdx = deg => Math.round(deg/45) % 8;
 function courseTo(x, z) { const d = bearingDeg(x - ship.x, z - ship.z); return { deg:Math.round(d) % 360, word:DIR8[dirIdx(d)], short:DIR8S[dirIdx(d)] }; }
 // цель для полосы-компаса: ближайшее по сроку поручение с портом, иначе цель торговли
 function questTarget() {
+  const rt = ship.route;
+  if (rt) { const p = rt.key && rt.key[0] === 'p' && PORTS[+rt.key.slice(1)]; return p ? { x:p.o.x, z:p.o.z, name:p.name } : { x:rt.x, z:rt.z, name:rt.name }; }
   const js = (ship.jobs || []).filter(j => j.to >= 0 && j.kind !== 'hunt').sort((a, b) => jobLeft(a) - jobLeft(b));
   const p = js.length ? PORTS[js[0].to] : PORTS[goalPort];
   return p ? { x:p.o.x, z:p.o.z, name:p.name } : null;
@@ -9674,8 +9779,8 @@ function drawCompassBar() {
     if (major) { g.font = "9px 'Press Start 2P', monospace"; g.fillText(DIR8S[d/45], x, 25); }
     else if (mid) { g.font = "6px 'Press Start 2P', monospace"; g.fillStyle = 'rgba(255,243,214,.75)'; g.fillText(String(d), x, 23); }
   }
-  // цель на полосе больше не показываем: курс задаёт капитан по карте
-  const t = null;
+  // на полосе — только курс по проложенному капитаном маршруту
+  const t = ship.route ? navTarget() : null;
   if (t) {
     const td = bearingDeg(t.x - src.x, t.z - src.z), tx = X(td), cl = clamp(tx, 7, W - 7), out = cl !== tx;
     g.fillStyle = '#ffd84a';
@@ -9994,7 +10099,7 @@ function saveGame(why) {
     wind:{ th:r3(wind.th), base:r2(wind.base) },
     ports:PORTS.map(p => [p.seen ? 1 : 0, p.price, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).slice()]), market:Math.round(MARKET.t),
     fog:fogPack(), seq:[jobSeq, mapSeq],
-    bots:bots.map(b => b.role.id), hints:Object.keys(hintFlags), ally:allySave(), wr:wrWire(), wrs:WRECKS.map(w => w.seen ? 1 : 0).join(''), cw:{ on:castaway.on, isl:castaway.isl, x:castaway.x, z:castaway.z, n:castaway.n, next:Math.round(castaway.next - simT), tip:castaway.tip, saved:castaway.saved, seen:castaway.seen, told:castaway.told },
+    bots:bots.map(b => b.role.id), hints:Object.keys(hintFlags), ally:allySave(), mis:misSave(), route:routeWire(), wr:wrWire(), wrs:WRECKS.map(w => w.seen ? 1 : 0).join(''), cw:{ on:castaway.on, isl:castaway.isl, x:castaway.x, z:castaway.z, n:castaway.n, next:Math.round(castaway.next - simT), tip:castaway.tip, saved:castaway.saved, seen:castaway.seen, told:castaway.told },
     me:{ hp:crew.hp, lvl:crew.lvl, xp:crew.xp, leg:crew.leg, arm:crew.arm, eye:crew.eye || '', bleed:crew.bleed ? 1 : 0, stump:crew.stump ? 1 : 0, tq:Math.round(crew.tq) },
     place:(() => { const ms = mooredState(); if (ms.p) return ms.p.name; const np = PORTS.slice().sort((a, b) => Math.hypot(a.o.x - ship.x, a.o.z - ship.z) - Math.hypot(b.o.x - ship.x, b.o.z - ship.z))[0]; return 'МОРЕ У ' + np.name; })(),
   };
@@ -10059,7 +10164,7 @@ function loadGame() {
     if (sc !== 1 && s.ally && typeof s.ally === 'object') { s.ally.x = Number(s.ally.x)*sc; s.ally.z = Number(s.ally.z)*sc; }
     allyLoad(s.ally);
     if (s.cw && typeof s.cw === 'object') { const c = s.cw; castaway.on = !!c.on && inW(c.x | 0, c.z | 0); castaway.isl = c.isl | 0; castaway.x = num(c.x, 0, 0, WS); castaway.z = num(c.z, 0, 0, WS); castaway.n = c.n | 0; castaway.next = simT + num(c.next, 240, 0, 3600); castaway.saved = c.saved | 0; castaway.seen = !!c.seen; castaway.told = !!c.told; castaway.tip = c.tip && isFinite(c.tip.x) && isFinite(c.tip.z) ? { x:num(c.tip.x, 0, 0, WS), z:num(c.tip.z, 0, 0, WS) } : null; }
-    applyWrWire(s.wr); if (typeof s.wrs === 'string') WRECKS.forEach((w, k) => { if (s.wrs[k] === '1') w.seen = true; });
+    misLoad(s.mis); ship.route = null; ship.stay = null; routeLoad(s.route); applyWrWire(s.wr); if (typeof s.wrs === 'string') WRECKS.forEach((w, k) => { if (s.wrs[k] === '1') w.seen = true; });
     if (s.me) { crew.lvl = Math.round(num(s.me.lvl, 1, 1, 20)); crew.xp = Math.round(num(s.me.xp, 0, 0, 9999)); const L = ['', 'lost', 'peg'], A = ['', 'lost', 'hook']; Object.assign(crew, { hp:Math.round(num(s.me.hp, 10, 1, 20)), leg:L.includes(s.me.leg) ? s.me.leg : '', arm:A.includes(s.me.arm) ? s.me.arm : '', eye:s.me.eye === 'lost' ? 'lost' : '', bleed:!!s.me.bleed, stump:!!s.me.stump, tq:num(s.me.tq, 0, 0, 150), bleedT:0 }); }
     camPos.x = ship.x; camPos.z = ship.z;
     lastMoored = mooredState().p;
@@ -10288,7 +10393,7 @@ function updateShipVisual(dt) {
   const bil = clamp(pn, -1, 1) * clamp(am/8, 0, 1.4) * 0.9;
   const torn = ship.sail / 100;
   shipParts.sailMat.color.setRGB(lerp(0.72, 1, torn), lerp(0.66, 1, torn), lerp(0.58, 1, torn));
-  if (shipParts.jib) shipParts.jib.visible = ship.area > 0.05 && !capOn;
+  if (shipParts.jib) shipParts.jib.visible = ship.area > 0.05 && !(capOn && capFar() < 0.15);
   shipParts.sails.forEach((s, si) => {
     const a = si === 0 ? clamp(ship.area/0.6, 0, 1) : clamp((ship.area - 0.6)/0.4, 0, 1);
     s.m.scale.y = Math.max(0.05, a); s.m.visible = true;
@@ -10302,10 +10407,9 @@ function updateShipVisual(dt) {
     }
     s.geo.attributes.position.needsUpdate = true; s.geo.computeVertexNormals();
   });
-  if (shipParts.lantern) shipParts.lantern.visible = !capOn;      // кормовой фонарь стоит перед самой камерой
+  if (shipParts.lantern) shipParts.lantern.visible = !(capOn && capFar() < 0.15);      // кормовой фонарь стоит перед самой камерой
   // в виде капитана реи с парусами подняты выше: парус над головой, под ним видно море, как на его кадре
-  shipParts.yard.position.y += ((capOn ? 1.5 : 0) - shipParts.yard.position.y)*Math.min(1, dt*4);
-  if (capOn && shipParts.sails[0]) shipParts.sails[0].m.scale.y *= 0.76;
+  shipParts.yard.position.y += ((capOn ? 1.2*(1 - capFar()) : 0) - shipParts.yard.position.y)*Math.min(1, dt*4);
   FURL.forEach((m, si) => {
     const k = 1 - (si === 0 ? clamp(ship.area/0.6, 0, 1) : clamp((ship.area - 0.6)/0.4, 0, 1));
     m.visible = k > 0.08; m.scale.set(1, 0.35 + 0.65*k, 0.35 + 0.65*k);
@@ -11639,7 +11743,7 @@ function simTick(dt, now, live, running) {
       if (!net.client) { mateWork(dt); botWork(dt); dockTick(dt); const n = 4; for (let i=0;i<n;i++) physicsStep(dt/n); updateThrow(dt); updateGuns(dt); updateHoles(dt); updateFoe(dt); updateAlly(dt); }
       updateMelee(dt); updateShots(dt); updateCrewHealth(dt); updateMorale(dt); updateHunger(dt); updateFishing(dt); updateWounds(dt); updateMarket(dt); updatePistol(dt); updateLand(dt);
       updateDig(dt);
-      if (!net.client) { updateJobs(dt); updateShore(); updateAutosave(dt); }
+      if (!net.client) { updateJobs(dt); updateShore(); updateAutosave(dt); misTick(dt); }
     }
     if (!net.client) { updateCranes(dt); updateTut(); }
     if (live) {
@@ -11672,6 +11776,7 @@ function frameRest(dt, now, live, running) {
   updateSinking(dt);
   updateBoatVisual(dt);
   updateTreasureVisual(dt);
+  routeTick(dt); routeVisual(); misVisual(dt);
   updateTavernSpot();
   updateShoreSpot(dt);
   tavernTime(dt, running);
@@ -11707,7 +11812,7 @@ function frameRest(dt, now, live, running) {
   if (lookOn && !(gunSt)) {
     if (input.lookX && !helmZoom) lookYaw = angDiff(0, lookYaw - input.lookX*2.4*dt);
     if (Math.abs(pad.ly) > 0.3 && !scopeOn && !helmZoom && !walkFp) tiltBy(pad.ly*dt*40, true);      // геймпад: правый стик вверх — камера выше, вниз — ниже
-    else if (Math.abs(input.aim) > 0.3) { viewSize = clamp(viewSize*(1 - input.aim*dt*0.6), ZOOM_MIN, QUAL[S.quality].maxView); applyCam(); }
+    else if (Math.abs(input.aim) > 0.3) { viewSize = clamp(viewSize*(1 - input.aim*dt*0.6), ZOOM_MIN, zoomMax()); applyCam(); }
   }
   fpLook += (((gunSt || helmZoom || scopeOn || walkFp) && lookOn ? clamp(input.lookX + mouseCam.fp, -1, 1)*(gunSt ? 1.05 : 1.4) : 0) - fpLook) * Math.min(1, dt*8);
   let ftx = ship.x, ftz = ship.z, wantYaw = (S.cam === 'iso' ? Math.PI/4 : (crew.ally && ally.on ? ally.psi : ship.psi) + Math.PI) + lookYaw, yawK = S.cam === 'iso' ? 3 : 1.6;
@@ -11810,11 +11915,11 @@ function frameRest(dt, now, live, running) {
     // опорная точка над палубой ближе к корме; высота и крен — вместе с кораблём, поэтому волны чувствуются
     const P = shipG.localToWorld(_fe.set(0, 3.3, -2.3)), a = innerWidth/innerHeight;
     capY = capY === null || Math.abs(capY - P.y) > 6 ? P.y : capY + (P.y - capY)*Math.min(1, dt*7);
-    const D = clamp(viewSize*0.222, 6.2, 26)*(a < 1 ? 1.45 : 1), pt = clamp((S.tilt - TILT_DEF)*0.8 + 9, -4, 60)*Math.PI/180;
+    const far = capFar(), D = capDist()*(a < 1 ? 1.45 : 1), pt = clamp((S.tilt - TILT_DEF)*0.8 + 9 + far*25, -4, 70)*Math.PI/180;
     const ax = Math.sin(cy), az = Math.cos(cy);
     capCam.position.set(P.x + ax*D*Math.cos(pt) + sx, capY + D*Math.sin(pt), P.z + az*D*Math.cos(pt) + sz);
     capCam.up.set(0, 1, 0);
-    capCam.lookAt(P.x - ax*7 + sx, capY - 1.6 - shipG.rotation.x*4, P.z - az*7 + sz);
+    capCam.lookAt(P.x - ax*7*(1 - far) + sx, capY - 1.6*(1 - far) - shipG.rotation.x*4*(1 - far), P.z - az*7*(1 - far) + sz);
     capCam.rotateZ(-shipG.rotation.z*0.55*Math.cos(angDiff(ship.psi + Math.PI, cy)));
     capCam.updateMatrixWorld();
     // не тормозить важнее вида: если кадры долго идут медленно даже на лёгкой графике, возвращаем прежний вид
@@ -11822,7 +11927,7 @@ function frameRest(dt, now, live, running) {
     if (state === 'play' && d > 0 && d < 500) {
       capSeenS += dt; capMs += (d - capMs)*0.03;
       capSlow = capSeenS > 8 && capMs > 45 && S.gfx !== 'full' ? capSlow + dt : 0;
-      if (capSlow > 5 && !capFell) { capFell = true; S.cam = 'iso'; lookYaw = 0; toastL('Вид с кормы тормозил, вернул прежний. Вернуть: кнопка камеры', 'warn', 4500); }
+      if (capSlow > 5 && !capFell) { capFell = true; S.cam = 'iso'; lookYaw = 0; viewSize = Math.min(viewSize, zoomMax()); resize(); toastL('Вид с кормы тормозил, вернул прежний. Вернуть: кнопка камеры', 'warn', 4500); }
     }
   } else capY = null;
   if (camTilt < TILT_PERSP) {      // ниже 32° — перспектива: видно горизонт
@@ -13198,6 +13303,514 @@ var BFX = (() => {
   }
   return { guess, hit, burst, sail, water, muzzle, clash, fall, update, clear, count:() => ({ scars:scars.length, embers:embers.length }) };
 })();
+
+// ================= Курс по карте =================
+const NAV_C = 8, NAV_N = WS/NAV_C;
+let navCost = null;
+function navBuild() {
+  const N = NAV_N, blk = new Uint8Array(N*N);
+  for (let z=0; z<WS; z++) { const row = (z/NAV_C|0)*N; for (let x=0; x<WS; x++) if (land[z*WS+x]) { blk[row + (x/NAV_C|0)] = 1; x |= NAV_C-1; } }
+  navCost = new Uint8Array(N*N);
+  for (let z=2; z<N-2; z++) for (let x=2; x<N-2; x++) {
+    const i = z*N+x; if (blk[i]) continue;
+    let c = 1;
+    for (let dz=-2; dz<=2; dz++) for (let dx=-2; dx<=2; dx++) if (blk[i+dz*N+dx]) c = Math.max(c, Math.abs(dx) < 2 && Math.abs(dz) < 2 ? 7 : 2);
+    navCost[i] = c;
+  }
+}
+const navCell = (x, z) => clamp(z/NAV_C|0, 0, NAV_N-1)*NAV_N + clamp(x/NAV_C|0, 0, NAV_N-1);
+function navSnap(i) {
+  if (navCost[i]) return i;
+  const N = NAV_N, x = i % N, z = i/N|0;
+  for (let r=1; r<30; r++) for (let dz=-r; dz<=r; dz++) for (let dx=-r; dx<=r; dx++) {
+    if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+    const X = x+dx, Z = z+dz; if (X>=0 && Z>=0 && X<N && Z<N && navCost[Z*N+X]) return Z*N+X;
+  }
+  return -1;
+}
+function navLos(ax, az, bx, bz) {
+  if (!navCost) navBuild();
+  const n = Math.ceil(Math.hypot(bx-ax, bz-az)/4) || 1;
+  for (let k=0; k<=n; k++) { const c = navCost[navCell(ax + (bx-ax)*k/n, az + (bz-az)*k/n)]; if (!c || c > 2) return false; }
+  return true;
+}
+// путь по воде в обход земли (A* по крупной сетке)
+function navPath(sx, sz, gx, gz) {
+  if (!navCost) navBuild();
+  const N = NAV_N, s = navSnap(navCell(sx, sz)), g = navSnap(navCell(gx, gz));
+  if (s < 0 || g < 0) return [{ x:gx, z:gz }];
+  const cost = new Float32Array(N*N).fill(1e9), from = new Int32Array(N*N).fill(-1), done = new Uint8Array(N*N), heap = [], key = [];
+  const push = (i, f) => { let c = heap.length; heap.push(i); key.push(f); while (c) { const p = (c-1)>>1; if (key[p] <= f) break; heap[c] = heap[p]; key[c] = key[p]; c = p; } heap[c] = i; key[c] = f; };
+  const pop = () => { const top = heap[0], i = heap.pop(), f = key.pop(), n = heap.length; if (n) { let c = 0; for (;;) { let k = c*2+1; if (k >= n) break; if (k+1 < n && key[k+1] < key[k]) k++; if (key[k] >= f) break; heap[c] = heap[k]; key[c] = key[k]; c = k; } heap[c] = i; key[c] = f; } return top; };
+  const gxc = g % N, gzc = g/N|0, H = i => { const a = Math.abs(i%N - gxc), b = Math.abs((i/N|0) - gzc); return Math.max(a, b) + 0.414*Math.min(a, b); };
+  cost[s] = 0; push(s, H(s));
+  while (heap.length) {
+    const i = pop(); if (done[i]) continue; done[i] = 1; if (i === g) break;
+    const x = i % N, z = i/N|0;
+    for (let dz=-1; dz<=1; dz++) for (let dx=-1; dx<=1; dx++) {
+      if (!dx && !dz) continue;
+      const X = x+dx, Z = z+dz; if (X<0 || Z<0 || X>=N || Z>=N) continue;
+      const j = Z*N+X; if (!navCost[j] || done[j]) continue;
+      if (dx && dz && (!navCost[z*N+X] || !navCost[Z*N+x])) continue;
+      const c = cost[i] + navCost[j]*(dx && dz ? 1.414 : 1);
+      if (c < cost[j]) { cost[j] = c; from[j] = i; push(j, c + H(j)); }
+    }
+  }
+  if (from[g] < 0 && g !== s) return [{ x:gx, z:gz }];
+  const cells = []; for (let i=g; i>=0; i = from[i]) cells.push({ x:(i%N + 0.5)*NAV_C, z:((i/N|0) + 0.5)*NAV_C });
+  cells.reverse();
+  const pts = []; let a = { x:sx, z:sz };
+  for (let i=0; i<cells.length-1; ) {
+    let j = i+1; while (j+1 < cells.length && navLos(a.x, a.z, cells[j+1].x, cells[j+1].z)) j++;
+    pts.push(cells[j]); a = cells[j]; i = j;
+  }
+  if (pts.length) pts[pts.length-1] = { x:gx, z:gz }; else pts.push({ x:gx, z:gz });
+  return pts;
+}
+function routeLen() { const r = ship.route; if (!r || !r.pts) return 0; let d = 0, x = ship.x, z = ship.z; for (let k=r.k; k<r.pts.length; k++) { d += Math.hypot(r.pts[k].x-x, r.pts[k].z-z); x = r.pts[k].x; z = r.pts[k].z; } return Math.round(d); }
+function routeSet(x, z, name, key, quiet) {
+  if (net.client) netEv({ k:'route', x:r1(x), z:r1(z), n:name, key });
+  ship.route = { x, z, name, key, pts:navPath(ship.x, ship.z, x, z), k:0, re:4 }; ship.stay = null;
+  bigMapCache = '';
+  if (!quiet) { const p = ship.route.pts[0], c = courseTo(p.x, p.z); toast('Курс проложен: ' + name + ' · ' + routeLen() + ' м · сейчас держать ' + c.deg + '° ' + c.short, 'good', 3600); sfx('click'); }
+}
+function routeClear(say) {
+  if (!ship.route) return;
+  if (net.client) netEv({ k:'route', off:1 });
+  ship.route = null; bigMapCache = ''; if (say) toastL(say, '', 1800);
+}
+function routeTick(dt) {
+  const r = ship.route; if (!r || state !== 'play') return;
+  if (!r.pts) { r.pts = navPath(ship.x, ship.z, r.x, r.z); r.k = 0; r.re = 4; }
+  while (r.k < r.pts.length-1) {
+    const p = r.pts[r.k], q = r.pts[r.k+1];
+    if (Math.hypot(p.x-ship.x, p.z-ship.z) < 18 || navLos(ship.x, ship.z, q.x, q.z)) r.k++; else break;
+  }
+  if ((r.re -= dt) <= 0) { r.re = 5; const p = r.pts[r.k]; if (Math.hypot(p.x-ship.x, p.z-ship.z) > 60 && !navLos(ship.x, ship.z, p.x, p.z)) r.pts = null; }
+  if (!net.client && Math.hypot(r.x-ship.x, r.z-ship.z) < (r.key && r.key[0] === 'p' ? 34 : 24)) { ship.stay = { x:r.x, z:r.z }; ship.route = null; bigMapCache = ''; toast('Пришли по курсу: ' + r.name, 'good', 2800); sfx('bell'); }
+}
+// куда сейчас держать: следующий поворот маршрута, а без маршрута — цель поручения
+function navTarget() {
+  const r = ship.route;
+  if (r && r.pts) { const q = r.pts[r.k]; return { x:q.x, z:q.z, fx:r.x, fz:r.z, name:r.name }; }
+  const t = questTarget(); return t && { x:t.x, z:t.z, fx:t.x, fz:t.z, name:t.name };
+}
+// стрелки на воде по маршруту и луч над местом назначения
+const ARROW_N = 22;
+const routeFx = (() => {
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute([0,0,1.1, -0.9,0,-0.6, 0,0,-0.15, 0,0,1.1, 0,0,-0.15, 0.9,0,-0.6], 3));
+  geo.computeVertexNormals();
+  const mat = new T.MeshBasicMaterial({ color:'#ffd84a', transparent:true, opacity:0.8, depthWrite:false, side:T.DoubleSide });
+  const m = new T.InstancedMesh(geo, mat, ARROW_N); m.frustumCulled = false; m.visible = false; m.renderOrder = 3; scene.add(m);
+  const beam = new T.Mesh(new T.CylinderGeometry(0.9, 0.9, 60, 8, 1, true), new T.MeshBasicMaterial({ color:'#ffd84a', transparent:true, opacity:0.28, depthWrite:false, side:T.DoubleSide, fog:false }));
+  beam.visible = false; scene.add(beam);
+  return { m, beam };
+})();
+function routeVisual() {
+  const r = ship.route, on = !!r && !!r.pts && state !== 'menu' && !crew.onLand;
+  routeFx.m.visible = routeFx.beam.visible = on;
+  if (!on) return;
+  routeFx.beam.position.set(r.x, 30, r.z);
+  routeFx.beam.visible = Math.hypot(r.x-ship.x, r.z-ship.z) > 45;
+  let x = ship.x, z = ship.z, k = r.k, n = 0, next = 16 - (simT*3 % 8), walked = 0;
+  while (n < ARROW_N && k < r.pts.length) {
+    const p = r.pts[k], dx = p.x-x, dz = p.z-z, L = Math.hypot(dx, dz);
+    while (n < ARROW_N && next <= walked + L && L > 0.01) {
+      const t = (next - walked)/L, X = x + dx*t, Z = z + dz*t;
+      dummy.position.set(X, waveH(X, Z) + 0.55, Z); dummy.rotation.set(0, Math.atan2(dx, dz), 0); dummy.scale.setScalar(next < 18 ? 1.3 : 2); dummy.updateMatrix();
+      routeFx.m.setMatrixAt(n++, dummy.matrix); next += 8;
+    }
+    walked += L; x = p.x; z = p.z; k++;
+  }
+  for (; n < ARROW_N; n++) routeFx.m.setMatrixAt(n, HIDE);
+  routeFx.m.instanceMatrix.needsUpdate = true;
+}
+
+// ================= Приметные места =================
+// вода у берега: идём от середины в сторону a, пока не кончится земля
+function waterPoint(s, a, gap = 12) {
+  let d = 0, free = 0;
+  while (d < 160 && free < 5) { d += 2; free = lvlAt(s.x + Math.cos(a)*d, s.z + Math.sin(a)*d) ? 0 : free + 1; }
+  d += gap - 8;
+  return { x:s.x + Math.cos(a)*d, z:s.z + Math.sin(a)*d };
+}
+const PLACE_NAMES = { fangs:'ЧЁРНЫЕ КЛЫКИ', arch:'АРКА ВЕЛИКАНА', falls:'ВОДОПАД СИРЕН', light:'МАЯК ЙОНАСА', grot:'ГРОТ КОНТРАБАНДИСТОВ', cove:'ТИХАЯ БУХТА', fort:'ФОРТ ГРОМОВОЙ МЫС' };
+const GROT_W = SPOT.grot && waterPoint(SPOT.grot, SPOT.grot.a, 16);
+const COVE_W = SPOT.cove && { x:SPOT.cove.x, z:SPOT.cove.z };
+const FORT_W = SPOT.fort && waterPoint(SPOT.fort, SPOT.fort.a, 11);
+// клад на берегу вулканического острова
+const VOLC_I = 1;
+const CHEST = (() => {
+  const v = VOLC[VOLC_I], base = Math.atan2(PORTS[1].o.z - v.z, PORTS[1].o.x - v.x);
+  for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.2, -1.2, 2, -2, 3.14]) {
+    const a = base + off; let d = v.r*1.45;
+    while (d > v.cr + 8 && !lvlAt(v.x + Math.cos(a)*d, v.z + Math.sin(a)*d)) d -= 1;
+    d -= 2.5; const x = v.x + Math.cos(a)*d, z = v.z + Math.sin(a)*d, lv = lvlAt(x, z);
+    if (lv >= 1 && lv <= 3 && cont[LI(Math.round(x), Math.round(z))] !== CM.LAVA) return { x, z, w:waterPoint({ x, z }, a, 10) };
+  }
+  return { x:v.x + v.r, z:v.z, w:waterPoint(v, 0, 10) };
+})();
+function lamFx(color, em = 0) { return new T.MeshLambertMaterial({ color, emissive:color, emissiveIntensity:em }); }
+function propMesh(list, x, y, z, ry = 0) {
+  const m = new T.Mesh(mergedBoxes(list), new T.MeshLambertMaterial({ vertexColors:true }));
+  m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; scene.add(m); return m;
+}
+const yawTo = a => Math.atan2(Math.cos(a), Math.sin(a));     // поворот сетки: «вперёд» (+z) смотрит по направлению a
+const FORT_GUNS = [];
+let fortRubble = [], fallsTex = null, fallsAt = null, chestMesh = null, rowBoat = null;
+{
+  if (SPOT.arch) {
+    const s = SPOT.arch, L = [];
+    for (let i=-16; i<=16; i+=3) { const y = 20.5 + 4*(1 - (i/17)*(i/17)); L.push([3.2, 3, 7 - Math.abs(i)*0.08, i % 2 ? '#8b877e' : '#a29d92', i, y, 0], [3, 0.5, 5, '#558c31', i, y + 1.6, 0]); }
+    for (const i of [-9, -2, 7]) L.push([0.4, 3.5, 0.4, '#3f6b3a', i, 20, 1.5]);
+    propMesh(L, s.x, 0, s.z);
+  }
+  if (SPOT.light) {
+    const s = SPOT.light, y = topY(8), L = [];
+    for (let i=0;i<7;i++) L.push([4.4 - i*0.28, 1.6, 4.4 - i*0.28, i % 2 ? '#c0392b' : '#efe9da', 0, 0.8 + i*1.6, 0]);
+    L.push([3.4, 0.3, 3.4, '#3a2a1a', 0, 11.4, 0], [2.6, 0.6, 2.6, '#7d2a22', 0, 13.4, 0], [4, 2.4, 3, '#b08a5a', 5, 1.2, 1], [4.4, 0.6, 3.4, '#7d2a22', 5, 2.7, 1]);
+    propMesh(L, s.x, y, s.z);
+    const lamp = new T.Mesh(box(1.8, 1.6, 1.8), lamFx('#ffe08a', 0.9)); lamp.position.set(s.x, y + 12.4, s.z); scene.add(lamp);
+  }
+  if (SPOT.grot) {
+    const s = SPOT.grot, e = waterPoint(s, s.a, 9), L = [];
+    const len = Math.hypot(e.x - s.x, e.z - s.z);
+    for (let d = len-18; d <= len; d += 2) L.push([3, 0.3, 2.1, d % 4 < 2 ? '#8a5a34' : '#7a4e2b', 0, 1, d], [0.35, 2.4, 0.35, '#4a3020', -1.4, 0, d], [0.35, 2.4, 0.35, '#4a3020', 1.4, 0, d]);
+    for (const [x, d] of [[-0.9,-16],[0.8,-15],[-0.2,-13],[1,-9]]) L.push([1, 1.3, 1, '#6b4423', x, 1.8, len + d], [1.1, 0.15, 1.1, '#2b2b2b', x, 1.9, len + d]);
+    L.push([0.25, 3, 0.25, '#3a2a1a', 1.2, 2.4, len - 1]);
+    propMesh(L, s.x, 0, s.z, yawTo(s.a));
+    const lamp = new T.Mesh(box(0.6, 0.7, 0.6), lamFx('#ffb347', 1)); lamp.position.set(s.x + Math.cos(s.a)*(len-1), 4.2, s.z + Math.sin(s.a)*(len-1)); scene.add(lamp);
+  }
+  if (SPOT.cove) {
+    const s = SPOT.cove, L = [];
+    for (const [x, z] of [[-2,-22],[0,-22.5],[-1,-21],[2,-21.5]]) L.push([1.4, 1.4, 1.4, '#8a5a34', x, 1.2, z], [1.5, 0.15, 1.5, '#3a2a1a', x, 1.6, z]);
+    for (let z=-28; z<=-19; z+=2) L.push([2.6, 0.25, 1.8, '#7a4e2b', 4, 0.9, z]);
+    propMesh(L, s.x, 0, s.z, yawTo(s.a));
+  }
+  if (SPOT.falls) {
+    const s = SPOT.falls, c = Math.cos(s.a), n = Math.sin(s.a);
+    let d = 0; while (d < s.r*1.3 && lvlAt(s.x + c*d, s.z + n*d) > 12) d += 0.5;
+    const h = topY(36) - 1;
+    const cv = document.createElement('canvas'); cv.width = 32; cv.height = 64;
+    const g = cv.getContext('2d'); g.fillStyle = '#7fc4ee'; g.fillRect(0, 0, 32, 64);
+    const rr = mulberry32(12); for (let i=0;i<150;i++) { g.fillStyle = ['#ffffff','#cfeafd','#5aa9dc'][i%3]; g.fillRect(rr()*32|0, rr()*64|0, 1 + (rr()*2|0), 3 + (rr()*9|0)); }
+    fallsTex = new T.CanvasTexture(cv); fallsTex.wrapS = fallsTex.wrapT = T.RepeatWrapping; fallsTex.magFilter = T.NearestFilter; fallsTex.repeat.set(1, 2);
+    const m = new T.Mesh(new T.PlaneGeometry(9, h), new T.MeshBasicMaterial({ map:fallsTex, transparent:true, opacity:0.9, side:T.DoubleSide }));
+    m.position.set(s.x + c*(d + 0.8), h/2 + 0.6, s.z + n*(d + 0.8)); m.rotation.y = yawTo(s.a); scene.add(m);
+    fallsAt = { x:s.x + c*(d + 1.5), z:s.z + n*(d + 1.5), px:-n, pz:c };
+  }
+  if (SPOT.fort) {
+    const s = SPOT.fort, y = topY(4), L = [];
+    for (let i=0;i<20;i++) { const a = i/20*6.283; if (i === 10) continue; const x = Math.cos(a)*17, z = Math.sin(a)*17; L.push([5.6, 3.4, 1.4, i % 2 ? '#8f8a80' : '#9d978c', x, 1.7, z, 0, -a + Math.PI/2, 0], [1.6, 0.8, 1.5, '#8f8a80', x, 3.8, z, 0, -a + Math.PI/2, 0]); }
+    for (const [x, z] of [[12,12],[-12,12],[12,-12],[-12,-12]]) L.push([4.6, 7, 4.6, '#857f75', x, 3.5, z], [5.4, 0.8, 5.4, '#6f6b63', x, 7.3, z]);
+    L.push([10, 4, 7, '#b08a5a', 0, 2, 0], [11, 1, 8, '#7d2a22', 0, 4.4, 0], [9, 0.9, 5, '#7d2a22', 0, 5.2, 0], [2, 2.6, 0.3, '#3a2a1a', 0, 1.3, 3.6]);
+    L.push([0.3, 9, 0.3, '#3a2a1a', 0, 9, 0], [3.4, 2, 0.15, '#17130f', 1.9, 12.4, 0], [1, 0.5, 0.2, '#efe9da', 1.9, 12.6, 0], [0.5, 0.35, 0.2, '#efe9da', 1.9, 12.1, 0]);
+    propMesh(L, s.x, y, s.z);
+    for (const off of [-0.5, 0, 0.5]) {
+      const a = s.a + off; let d = s.r*1.35; while (d > 20 && !lvlAt(s.x + Math.cos(a)*d, s.z + Math.sin(a)*d)) d -= 0.5;
+      d -= 2.5; const x = s.x + Math.cos(a)*d, z = s.z + Math.sin(a)*d, gy = topY(Math.max(1, lvlAt(x, z)));
+      const ok = propMesh([[2.6,0.9,2.4,'#6b4423',0,0.45,0], [1,1,3.6,'#1c1c1c',0,1.35,0.8], [1.25,1.25,0.4,'#333333',0,1.35,2.6], [4,1.1,0.8,'#8f8a80',-0.2,0.55,2.2]], x, gy, z, yawTo(a));
+      const ruin = propMesh([[1.8,0.4,1.4,'#3a2a1a',0.4,0.2,-0.3,0,0.6,0], [1,0.8,2.2,'#1c1c1c',-0.8,0.4,0.6,0,1.1,0.4], [1.4,0.6,1,'#555049',0.6,0.3,1.4]], x, gy, z, yawTo(a));
+      ruin.visible = false;
+      FORT_GUNS.push({ a, x, z, y:gy + 1.4, ok, ruin });
+    }
+  }
+  chestMesh = new T.Group();
+  for (const [w,h,d,c,x,y,z] of [[1.6,0.9,1.1,'#7a4e2b',0,0.45,0], [1.65,0.35,1.15,'#6b4423',0,1.05,0], [1.7,0.16,1.18,'#ffd84a',0,0.75,0], [1.3,0.2,0.8,'#ffd84a',0,1.25,0]]) { const m = new T.Mesh(box(w,h,d), lamFx(c, c === '#ffd84a' ? 0.6 : 0)); m.position.set(x, y, z); chestMesh.add(m); }
+  chestMesh.position.set(CHEST.x, topY(Math.max(1, lvlAt(CHEST.x, CHEST.z))), CHEST.z); scene.add(chestMesh);
+  rowBoat = boatStow.clone(); rowBoat.visible = false; scene.add(rowBoat);
+}
+
+// ================= Три задания =================
+const MIS_CD = 600;
+const MIS = { run:'', st:'', t:0, hold:0, cd:{ smug:0, volc:0, fort:0 }, done:{ smug:0, volc:0, fort:0 }, gun:[1,1,1], fire:[2,3.5,5], patrolT:0, caughtT:0, say:0, back:0 };
+function misReset() {
+  MIS.run = ''; MIS.st = ''; MIS.t = MIS.hold = MIS.patrolT = MIS.caughtT = 0;
+  for (const k in MIS.cd) { MIS.cd[k] = 0; MIS.done[k] = 0; }
+  MIS.gun = [1,1,1];
+}
+const dShip = p => Math.hypot(ship.x - p.x, ship.z - p.z);
+function misHold(dt, zone, slow, need, text) {
+  const near = zone && slow;
+  if (zone && !slow && (MIS.say -= dt) <= 0) { MIS.say = 3; toastL('Сбавь ход: убери паруса', 'warn', 1500); }
+  if (!near) { MIS.hold = Math.max(0, MIS.hold - dt*2); return false; }
+  MIS.hold += dt;
+  if ((MIS.say -= dt) <= 0 && MIS.hold < need) { MIS.say = 1.6; toastL(text + ' ' + Math.round(MIS.hold/need*100) + '%', '', 1400); }
+  return MIS.hold >= need;
+}
+function misEnd(id, cd, won) { MIS.run = ''; MIS.st = ''; MIS.hold = 0; MIS.cd[id] = cd; if (won) MIS.done[id]++; bigMapCache = ''; if (foe.on && foe.patrol && foe.state !== 'sinking') { foe.spotted = false; foe.hostile = false; foe.state = 'pass'; } saveGame('mission'); }
+function misWin(id, gld, text, cd = MIS_CD) { gold += gld; floatText('+' + gld + ' ЗОЛОТА', '#ffd84a'); sfx('coin'); sfx('bell'); teamXP(20, 'job'); toast(text + ' +' + gld + ' золота', 'good', 5200); misEnd(id, cd, true); }
+function misLose(id, text) { toast(text, 'bad', 5200); sfx('clunk'); misEnd(id, 240, false); }
+function patrolSpawn() {
+  const r = ship.route; let x = ship.x, z = ship.z, left = 150;
+  if (r && r.pts) for (let k=r.k; k<r.pts.length && left > 0; k++) { const p = r.pts[k], L = Math.hypot(p.x-x, p.z-z); if (L >= left) { x += (p.x-x)/L*left; z += (p.z-z)/L*left; left = 0; } else { x = p.x; z = p.z; left -= L; } }
+  foeTip = { x, z }; foeForce = 'navy'; const ok = spawnFoe(); foeTip = null; foeForce = null;
+  if (ok) { foe.rich = false; foe.state = 'pass'; foe.hostile = false; toast('Впередсмотрящий: впереди патруль, ищет контрабанду. Обойди его подальше', 'warn', 4600); sfx('bell'); }
+  return ok;
+}
+function fortDamage(i) {
+  const g = FORT_GUNS[i];
+  MIS.gun[i]--; sfx('crash'); shake = Math.max(shake, 0.3);
+  for (let k=0;k<22;k++) spawn(g.x, g.y, g.z, R(-4,4), R(1,5), R(-4,4), R(0.6,1.4), k%3 ? '#5a4030' : '#ff9a4a', false, R(0.7,1.4));
+  const left = MIS.gun.filter(n => n > 0).length;
+  if (left) toast('Пушка форта разбита! Осталось: ' + left, 'good', 2600);
+  else { MIS.st = 'loot'; toast('Все пушки форта молчат! Подойди к мысу и держись на малом ходу: команда возьмёт склад', 'good', 5200); sfx('bell'); if (FORT_W) routeSet(FORT_W.x, FORT_W.z, 'склад форта', 'mF', true); }
+  bigMapCache = '';
+}
+// наше ядро попало в пушку форта
+function fortBall(b) {
+  if (!FORT_GUNS.length || MIS.cd.fort > 0) return false;
+  for (let i=0;i<FORT_GUNS.length;i++) {
+    const g = FORT_GUNS[i];
+    if (MIS.gun[i] > 0 && Math.hypot(b.x-g.x, b.z-g.z) < 3 && b.y > g.y - 2 && b.y < g.y + 2.4) { if (!MIS.run) { MIS.run = 'fort'; MIS.st = ''; } fortDamage(i); return true; }
+  }
+  return false;
+}
+function fortFire(i) {
+  const g = FORT_GUNS[i], f = shipFwd(), rr = shipRight(), vx = f.x*ship.u + rr.x*ship.v, vz = f.z*ship.u + rr.z*ship.v;
+  let tx = ship.x, tz = ship.z, d = Math.hypot(tx-g.x, tz-g.z);
+  const lt = d/BALL_V; tx += vx*lt*0.8; tz += vz*lt*0.8; d = Math.hypot(tx-g.x, tz-g.z) || 1;
+  const hx = (tx-g.x)/d, hz = (tz-g.z)/d;
+  if (hx*Math.cos(g.a) + hz*Math.sin(g.a) < 0.2) return false;
+  const th = 0.5*Math.asin(clamp(d*G_ACC/(BALL_V*BALL_V), 0, 1)) - Math.atan2(g.y - 1.6, d)*0.5;
+  launchBall({ x:g.x + hx*2.6, y:g.y, z:g.z + hz*2.6 }, hx, hz, th, 'foe', 0.1, { x:0, z:0 });
+  return true;
+}
+// канонир-бот наводит пушку на пушку форта
+function fortBot(gn, b, dt) {
+  if (MIS.run !== 'fort' || MIS.st === 'loot') return;
+  const br = barrel(gn.model);
+  let tg = null, td = 31;
+  FORT_GUNS.forEach((g, i) => { if (MIS.gun[i] <= 0) return; const dx = g.x-br.p.x, dz = g.z-br.p.z, d = Math.hypot(dx, dz); if (d < td && (dx*br.hx + dz*br.hz)/d > 0.6) { td = d; tg = g; } });
+  if (!tg) return;
+  const f = shipFwd(), rr = shipRight(), fx = tg.x-br.p.x, fz = tg.z-br.p.z;
+  const cr = br.hx*fz - br.hz*fx; if (Math.abs(cr)/td > 0.04) gunTrain(gn, cr > 0 ? BOT_TRAIN : -BOT_TRAIN, dt);
+  const vx = br.hx*Math.cos(br.th)*BALL_V + f.x*ship.u + rr.x*ship.v, vz = br.hz*Math.cos(br.th)*BALL_V + f.z*ship.u + rr.z*ship.v, vy = Math.sin(br.th)*BALL_V;
+  const disc = vy*vy - 2*G_ACC*(tg.y - br.p.y), tl = disc > 0 ? (vy + Math.sqrt(disc))/G_ACC : vy/G_ACC;
+  const lx = br.p.x + vx*tl, lz = br.p.z + vz*tl;
+  if (disc > 0 && Math.hypot(lx-tg.x, lz-tg.z) < 2.4) { if (b.fireCd <= 0) { fireGun(gn, b); b.fireCd = 1.2; } return; }
+  gunWork(gn, disc <= 0 || (lx-br.p.x)*br.hx + (lz-br.p.z)*br.hz < td ? 1 : -1, dt, b);
+}
+// боту на фале: у места задания убрать парус
+function misSlow() {
+  if (MIS.hold > 0.3) return true;
+  const p = MIS.run === 'smug' ? COVE_W : MIS.run === 'volc' ? CHEST.w : MIS.run === 'fort' && MIS.st === 'loot' ? FORT_W : null;
+  if (p) return dShip(p) < 22;
+  return !MIS.run && !!GROT_W && !MIS.cd.smug && !!ship.stay && dShip(GROT_W) < 36 && dShip(ship.stay) < 36;
+}
+function fortNear() { let best = null, bd = 1e9; FORT_GUNS.forEach((g, i) => { if (MIS.gun[i] <= 0) return; const d = dShip(g); if (d < bd) { bd = d; best = g; } }); return best && { g:best, d:bd }; }
+function misTick(dt) {
+  if (net.client || state !== 'play') return;
+  for (const k in MIS.cd) if (MIS.cd[k] > 0) { MIS.cd[k] = Math.max(0, MIS.cd[k] - dt); if (!MIS.cd[k]) { if (k === 'fort') MIS.gun = [1,1,1]; bigMapCache = ''; } }
+  const spd = Math.hypot(ship.u, ship.v), slow = spd < 2.4;
+  if (MIS.run) foeTimer = Math.max(foeTimer, 25);          // во время задания случайные чужие паруса не мешают
+  if (!MIS.run) {
+    if (GROT_W && !MIS.cd.smug && dShip(GROT_W) < 40) {
+      if (misHold(dt, true, slow, 4, 'Грузим ром в гроте')) {
+        MIS.run = 'smug'; MIS.st = 'carry'; MIS.hold = 0; MIS.patrolT = 10; MIS.caughtT = 0;
+        toast('Ром в потайном отсеке (места не занимает). Тайно довези его в Тихую бухту. Патруль уже ищет: не подпускай близко', 'warn', 6500); sfx('bell');
+        if (COVE_W) routeSet(COVE_W.x, COVE_W.z, 'ТИХАЯ БУХТА', 'mC', true);
+        bigMapCache = '';
+      }
+    } else if (!MIS.cd.volc && dShip(CHEST.w) < 110) {
+      MIS.run = 'volc'; MIS.t = 130; MIS.hold = 0; bigMapCache = '';
+      toast('Вулкан просыпается! На берегу клад: подойди к нему и забери до извержения', 'warn', 5500); sfx('rumble'); shake = Math.max(shake, 0.4);
+    } else if (FORT_W && !MIS.cd.fort && dShip(SPOT.fort) < 95) {
+      MIS.run = 'fort'; MIS.st = MIS.gun.some(n => n > 0) ? '' : 'loot'; MIS.hold = 0; MIS.fire = [2.5, 4.5, 6.5]; bigMapCache = '';
+      toast('Форт на Громовом мысу открывает огонь! Встань бортом и разбей три пушки', 'warn', 5500); sfx('bell');
+    } else MIS.hold = 0;
+    return;
+  }
+  if (MIS.run === 'smug') {
+    const mine = foe.on && foe.patrol;
+    if (!mine && (MIS.patrolT -= dt) <= 0) { if (!foe.on && dShip(COVE_W) > 220) MIS.patrolT = patrolSpawn() ? 75 : 5; else MIS.patrolT = 5; }
+    if (mine && foe.state !== 'sinking' && foe.state !== 'captured') {
+      const d = dShip(foe);
+      if (!foe.spotted) {
+        if (d < (nightK() > 0.5 || env.fog > 0.4 ? 48 : 75)) { foe.spotted = true; foe.hostile = true; foe.state = 'hunt'; toast('Патруль тебя заметил! Уходи или дай бой', 'bad', 4000); sfx('bell'); }
+        else if ((MIS.back -= dt) <= 0) { MIS.back = 6; foe.route = Math.atan2(ship.x - foe.x, ship.z - foe.z) + R(-0.7, 0.7); }
+      }
+      if (foe.spotted && d < 17 && foe.state !== 'grappled') {
+        MIS.caughtT += dt;
+        if (MIS.caughtT > 5) return misLose('smug', 'Патруль досмотрел трюм и забрал ром. Груз можно взять снова позже');
+        if ((MIS.say -= dt) <= 0) { MIS.say = 1.5; toastL('Патруль у борта! Отрывайся, сейчас досмотрит', 'bad', 1300); }
+      } else MIS.caughtT = Math.max(0, MIS.caughtT - dt);
+    }
+    if (misHold(dt, dShip(COVE_W) < 24, slow, 4, 'Сгружаем ром в бухте')) { repAdd('brd', 6); misWin('smug', 160, 'Ром доставлен, контрабандисты платят!'); }
+  } else if (MIS.run === 'volc') {
+    if (dShip(CHEST.w) > 420) { MIS.run = ''; MIS.hold = 0; MIS.cd.volc = 60; bigMapCache = ''; toastL('Клад на вулкане остался за кормой', '', 2200); return; }
+    MIS.t -= dt;
+    if (Math.random() < dt*0.12) { shake = Math.max(shake, 0.18); sfx('rumble'); }
+    const foot = crew.onLand && Math.hypot(crew.x - CHEST.x, crew.z - CHEST.z) < 3;
+    if (misHold(dt*(foot ? 4 : 1), foot || dShip(CHEST.w) < 22, foot || slow, 8, foot ? 'Берём сундук' : 'Шлюпка идёт за кладом')) {
+      ship.ammo = Math.min(30, ship.ammo + 6); VOLC_FX[VOLC_I].next = 0;
+      return misWin('volc', 150, 'Клад забрали до извержения! Ещё 6 зарядов.');
+    }
+    if (MIS.t <= 0) {
+      VOLC_FX[VOLC_I].next = 0; shake = 0.9; sfx('boom'); sfx('rumble');
+      const v = VOLC[VOLC_I];
+      if (Math.hypot(ship.x - v.x, ship.z - v.z) < v.r + 80) {
+        ship.hull = Math.max(8, ship.hull - 16); ship.sail = Math.max(10, ship.sail - 12);
+        for (let i=0;i<60;i++) { const x = ship.x + R(-18,18), z = ship.z + R(-18,18); spawn(x, R(8,16), z, R(-1,1), R(-6,-2), R(-1,1), R(1,2), i%2 ? '#ff7a1a' : '#4d4542', false, R(1,2)); }
+        misLose('volc', 'Извержение! Камни побили корпус и паруса, клад засыпало');
+      } else misLose('volc', 'Вулкан извергся, клад засыпало пеплом');
+    }
+  } else if (MIS.run === 'fort') {
+    const d = dShip(SPOT.fort);
+    if (d > 260) { MIS.run = ''; MIS.st = ''; MIS.hold = 0; bigMapCache = ''; toastL('Форт остался за кормой', '', 1800); return; }
+    if (MIS.st !== 'loot') {
+      FORT_GUNS.forEach((g, i) => { if (MIS.gun[i] <= 0 || (MIS.fire[i] -= dt) > 0) return; MIS.fire[i] = dShip(g) < 31 && fortFire(i) ? R(12, 17) : 1; });
+      if (!MIS.gun.some(n => n > 0)) MIS.st = 'loot';
+    } else if (misHold(dt, dShip(FORT_W) < 30, slow, 6, 'Команда берёт склад')) {
+      ship.ammo = Math.min(30, ship.ammo + 10); ship.planks = Math.min(SUP.planks + 4, ship.planks + 3);
+      misWin('fort', 200, 'Склад форта наш! Ещё 10 зарядов и доски.', 900);
+    }
+  }
+}
+function misLine() {
+  const m = v => Math.round(v) + ' м';
+  if (MIS.run === 'smug') return 'КОНТРАБАНДА · вези в Тихую бухту · ' + m(dShip(COVE_W));
+  if (MIS.run === 'volc') return 'ВУЛКАН · до извержения ' + Math.floor(Math.max(0, MIS.t)/60) + ':' + String(Math.max(0, MIS.t|0)%60).padStart(2, '0') + ' · клад ' + m(dShip(CHEST.w));
+  if (MIS.run === 'fort') return MIS.st === 'loot' ? 'ФОРТ · возьми склад · ' + m(dShip(FORT_W)) : 'ФОРТ · пушек осталось ' + MIS.gun.filter(n => n > 0).length;
+  return '';
+}
+let misBarText = '';
+function misVisual(dt) {
+  const t = state === 'play' ? misLine() : '';
+  if (t !== misBarText) { misBarText = t; const el = $('misBar'); el.textContent = t; el.classList.toggle('hidden', !t); }
+  FORT_GUNS.forEach((g, i) => { g.ok.visible = MIS.gun[i] > 0; g.ruin.visible = !g.ok.visible; if (!g.ok.visible && Math.random() < dt*4 && dShip(g) < 120) spawn(g.x, g.y, g.z, R(-0.2,0.2), R(0.8,1.6), R(-0.2,0.2), R(1,2), '#555555', 2, R(1,1.8)); });
+  chestMesh.visible = !MIS.cd.volc;
+  if (fallsTex) {
+    fallsTex.offset.y = (fallsTex.offset.y + dt*0.9) % 1;
+    if (state === 'play' && dShip(fallsAt) < 120) for (let i=0;i<2;i++) if (Math.random() < dt*30) { const w = R(-5, 5); spawn(fallsAt.x + fallsAt.px*w, 0.5, fallsAt.z + fallsAt.pz*w, R(-1,1), R(1,3), R(-1,1), R(0.5,1), '#e8f6ff', 2, R(0.8,1.6)); }
+  }
+  // шлюпка с матросами ходит от корабля к кладу и обратно, пока забирают сундук
+  const row = MIS.run === 'volc' && MIS.hold > 0 && !crew.onLand;
+  rowBoat.visible = row;
+  if (row) {
+    const k = clamp(MIS.hold/8, 0, 1), f = k < 0.5 ? k*2 : 2 - k*2, ex = CHEST.x + (CHEST.w.x - CHEST.x)*0.45, ez = CHEST.z + (CHEST.w.z - CHEST.z)*0.45;
+    const x = ship.x + (ex - ship.x)*f, z = ship.z + (ez - ship.z)*f;
+    rowBoat.position.set(x, waveH(x, z) + 0.35, z); rowBoat.rotation.set(0, Math.atan2(ex - ship.x, ez - ship.z) + (k < 0.5 ? 0 : Math.PI), 0);
+  }
+}
+const misSave = () => ({ cd:[MIS.cd.smug|0, MIS.cd.volc|0, MIS.cd.fort|0], done:[MIS.done.smug, MIS.done.volc, MIS.done.fort], gun:MIS.gun.slice() });
+const routeWire = () => ship.route ? [r1(ship.route.x), r1(ship.route.z), ship.route.name, ship.route.key || ''] : 0;
+function misLoad(s) {
+  misReset(); if (!s) return;
+  ['smug','volc','fort'].forEach((k, i) => { MIS.cd[k] = numIn((s.cd || [])[i], 0, 1200, 0); MIS.done[k] = numIn((s.done || [])[i], 0, 999, 0)|0; });
+  if (Array.isArray(s.gun)) MIS.gun = [0,1,2].map(i => numIn(s.gun[i], 0, 1, 1)|0);
+  if (!MIS.cd.fort && !MIS.gun.some(n => n > 0)) MIS.gun = [1,1,1];
+}
+function routeLoad(q) {
+  if (!Array.isArray(q)) { ship.route = null; return; }
+  const x = numIn(q[0], 0, WS, 0), z = numIn(q[1], 0, WS, 0), name = String(q[2] || '').slice(0, 40), r = ship.route;
+  if (!r || Math.hypot(r.x - x, r.z - z) > 1) ship.route = { x, z, name, key:String(q[3] || '').slice(0, 8), pts:null, k:0, re:4 };
+}
+const misWire = () => [MIS.run, MIS.st, r1(MIS.t), r1(MIS.hold), MIS.cd.smug|0, MIS.cd.volc|0, MIS.cd.fort|0, ...MIS.gun];
+function misApply(a) {
+  if (!Array.isArray(a)) return;
+  MIS.run = String(a[0] || ''); MIS.st = String(a[1] || ''); MIS.t = numIn(a[2], -10, 600, 0); MIS.hold = numIn(a[3], 0, 60, 0);
+  MIS.cd.smug = a[4]|0; MIS.cd.volc = a[5]|0; MIS.cd.fort = a[6]|0; MIS.gun = [a[7]|0, a[8]|0, a[9]|0];
+}
+
+// ================= Выбор точки на карте =================
+let mapCur = null;
+function mapPoints() {
+  const L = [], add = (key, p, name, mx, mz) => L.push({ key, x:p.x, z:p.z, mx:mx ?? p.x, mz:mz ?? p.z, name });
+  PORTS.forEach((p, i) => { if (p.seen) add('p' + i, p.local(PIER.L + 10, 0), p.name, p.o.x, p.o.z); });
+  for (const w of WRECKS) if (w.seen && !w.done) add('w' + w.i, w, 'обломки «' + w.name + '»');
+  for (const m of ship.maps || []) if (!m.found) add('t' + m.id, m, 'клад по карте');
+  if (castaway.on && (castaway.seen || castaway.told)) add('cw', castaway, 'человек за бортом');
+  if (castaway.tip) add('tip', castaway.tip, 'пират по наводке');
+  for (const k of ['fangs','arch','falls','light']) if (SPOT[k]) add('s' + k, waterPoint(SPOT[k], k === 'arch' ? (SPOT[k].z < WS/2 ? 1.5708 : -1.5708) : SPOT[k].a), PLACE_NAMES[k], SPOT[k].x, SPOT[k].z);
+  if (GROT_W) add('mS', GROT_W, 'КОНТРАБАНДА', SPOT.grot.x, SPOT.grot.z);
+  if (COVE_W) add('mC', COVE_W, 'ТИХАЯ БУХТА');
+  add('mV', CHEST.w, 'КЛАД НА ВУЛКАНЕ', CHEST.x, CHEST.z);
+  if (FORT_W) add('mF', FORT_W, 'ШТУРМ ФОРТА', SPOT.fort.x, SPOT.fort.z);
+  return L;
+}
+function mapChoose(pt) {
+  mapCur = { x:pt.mx, z:pt.mz, name:pt.name };
+  if (ship.route && ship.route.key === pt.key && Math.hypot(ship.route.x - pt.x, ship.route.z - pt.z) < 8) routeClear('Курс снят');
+  else routeSet(pt.x, pt.z, pt.name, pt.key);
+  drawBigMap();
+}
+// точка мира под пальцем или курсором: ближайшая отметка рядом, иначе само это место в море
+function mapPick(x, z) {
+  const near = WS/BIG*13;
+  let best = null, bd = near;
+  for (const p of mapPoints()) { const d = Math.hypot(p.mx - x, p.mz - z); if (d < bd) { bd = d; best = p; } }
+  if (best) return mapChoose(best);
+  if (!navCost) navBuild();
+  const i = navSnap(navCell(x, z)); if (i < 0) return;
+  const land_ = !navCost[navCell(x, z)], q = land_ ? { x:(i%NAV_N + 0.5)*NAV_C, z:((i/NAV_N|0) + 0.5)*NAV_C } : { x, z };
+  mapChoose({ key:'free', x:q.x, z:q.z, mx:q.x, mz:q.z, name:'точка в море' });
+}
+// крестовина и стрелки: перейти к ближайшей отметке в эту сторону
+function mapMove(dx, dz) {
+  const c = mapCur || ship; let best = null, bs = 1e9;
+  for (const p of mapPoints()) {
+    const x = p.mx - c.x, z = p.mz - c.z, along = x*dx + z*dz, side = Math.abs(x*dz - z*dx);
+    if (along < 20 || side > along*2.2) continue;
+    const s = along + side*1.6; if (s < bs) { bs = s; best = p; }
+  }
+  if (best) { mapCur = { x:best.mx, z:best.mz, name:best.name, key:best.key }; sfx('click'); drawBigMap(); }
+}
+function mapConfirm() {
+  const p = mapCur && mapPoints().find(q => Math.hypot(q.mx - mapCur.x, q.mz - mapCur.z) < 1);
+  if (p) mapChoose(p);
+}
+function mapKey(c) {
+  const dir = c === 'ArrowUp' || c === 'KeyW' ? [0,-1] : c === 'ArrowDown' || c === 'KeyS' ? [0,1] : c === 'ArrowLeft' || c === 'KeyA' ? [-1,0] : c === 'ArrowRight' || c === 'KeyD' ? [1,0] : null;
+  if (dir) { mapMove(dir[0], dir[1]); return true; }
+  if (c === 'Enter' || c === 'NumpadEnter' || c === 'Space' || c === 'KeyE') { mapConfirm(); return true; }
+  if (c === 'Backspace' || c === 'Delete') { routeClear('Курс снят'); drawBigMap(); return true; }
+  return false;
+}
+let mapPadT = 0, mapPadDir = '';
+function mapPadNav() {
+  const dir = pad.up ? 'u' : pad.dn ? 'd' : pad.lf ? 'l' : pad.rt ? 'r' : '', now = performance.now();
+  if (!dir) { mapPadDir = ''; return; }
+  if (dir === mapPadDir && now < mapPadT) return;
+  mapPadT = now + (dir === mapPadDir ? 220 : 420); mapPadDir = dir;
+  mapMove(dir === 'l' ? -1 : dir === 'r' ? 1 : 0, dir === 'u' ? -1 : dir === 'd' ? 1 : 0);
+}
+// отметки на большой карте: маршрут, приметные места, задания и курсор
+function drawRoute(g, s) {
+  const r = ship.route; if (!r) return;
+  if (!r.pts) r.pts = navPath(ship.x, ship.z, r.x, r.z);
+  const path = () => { g.beginPath(); g.moveTo(ship.x*s, ship.z*s); for (let k=r.k; k<r.pts.length; k++) g.lineTo(r.pts[k].x*s, r.pts[k].z*s); g.stroke(); };
+  g.lineWidth = 4; g.strokeStyle = 'rgba(40,14,8,.85)'; path();
+  g.lineWidth = 2; g.strokeStyle = '#ffd84a'; g.setLineDash && g.setLineDash([5, 3]); path(); g.setLineDash && g.setLineDash([]);
+}
+function drawPlaces(g, s) {
+  for (const k of ['fangs','arch','falls','light']) {
+    const q = SPOT[k]; if (!q) continue;
+    const x = Math.round(q.x*s), z = Math.round(q.z*s);
+    g.fillStyle = '#1d140c'; g.beginPath(); g.moveTo(x-6, z+4); g.lineTo(x, z-7); g.lineTo(x+6, z+4); g.fill();
+    g.fillStyle = '#e8e0cc'; g.fillRect(x-1, z-4, 3, 3);
+    mapLab(x, z, [{ t:PLACE_NAMES[k], c:'#d9d2c0' }], 'rgba(40,30,18,.8)', 2);
+  }
+  const marks = [['smug', 'КОНТРАБАНДА', GROT_W], ['volc', 'КЛАД НА ВУЛКАНЕ', CHEST.w], ['fort', 'ШТУРМ ФОРТА', FORT_W]];
+  if (COVE_W) marks.push(['cove', 'ТИХАЯ БУХТА', COVE_W]);
+  for (const [id, name, p] of marks) {
+    if (!p) continue;
+    const x = Math.round(p.x*s), z = Math.round(p.z*s), cove = id === 'cove', run = MIS.run === (cove ? 'smug' : id), cd = cove ? 0 : MIS.cd[id];
+    g.fillStyle = '#1d140c'; g.beginPath(); g.moveTo(x, z-8); g.lineTo(x+8, z); g.lineTo(x, z+8); g.lineTo(x-8, z); g.fill();
+    g.fillStyle = cd ? '#8a8478' : cove && !run ? '#7ac4e8' : '#ff5a36'; g.beginPath(); g.moveTo(x, z-6); g.lineTo(x+6, z); g.lineTo(x, z+6); g.lineTo(x-6, z); g.fill();
+    if (!cove) { g.fillStyle = '#fff3d6'; g.fillRect(x-1, z-3, 2, 4); g.fillRect(x-1, z+2, 2, 2); }
+    const sub = cd ? 'снова через ' + Math.ceil(cd/60) + ' мин' : cove ? (run ? 'вези ром сюда' : '') : run ? 'идёт' : id === 'smug' ? 'ром из грота' : id === 'volc' ? 'успеть до извержения' : 'разбить три пушки';
+    mapLab(x, z, sub ? [{ t:name, c:'#ffe9b0' }, { t:sub, c:'#fff3d6' }] : [{ t:name, c:'#ffe9b0' }], 'rgba(90,30,10,.86)', run ? 8 : 4);
+  }
+}
+function drawCursor(g, s) {
+  if (!mapCur) return;
+  const x = mapCur.x*s, z = mapCur.z*s, p = 9 + (Math.floor(performance.now()/300) % 2)*2;
+  g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.strokeRect(Math.round(x - p), Math.round(z - p), p*2, p*2);
+}
+$('mapClear').addEventListener('click', e => { e.stopPropagation(); routeClear('Курс снят'); drawBigMap(); });
+$('mapShut').addEventListener('click', e => { e.stopPropagation(); toggleBigMap(false); });
 
 // ================= Старт =================
 resetGame();
