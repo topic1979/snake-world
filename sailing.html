@@ -1248,7 +1248,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-49';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-50';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -6649,7 +6649,7 @@ function spawnFoe() {
     if (kind !== 'pirate') { const np = PORTS.filter(q => q.nat !== 'brd').sort((a, b) => Math.hypot(a.o.x - x, a.o.z - z) - Math.hypot(b.o.x - x, b.o.z - z))[0]; nat = Math.random() < 0.6 ? np.nat : CIVIL[Math.floor(Math.random()*3)]; }
     const pass = Math.atan2(ship.x + R(-18, 18) - x, ship.z + R(-18, 18) - z);
     Object.assign(foe, { on:true, x, z, psi:pass, vx:0, vz:0, hull:100, sail:100, state:'hunt', sink:0, area:1, stuck:0, salvo:[], reload:[R(3,5), R(3,5)],
-      kind, nat, patrol:!!foeForce, spotted:false, provoked:false, route:pass, paid:false, lvl:rollFoeLvl(kind), known:false, rich:!!foeTip });
+      kind, nat, patrol:!!foeForce, spotted:false, provoked:false, accident:false, route:pass, paid:false, lvl:rollFoeLvl(kind), known:false, rich:!!foeTip });
     foe.hostile = foeHostile();
     foe.state = foe.kind === 'trader' ? (traderAfraid() ? 'flee' : 'pass') : foe.hostile ? 'hunt' : 'pass';
     if (foe.state === 'hunt') foe.psi = Math.atan2(ship.x - x, ship.z - z);
@@ -6689,6 +6689,7 @@ function foeSunk() {
   const L = lootSupplies(foe.kind, 'sink');
   toast(foeName(true) + ' идёт ко дну! Выловили с обломков 35 золота.' + lootText(L), 'good', 4600);
   partsHint();
+  if (foe.accident) { foe.paid = true; setTimeout(() => toast('Столкнулись случайно: державы это не ставят тебе в вину, репутация цела', 'warn', 4200), 3600); }
   if (!foe.paid) { foe.paid = true; prizeOf('sink'); }
   if (foe.kind !== 'navy') jobsPrey(foe.kind, 'потоплен');
   battleMap('sink');
@@ -6861,11 +6862,13 @@ const shipBody = () => ({ obj:ship, k:SHIP_K, mass:1.6,
   push:(dx, dz) => { ship.x += dx; ship.z += dz; },
   imp:(ix, iz) => { const f = shipFwd(), r = shipRight(); ship.u += ix*f.x + iz*f.z; ship.v += ix*r.x + iz*r.z; } });
 const worldBody = (o, k, mass) => ({ obj:o, k, mass, vel:() => ({ x:o.vx || 0, z:o.vz || 0 }), push:(dx, dz) => { o.x += dx; o.z += dz; }, imp:(ix, iz) => { o.vx = (o.vx || 0) + ix; o.vz = (o.vz || 0) + iz; } });
+const humanAtHelm = () => (crew.st === STN.helm) || [...net.mates.values()].some(m => !m.bot && m.st === STN.helm && STN.helm.by === m);
 function shipsCollide() {
   const fOn = foe.on && foe.state !== 'sinking', aOn = allyLive();
   if (fOn) hullPair(shipBody(), worldBody(foe, SHIP_K, 1), (v, at) => {
     hit(v, at, 'Таран!');
-    foe.hull = Math.max(0, foe.hull - Math.round((v - 0.8)*12*((ship.up.ram | 0) > 1 ? 2.5 : 1))); if (foe.hull <= 0) foeSunk();
+    foe.hull = Math.max(0, foe.hull - Math.round((v - 0.8)*12*((ship.up.ram | 0) > 1 ? 2.5 : 1)));
+    if (foe.hull <= 0) { foe.accident = foe.kind !== 'pirate' && !foe.provoked && !humanAtHelm(); foeSunk(); }
   });
   if (aOn) hullPair(Object.assign(shipBody(), { mass:1e9, push:() => {}, imp:() => {} }), worldBody(ally, SHIP_K, 1));      // бриг отходит сам, флагман не сдвигается и не сбивается с курса
   if (fOn && aOn) hullPair(worldBody(ally, SHIP_K, 1), worldBody(foe, SHIP_K, 1));
@@ -10118,7 +10121,7 @@ function saveGame(why) {
     wind:{ th:r3(wind.th), base:r2(wind.base) },
     ports:PORTS.map(p => [p.seen ? 1 : 0, p.price, r1(p.bought || 0), p.ev || '', Math.round(p.evT || 0), p.rent ? 1 : 0, (p.store || []).slice()]), market:Math.round(MARKET.t),
     fog:fogPack(), seq:[jobSeq, mapSeq],
-    bots:bots.map(b => b.role.id), hints:Object.keys(hintFlags), ally:allySave(), mis:misSave(), route:routeWire(), wr:wrWire(), wrs:WRECKS.map(w => w.seen ? 1 : 0).join(''), cw:{ on:castaway.on, isl:castaway.isl, x:castaway.x, z:castaway.z, n:castaway.n, next:Math.round(castaway.next - simT), tip:castaway.tip, saved:castaway.saved, seen:castaway.seen, told:castaway.told },
+    bots:bots.map(b => b.role.id), hints:Object.keys(hintFlags), ally:allySave(), repFix:1, mis:misSave(), route:routeWire(), wr:wrWire(), wrs:WRECKS.map(w => w.seen ? 1 : 0).join(''), cw:{ on:castaway.on, isl:castaway.isl, x:castaway.x, z:castaway.z, n:castaway.n, next:Math.round(castaway.next - simT), tip:castaway.tip, saved:castaway.saved, seen:castaway.seen, told:castaway.told },
     me:{ hp:crew.hp, lvl:crew.lvl, xp:crew.xp, leg:crew.leg, arm:crew.arm, eye:crew.eye || '', bleed:crew.bleed ? 1 : 0, stump:crew.stump ? 1 : 0, tq:Math.round(crew.tq) },
     place:(() => { const ms = mooredState(); if (ms.p) return ms.p.name; const np = PORTS.slice().sort((a, b) => Math.hypot(a.o.x - ship.x, a.o.z - ship.z) - Math.hypot(b.o.x - ship.x, b.o.z - ship.z))[0]; return 'МОРЕ У ' + np.name; })(),
   };
@@ -10183,6 +10186,7 @@ function loadGame() {
     if (sc !== 1 && s.ally && typeof s.ally === 'object') { s.ally.x = Number(s.ally.x)*sc; s.ally.z = Number(s.ally.z)*sc; }
     allyLoad(s.ally);
     if (s.cw && typeof s.cw === 'object') { const c = s.cw; castaway.on = !!c.on && inW(c.x | 0, c.z | 0); castaway.isl = c.isl | 0; castaway.x = num(c.x, 0, 0, WS); castaway.z = num(c.z, 0, 0, WS); castaway.n = c.n | 0; castaway.next = simT + num(c.next, 240, 0, 3600); castaway.saved = c.saved | 0; castaway.seen = !!c.seen; castaway.told = !!c.told; castaway.tip = c.tip && isFinite(c.tip.x) && isFinite(c.tip.z) ? { x:num(c.tip.x, 0, 0, WS), z:num(c.tip.z, 0, 0, WS) } : null; }
+    if (!s.repFix) { const low = CIVIL.filter(c => ship.rep[c] < 0); low.forEach(c => { ship.rep[c] = c === 'eng' ? 10 : 0; }); if (low.length) setTimeout(() => toast('Репутацию вернули: ' + low.map(c => NAT[c].name).join(', ') + ' снова пускает в порты', 'good', 6000), 2500); }
     misLoad(s.mis); ship.route = null; ship.stay = null; routeLoad(s.route); applyWrWire(s.wr); if (typeof s.wrs === 'string') WRECKS.forEach((w, k) => { if (s.wrs[k] === '1') w.seen = true; });
     if (s.me) { crew.lvl = Math.round(num(s.me.lvl, 1, 1, 20)); crew.xp = Math.round(num(s.me.xp, 0, 0, 9999)); const L = ['', 'lost', 'peg'], A = ['', 'lost', 'hook']; Object.assign(crew, { hp:Math.round(num(s.me.hp, 10, 1, 20)), leg:L.includes(s.me.leg) ? s.me.leg : '', arm:A.includes(s.me.arm) ? s.me.arm : '', eye:s.me.eye === 'lost' ? 'lost' : '', bleed:!!s.me.bleed, stump:!!s.me.stump, tq:num(s.me.tq, 0, 0, 150), bleedT:0 }); }
     camPos.x = ship.x; camPos.z = ship.z;
