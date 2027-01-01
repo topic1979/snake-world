@@ -1237,7 +1237,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-44';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-45';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -4517,7 +4517,7 @@ $('helpText').innerHTML = [
   '<div><i>ГЕЙМПАД</i> работает сразу: левый стик или крестовина — ходьба и снасти, <b>A</b> — действие. <b>Правый стик</b>: у пушки вверх-вниз наводит ствол, вбок — посмотреть по сторонам; в остальное время вбок крутит камеру, вверх-вниз приближает. Кнопки и стики можно переназначить в <b>НАСТРОЙКИ → ГЕЙМПАД</b>.</div>',
   '<div><i>ТЕЛЕФОН.</i> Левый джойстик — ходьба и снасти, правый — прицел у пушки и обзор. Кнопки ▲◀▶▼ вместо джойстика включаются в <b>НАСТРОЙКИ → ТЕЛЕФОН</b>.</div>',
   '<div><i>ПОДСКАЗКИ</i> по клавишам видны несколько секунд и гаснут, а снова показываются, когда меняется действие или когда матрос стоит без дела. Окно порта собрано в две группы: <b>ТОРГОВЛЯ</b> и <b>УСЛУГИ</b>, нажми, чтобы раскрыть.</div>',
-  '<div><i>КАМЕРА</i> — колесо мыши или <b>+/−</b>, <b>C</b> меняет вид. <b>M</b> — звук, <b>Esc</b> — пауза.</div>',
+  '<div><i>КАМЕРА</i> — <b>зажми кнопку мыши и веди</b>: вбок крутит камеру вокруг корабля, вверх-вниз меняет её высоту. Колесо мыши или <b>+/−</b> — ближе и дальше, <b>C</b> меняет вид. <b>M</b> — звук, <b>Esc</b> — пауза.</div>',
 ].join('');
 $('mPlay').addEventListener('click', () => startPlay());
 $('mHelp').addEventListener('click', () => showPanel('panelHelp'));
@@ -4617,6 +4617,39 @@ addEventListener('keyup', e => {
 });
 addEventListener('blur', () => { kb.up = kb.dn = kb.lf = kb.rt = false; tsk.mx = tsk.my = tsk.lx = tsk.ly = 0; input.up = input.dn = input.lf = input.rt = false; if (throwSt) throwSt = null; });
 addEventListener('wheel', e => { if (!isMenuState()) zoomBy(e.deltaY > 0 ? 1.1 : 0.9); }, { passive:true });
+
+// ---------- мышь: зажми кнопку и веди — камера крутится вокруг корабля, как правым стиком ----------
+const mouseCam = { id:null, x:0, y:0, fp:0, moved:false };
+function mouseLook(dx, dy) {
+  if (scopeOn) { scopeYawT -= dx*0.0025; scopePitchT = clamp(scopePitchT - dy*0.0006, -0.16, 0.05); return; }
+  if (walkFp) { fpWalkYaw -= dx*0.005; return; }
+  const gun = crew.st && crew.st.gun !== undefined, helm = !crew.ally && crew.st && crew.st.id === 'helm' && viewSize <= 10.05;
+  if (gun || helm) { mouseCam.fp = clamp(mouseCam.fp + dx*0.004, -1, 1); return; }      // вид от первого лица: только оглядеться
+  lookYaw = angDiff(0, lookYaw - dx*0.008);
+  S.tilt = clamp(Math.round((S.tilt + dy*0.18)*10)/10, TILT_MIN, TILT_MAX);
+}
+{
+  const cv = $('view');
+  const end = e => {
+    if (mouseCam.id === null || (e && e.pointerId !== mouseCam.id)) return;
+    mouseCam.id = null; mouseCam.fp = 0; cv.style.cursor = ''; if (mouseCam.moved) saveSettings();
+  };
+  cv.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || mouseCam.id !== null || isMenuState() || (e.button !== 0 && e.button !== 2)) return;
+    e.preventDefault(); Object.assign(mouseCam, { id:e.pointerId, x:e.clientX, y:e.clientY, moved:false });
+    try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    cv.style.cursor = 'grabbing';
+  });
+  cv.addEventListener('pointermove', e => {
+    if (e.pointerId !== mouseCam.id) return;
+    if (!(e.buttons & 3) || isMenuState()) return end(e);
+    const dx = e.clientX - mouseCam.x, dy = e.clientY - mouseCam.y; mouseCam.x = e.clientX; mouseCam.y = e.clientY;
+    if (dx || dy) { mouseCam.moved = true; mouseLook(dx, dy); }
+  });
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('lostpointercapture', end);
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('blur', () => end());
+}
 
 function pressHold(el, down, up) {
   let pid = null;
@@ -11604,9 +11637,9 @@ function frameRest(dt, now, live, running) {
     if (Math.abs(pad.ly) > 0.3 && !scopeOn && !helmZoom && !walkFp) tiltBy(pad.ly*dt*40, true);      // геймпад: правый стик вверх — камера выше, вниз — ниже
     else if (Math.abs(input.aim) > 0.3) { viewSize = clamp(viewSize*(1 - input.aim*dt*0.6), ZOOM_MIN, QUAL[S.quality].maxView); applyCam(); }
   }
-  fpLook += (((gunSt || helmZoom || scopeOn || walkFp) && lookOn ? input.lookX*(gunSt ? 1.05 : 1.4) : 0) - fpLook) * Math.min(1, dt*8);
+  fpLook += (((gunSt || helmZoom || scopeOn || walkFp) && lookOn ? clamp(input.lookX + mouseCam.fp, -1, 1)*(gunSt ? 1.05 : 1.4) : 0) - fpLook) * Math.min(1, dt*8);
   let ftx = ship.x, ftz = ship.z, wantYaw = (S.cam === 'iso' ? Math.PI/4 : (crew.ally && ally.on ? ally.psi : ship.psi) + Math.PI) + lookYaw, yawK = S.cam === 'iso' ? 3 : 1.6;
-  if (input.lookX && !gunSt && !helmZoom) yawK = 12;
+  if ((input.lookX || mouseCam.id !== null) && !gunSt && !helmZoom) yawK = 12;
   if (inGame && crew.ally && ally.on) { ftx = ally.x; ftz = ally.z; }
   else if (inGame) { sailor.g.getWorldPosition(_q); ftx = _q.x; ftz = _q.z; }
   // у пушки — вид от первого лица: глаза матроса за лафетом, смотрим вдоль ствола
