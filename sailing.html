@@ -1192,12 +1192,14 @@ const TAB = UI_FORCE ? UI_FORCE === 'tab' : TOUCH && Math.min(screen.width || in
 const S = Object.assign({ cam:'iso', mode:'arcade', assist:2, quality: TOUCH ? 0 : 1, sound:1 },
   (() => { try { return JSON.parse(localStorage.getItem('voxSailSettings')) || {}; } catch (e) { return {}; } })());
 const saveSettings = () => { try { localStorage.setItem('voxSailSettings', JSON.stringify(S)); } catch (e) {} };
+if (!S.capSeen) { S.capSeen = 1; if (!TOUCH) S.cam = 'helm'; saveSettings(); }      // по его слову 01.01: вид с кормы, как в «Череп и кости»; на телефоне — по кнопке камеры, чтобы не тормозило
 const OPTS = [
   { k:'mode', label:'РЕЖИМ', vals:['arcade','captain'], names:['АРКАДА','КАПИТАН'],
     desc:['Для новичков. Корабль быстрее и послушнее руля, удары о берег и причал почти не ломают корпус, парус не рвётся, канаты крепче, припасы тратятся медленнее. Рея по умолчанию поворачивается сама. В команде режим выбирает капитан.',
           'Полная физика, как в жизни: ход и поворот без поблажек, удары ломают корпус, шквал рвёт парус, канаты лопаются. Рея по умолчанию только на брасах, без подсказок. В команде режим выбирает капитан.'] },
-  { k:'cam', label:'КАМЕРА', vals:['iso','chase','third'], names:['ИЗОМЕТРИЯ','ЗА КОРМОЙ','СО СПИНЫ'],
-    desc:['Мир под углом, как в змейке. Карта повёрнута так же, как экран.',
+  { k:'cam', label:'КАМЕРА', vals:['helm','iso','chase','third'], names:['КАПИТАНСКАЯ','ИЗОМЕТРИЯ','ЗА КОРМОЙ','СО СПИНЫ'],
+    desc:['Вид с кормы вдоль палубы: корабль крупный, парус над головой. X — сразу за штурвал: ↑ ↓ паруса, ← → руль.',
+          'Мир под углом, как в змейке. Карта повёрнута так же, как экран.',
           'Камера всегда смотрит с кормы, нос корабля направлен вверх экрана.',
           'Вид от третьего лица: камера за спиной матроса и чуть сверху. ↑ ↓ — идти, ← → — повернуться.'] },
   { k:'assist', label:'РЕЯ', vals:[0,1,2], names:['БЕЗ ПОДСКАЗКИ','ПОДСКАЗКА','САМА'],
@@ -1237,7 +1239,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-46';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-47';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -1620,12 +1622,16 @@ var FP_FOV = 60;
 const fpCam = new T.PerspectiveCamera(60, 1, 0.1, 700);
 const lowCam = new T.PerspectiveCamera(45, 1, 0.3, 1600);   // низкий наклон: корабль чуть сзади, парус и горизонт   // вид от первого лица у пушки
 let viewCam = camera, fpOn = false, helmFpWas = false;
+var capOn = false, capY = null;
+const capCam = new T.PerspectiveCamera(62, 1, 0.3, 700);
+var capPrev = 0, capMs = 16, capSlow = 0, capSeenS = 0, capFell = false;
 let viewSize = TOUCH ? 28 : 40, viewMul = 1;
 function applyCam() {
   const a = innerWidth / innerHeight, vs = viewSize*viewMul;
   camera.left = -vs*a/2; camera.right = vs*a/2; camera.top = vs/2; camera.bottom = -vs/2;
   camera.updateProjectionMatrix();
   lowCam.aspect = a; lowCam.updateProjectionMatrix();
+  capCam.aspect = a; capCam.fov = a < 1 ? 80 : 62; capCam.updateProjectionMatrix();
   fpCam.aspect = a; FP_FOV = a < 1 ? 75 : 60; fpCam.fov = scopeOn && crew.nest ? 9 : FP_FOV; fpCam.updateProjectionMatrix();
 }
 function resize() { renderer.setSize(innerWidth, innerHeight); applyCam(); }
@@ -2549,7 +2555,7 @@ function setFade(mat, op) {
   mat.opacity = tr ? op : 1;
 }
 function applyZoomFade(dt, gunFp) {
-  const vs = viewSize*viewMul, want = state === 'menu' ? 0 : tpOn ? 1 : clamp((22 - vs)/10, 0, 1);
+  const vs = viewSize*viewMul, want = state === 'menu' ? 0 : tpOn ? 1 : capOn ? 0.38 : clamp((22 - vs)/10, 0, 1);
   zoomFade += (want - zoomFade) * Math.min(1, dt*6);
   setFade(cloudMesh.material, lerp(0.55, 0.28, zoomFade));   // облака полупрозрачные всегда, вблизи ещё прозрачнее
   const sk = gunFp ? 0 : zoomFade;
@@ -2567,6 +2573,7 @@ const rain = []; for (let i=0;i<RAIN_MAX;i++) rain.push({ x:R(-30,30), y:R(0,20)
 // половина ширины дождя: вид сверху — по размеру кадра, низкий наклон — с запасом за спину камеры
 function rainHalf() {
   if (fpOn || tpOn) return RAIN_R;
+  if (capOn) return RAIN_R*1.5;
   const vs = viewSize*viewMul, a = innerWidth/Math.max(1, innerHeight), tr = camTilt*Math.PI/180;
   const need = camTilt >= TILT_PERSP ? Math.hypot(vs*a/2, vs/(2*Math.sin(tr))) + 10 : vs*1.45*Math.max(1.15, a*0.75);
   return clamp(need, RAIN_R, 130);
@@ -2577,12 +2584,12 @@ function updateRain(dt, cx, cz) {
   rainMesh.count = n; if (!n) return;
   const wv = windVec(), low = !fpOn && !tpOn && camTilt < TILT_PERSP;
   const big = low ? 0.75 : clamp(half/45, 1, 1.7);                       // сверху и издалека капли чуть крупнее, чтобы не пропадали
-  const near = low ? viewSize*viewMul*1.45*0.4 : 0, ex = lowCam.position.x, ez = lowCam.position.z;      // у самой камеры капли не рисуем: закрывали бы кадр
+  const near = capOn ? 7 : low ? viewSize*viewMul*1.45*0.4 : 0, ec = capOn ? capCam : lowCam, ex = ec.position.x, ez = ec.position.z;      // у самой камеры капли не рисуем: закрывали бы кадр
   for (let i=0;i<n;i++) {
     const r = rain[i]; r.y -= r.v*dt; r.x += wv.x*dt*0.4; r.z += wv.z*dt*0.4;
     if (r.y < -0.5) { r.y = R(14,22); r.x = cx + R(-half,half); r.z = cz + R(-half,half); }
     if (Math.abs(r.x-cx) > half + 2) r.x = cx + R(-half,half); if (Math.abs(r.z-cz) > half + 2) r.z = cz + R(-half,half);
-    dummy.position.set(r.x, r.y, r.z); dummy.rotation.set(0.25,wind.th,0); dummy.scale.setScalar(low && Math.hypot(r.x - ex, r.z - ez) < near ? 0.001 : big); dummy.updateMatrix(); rainMesh.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(r.x, r.y, r.z); dummy.rotation.set(0.25,wind.th,0); dummy.scale.setScalar((low || capOn) && Math.hypot(r.x - ex, r.z - ez) < near ? 0.001 : capOn ? 0.75 : big); dummy.updateMatrix(); rainMesh.setMatrixAt(i, dummy.matrix);
   }
   rainMesh.instanceMatrix.needsUpdate = true;
 }
@@ -2621,6 +2628,7 @@ const KR = 1.18/SHIP_K;
 const MOOR_A = 11.2 + (SHIP_K - 1.18)*6;   // где вдоль причала стоит середина корабля: крупный корпус не задевает корень причала
 const ROPE_MIN = 2.4 + (SHIP_K - 1.18)*4;   // самый короткий выбранный канат: у крупного корабля борт дальше от кнехта          // корабль крупнее, матросы того же роста: на палубе они меньше и идут через неё дольше
 const PEOPLE = [];
+const PEOPLE_K = 0.84;          // рост людей: матрос мельче, корабль и дома кажутся больше
 const SH = { bow:{ r:0, y:1.05, f:5.7 }, stern:{ r:0, y:2.05, f:-5.6 }, hold:{ r:0, y:0.95, f:-2.1 } };
 const HULL_PTS = [[0,6.3],[-1.25,5.0],[1.25,5.0],[-2.0,3.0],[2.0,3.0],[-2.2,0],[2.2,0],[-2.2,-3],[2.2,-3],[-2.2,-5.4],[2.2,-5.4],[-1.4,-6.1],[1.4,-6.1],[0,-6.1]];   // по детальному корпусу
 // точки внутри корпуса: причал не должен оказаться под днищем между бортовыми точками
@@ -2861,6 +2869,14 @@ function buildShipModel(g, o) {
   return { hull, hullMat, wheel, capstan, rudder, yard, sails, sailMat, flag, flagGeo, flagBase, crates, nest, guns, pumpH, lantern, jib };
 }
 Object.assign(shipParts, buildShipModel(shipG, { player:true, pal:PAL_ME, guns:[[1,GUN_Z],[-1,GUN_Z],[1,-0.15],[-1,-0.15]] }));
+// убранный парус лежит валиком на рее, с перевязками: видно, как его поднимают
+const FURL = [[5.17, 6.2], [8.6, 4.5]].map(([y, w]) => {
+  const g = new T.Group(); g.position.set(0, y, (HD ? HD.B.YZ - HD.B.MZ : 0) + 0.14); shipParts.yard.add(g);
+  const roll = new T.Mesh(new T.CylinderGeometry(0.25, 0.25, w, 7), lam(TX.sail, '#e4d6b4')); roll.rotation.z = Math.PI/2; roll.castShadow = true; g.add(roll);
+  const tie = lam(null, '#6b5436'), n = Math.round(w/0.9);
+  for (let i=0;i<=n;i++) { const t = new T.Mesh(box(0.08, 0.55, 0.55), tie); t.position.x = -w/2 + 0.2 + i*(w - 0.4)/n; g.add(t); }
+  return g;
+});
 // ночью палубу освещают фонари: свет над палубой и у ближайшего причала (обе лампы есть всегда, днём яркость 0)
 // на телефоне (качество «низкое») живых ламп нет, светятся только сами фонари — так быстрее
 const shipLamp = new T.PointLight('#ffc27a', 0, 13, 1.6); shipLamp.position.set(0, 4.2, -1.2); if (S.quality > 0) shipG.add(shipLamp);
@@ -4440,6 +4456,7 @@ function sfx(type) {
   else if (type === 'blow') noise('lowpass', 500, 1.4, 0.25);
   else if (type === 'thunder') noise('lowpass', 140, 2.4, 0.9);
   else if (type === 'rumble') noise('lowpass', 85, 2.8, 0.7);
+  else if (type === 'sailup') noise('bandpass', 650, 1.3, 0.3);
   else if (type === 'crack') noise('highpass', 1400, 0.22, 0.5);
 }
 function updateAudio() {
@@ -4528,7 +4545,7 @@ $('helpText').innerHTML = [
   '<div><i>ГЕЙМПАД</i> работает сразу: левый стик или крестовина — ходьба и снасти, <b>A</b> — действие. <b>Правый стик</b>: у пушки вверх-вниз наводит ствол, вбок — посмотреть по сторонам; в остальное время вбок крутит камеру, вверх-вниз приближает. Кнопки и стики можно переназначить в <b>НАСТРОЙКИ → ГЕЙМПАД</b>.</div>',
   '<div><i>ТЕЛЕФОН.</i> Левый джойстик — ходьба и снасти, правый — прицел у пушки и обзор. Кнопки ▲◀▶▼ вместо джойстика включаются в <b>НАСТРОЙКИ → ТЕЛЕФОН</b>.</div>',
   '<div><i>ПОДСКАЗКИ</i> по клавишам видны несколько секунд и гаснут, а снова показываются, когда меняется действие или когда матрос стоит без дела. Окно порта собрано в две группы: <b>ТОРГОВЛЯ</b> и <b>УСЛУГИ</b>, нажми, чтобы раскрыть.</div>',
-  '<div><i>КАМЕРА</i> — <b>зажми кнопку мыши и веди</b>: вбок крутит камеру вокруг корабля, вверх-вниз меняет её высоту. Колесо мыши или <b>+/−</b> — ближе и дальше, <b>C</b> меняет вид. <b>M</b> — звук, <b>Esc</b> — пауза.</div>',
+  '<div><i>КАМЕРА</i> — <b>зажми кнопку мыши и веди</b>: вбок крутит камеру вокруг корабля, вверх-вниз меняет её высоту. Колесо мыши или <b>+/−</b> — ближе и дальше, <b>C</b> меняет вид. <b>X</b> — за штурвал в виде капитана: <b>↑ ↓</b> паруса, <b>← →</b> руль. <b>M</b> — звук, <b>Esc</b> — пауза.</div>',
 ].join('');
 $('mPlay').addEventListener('click', () => startPlay());
 $('mHelp').addEventListener('click', () => showPanel('panelHelp'));
@@ -4613,6 +4630,7 @@ addEventListener('keydown', e => {
   if (c === 'KeyR' && !e.repeat) { openBots(); return; }
   if (c === 'KeyN' && !e.repeat) { toggleBigMap(); return; }
   if (c === 'KeyT' && !e.repeat) { toggleFF(); return; }
+  if (c === 'KeyX' && !e.repeat) { takeHelm(); return; }
   if (c === 'KeyJ' && !e.repeat) { openFlag(); return; }
   if (c === 'KeyK' && !e.repeat) { openJobs(null); return; }
   if (c === 'KeyO' && !e.repeat) { openFleet(); return; }
@@ -5040,7 +5058,13 @@ function updateCrew(dt, frozen = false) {
   const s = crew.st;
   if (s) {
     switch (s.id) {
-      case 'helm': input.rud = Rr; crew.work = !!Rr; break;
+      case 'helm':
+        input.rud = Rr; crew.work = !!Rr;
+        if (S.cam === 'helm' && !net.client) {      // вид капитана: ↑ ↓ — паруса, отпустил руль — он сам встаёт прямо
+          if (upEdge) sailStep(1); if (dnEdge) sailStep(-1);
+          if (!Rr) ship.rudder -= clamp(ship.rudder, -0.9*dt, 0.9*dt);
+        }
+        break;
       case 'boat': boatWork(U, Rr, dt, crew); break;
       case 'halyard': input.sail = U; crew.work = !!U; break;
       case 'braceL': input.yard = U > 0 ? -1 : U < 0 ? 0.5 : 0; crew.work = !!U; break;
@@ -5179,7 +5203,7 @@ function updateSailor(dt) {
 let promptCache = null;
 function stationKeys(s) {
   switch (s.id) {
-    case 'helm': return '←/→ РУЛЬ';
+    case 'helm': return S.cam === 'helm' && !net.client ? '↑/↓ ПАРУСА · ←/→ РУЛЬ' : '←/→ РУЛЬ';
     case 'boat': return boat.out ? '↑ ГРЕСТИ' + (boat.end ? ' (КОРМОЙ НАЗАД)' : '') + '  ←/→ ПРАВИТЬ  ДЕРЖИ ↓ ПОДНЯТЬ' : 'ДЕРЖИ ↑ ШЛЮПКУ К НОСУ  ДЕРЖИ ↓ К КОРМЕ';
     case 'halyard': return '↑ ПОДНЯТЬ  ↓ СПУСТИТЬ';
     case 'braceL': case 'braceR': return '↑ ТЯНУТЬ  ↓ ТРАВИТЬ';
@@ -5935,8 +5959,26 @@ var scopeOn = false, scopeYaw = 0, scopeYawT = 0, scopePitch = -0.027, scopePitc
 function toggleWalkFp() { viewSize = walkFp ? 10 : ZOOM_MIN; resize(); }
 // C по кругу: изометрия → за кормой → со спины матроса
 function nextCam() {
-  lookYaw = 0; S.cam = S.cam === 'iso' ? 'chase' : S.cam === 'chase' ? 'third' : 'iso'; saveSettings();
-  toastL('Камера: ' + (S.cam === 'iso' ? 'изометрия' : S.cam === 'chase' ? 'за кормой' : 'со спины матроса'), '', 1200);
+  lookYaw = 0; S.cam = S.cam === 'helm' ? 'iso' : S.cam === 'iso' ? 'chase' : S.cam === 'chase' ? 'third' : 'helm'; saveSettings();
+  toastL('Камера: ' + (S.cam === 'helm' ? 'капитанская' : S.cam === 'iso' ? 'изометрия' : S.cam === 'chase' ? 'за кормой' : 'со спины матроса'), '', 1200);
+  if (S.cam === 'helm' && state === 'play' && !crew.st && !mooredState().ok && !ropes[0] && !ropes[1]) takeHelm(true);      // в море сразу встаём за штурвал
+}
+// X: за штурвал откуда угодно на палубе, вид капитана
+function takeHelm(quiet) {
+  if (state !== 'play' || crew.onLand || crew.onFoe || crew.ally || crew.dive || crew.nest) return;
+  const h = STN.helm; if (h.by && h.by !== crew && !h.by.bot) { toastL('Штурвал занят', 'warn', 1400); return; }
+  if (S.cam !== 'helm') { S.cam = 'helm'; lookYaw = 0; saveSettings(); }
+  if (crew.st === h) return;
+  if (crew.carry) { toastL('Сначала поставь ящик', 'warn', 1400); return; }
+  if (!leaveStation()) return;
+  crew.x = h.x; crew.z = h.z; grab(h);
+  if (!quiet) toastL('Ты за штурвалом: ↑ ↓ — паруса, ← → — руль', '', 2200);
+}
+// паруса ступенями, как в «Череп и кости»: убраны → половина → полные
+const SAIL_STEP = ['убраны', 'на половину', 'полные'];
+function sailStep(d) {
+  const cap = reefCap(), at = Math.round(ship.areaT/cap*2), to = clamp(at + d, 0, 2); if (to === at) return;
+  ship.areaT = to*cap/2; sfx(d > 0 ? 'sailup' : 'creak'); toastL('Паруса ' + SAIL_STEP[to], '', 1200);
 }
 function setWalkFp(on) {
   walkFp = on; document.body.classList.toggle('walkfp', on);
@@ -10246,7 +10288,7 @@ function updateShipVisual(dt) {
   const bil = clamp(pn, -1, 1) * clamp(am/8, 0, 1.4) * 0.9;
   const torn = ship.sail / 100;
   shipParts.sailMat.color.setRGB(lerp(0.72, 1, torn), lerp(0.66, 1, torn), lerp(0.58, 1, torn));
-  if (shipParts.jib) shipParts.jib.visible = ship.area > 0.05;
+  if (shipParts.jib) shipParts.jib.visible = ship.area > 0.05 && !capOn;
   shipParts.sails.forEach((s, si) => {
     const a = si === 0 ? clamp(ship.area/0.6, 0, 1) : clamp((ship.area - 0.6)/0.4, 0, 1);
     s.m.scale.y = Math.max(0.05, a); s.m.visible = true;
@@ -10259,6 +10301,14 @@ function updateShipVisual(dt) {
       pos[i+2] = z;
     }
     s.geo.attributes.position.needsUpdate = true; s.geo.computeVertexNormals();
+  });
+  if (shipParts.lantern) shipParts.lantern.visible = !capOn;      // кормовой фонарь стоит перед самой камерой
+  // в виде капитана реи с парусами подняты выше: парус над головой, под ним видно море, как на его кадре
+  shipParts.yard.position.y += ((capOn ? 1.5 : 0) - shipParts.yard.position.y)*Math.min(1, dt*4);
+  if (capOn && shipParts.sails[0]) shipParts.sails[0].m.scale.y *= 0.76;
+  FURL.forEach((m, si) => {
+    const k = 1 - (si === 0 ? clamp(ship.area/0.6, 0, 1) : clamp((ship.area - 0.6)/0.4, 0, 1));
+    m.visible = k > 0.08; m.scale.set(1, 0.35 + 0.65*k, 0.35 + 0.65*k);
   });
   // флаг показывает вымпелом вымпельный ветер
   const fy = Math.atan2(-ap.Af, -ap.Ar);
@@ -10274,7 +10324,18 @@ function updateShipVisual(dt) {
     if (Math.random() < sp*dt*4) { const s = Math.random() < 0.5 ? -1 : 1; spawn(ship.x + f.x*4.5 + r.x*s*1.8, 0, ship.z + f.z*4.5 + r.z*s*1.8, r.x*s*0.8, 0, r.z*s*0.8, R(0.8,1.4), '#ffffff', true, R(0.6,1.0)); }
     if (sp > 3.5 && Math.random() < dt*6) spawn(ship.x + f.x*6, waveH(ship.x+f.x*6, ship.z+f.z*6)+0.3, ship.z + f.z*6, f.x*sp*0.3 + R(-1,1), R(1.5,3), f.z*sp*0.3 + R(-1,1), 0.7, '#ffffff', false, 0.8);
   }
+  stormSpray(dt, f, r);
   shipG.updateMatrixWorld(true);
+}
+let sprayT = 2;
+function stormSpray(dt, f, r) {
+  const st = wind.storm; if (st < 0.45 || ship.sinking > 0 || mooredState().ok) return;
+  if ((sprayT -= dt*st) > 0) return; sprayT = R(1.1, 2.8);
+  const bow = Math.random() < 0.7, side = Math.random() < 0.5 ? -1 : 1;
+  const bx = ship.x + f.x*(bow ? 9.6 : R(-2, 5)) + r.x*side*(bow ? 1.4 : 3.6), bz = ship.z + f.z*(bow ? 9.6 : R(-2, 5)) + r.z*side*(bow ? 1.4 : 3.6), y = waveH(bx, bz);
+  for (let i=0;i<(TOUCH ? 22 : 48);i++) spawn(bx + R(-1.6,1.6), y + R(0,1), bz + R(-1.6,1.6),
+    (bow ? -f.x*R(1,5) : -r.x*side*R(1,4)) + R(-1.5,1.5), R(3,8), (bow ? -f.z*R(1,5) : -r.z*side*R(1,4)) + R(-1.5,1.5), R(0.7,1.4), i % 3 ? '#eaf6ff' : '#ffffff', false, R(0.7,1.7));
+  sfx('splash'); if (bow) shake = Math.max(shake, 0.22);
 }
 // ускорение времени на долгих переходах: в открытом море, без врага, земли и шквала рядом
 const FF_K = 4;
@@ -11634,7 +11695,7 @@ function frameRest(dt, now, live, running) {
   renderTips();
   updateMasts(dt); updateBattery(running ? dt : 0);
   updateDock(running ? dt : 0); updateHeadwind(running ? dt : 0);
-  for (const pg of PEOPLE) { const sc = pg.parent === shipG || pg.parent === foeG || pg.parent === allyG ? pg.userData.base/SHIP_K : pg.userData.base; if (pg.scale.x !== sc) pg.scale.setScalar(sc); }
+  for (const pg of PEOPLE) { const sc = PEOPLE_K*(pg.parent === shipG || pg.parent === foeG || pg.parent === allyG ? pg.userData.base/SHIP_K : pg.userData.base); if (pg.scale.x !== sc) pg.scale.setScalar(sc); }
   drawRopes(); drawAnchor(); updateCellMarks(); updateWarnIcons(); drawFishLine(); updateGalleyFx(); drawParryMarks();
   // камера: следит за матросом; у пушки встаёт позади него и смотрит туда, куда смотрит ствол
   const inGame = state === 'play' || state === 'pause' || state === 'sinking';
@@ -11651,6 +11712,7 @@ function frameRest(dt, now, live, running) {
   fpLook += (((gunSt || helmZoom || scopeOn || walkFp) && lookOn ? clamp(input.lookX + mouseCam.fp, -1, 1)*(gunSt ? 1.05 : 1.4) : 0) - fpLook) * Math.min(1, dt*8);
   let ftx = ship.x, ftz = ship.z, wantYaw = (S.cam === 'iso' ? Math.PI/4 : (crew.ally && ally.on ? ally.psi : ship.psi) + Math.PI) + lookYaw, yawK = S.cam === 'iso' ? 3 : 1.6;
   if ((input.lookX || mouseCam.id !== null) && !gunSt && !helmZoom) yawK = 12;
+  else if (S.cam === 'helm') yawK = 3.2;
   if (inGame && crew.ally && ally.on) { ftx = ally.x; ftz = ally.z; }
   else if (inGame) { sailor.g.getWorldPosition(_q); ftx = _q.x; ftz = _q.z; }
   // у пушки — вид от первого лица: глаза матроса за лафетом, смотрим вдоль ствола
@@ -11667,9 +11729,11 @@ function frameRest(dt, now, live, running) {
   const tp = S.cam === 'third' && inGame && state !== 'sinking' && !gunSt && !scopeFp && !helmFp && !walkFpOn && !crew.ally && !crew.dive;
   if (tp && !tpOn) { sailor.g.getWorldDirection(_fe); fpWalkYaw = camTpYaw = Math.atan2(_fe.x, _fe.z); }
   tpOn = tp;
+  // вид капитана: стоим за кормой чуть выше юта и смотрим вдоль палубы вперёд
+  capOn = S.cam === 'helm' && inGame && state !== 'sinking' && !gunSt && !scopeFp && !helmFp && !walkFpOn && !crew.ally && !crew.dive && !crew.onLand && !crew.onFoe;
   if (walkFpOn && !scopeFp && !gunSt) {
     // от первого лица: глаза матроса, ходишь по палубе и по берегу
-    sailor.g.getWorldPosition(_fe); _fe.y += 0.92;
+    sailor.g.getWorldPosition(_fe); _fe.y += 0.92*PEOPLE_K;
     const a = fpWalkYaw - fpLook*0.8;            // стик вправо — взгляд вправо
     fpCam.position.copy(_fe);
     fpCam.lookAt(_fe.x + Math.sin(a)*10, _fe.y - 1.1, _fe.z + Math.cos(a)*10);
@@ -11725,8 +11789,8 @@ function frameRest(dt, now, live, running) {
   sailor.g.visible = !fpOn && !crew.ally && !crew.dive;
   if (shipParts.wheel.userData.mat) setFade(shipParts.wheel.userData.mat, helmFp ? 0.45 : 1);     // штурвал не закрывает море рулевому
   const lowOn = !fpOn && (state === 'play' || state === 'pause') && camTilt < TILT_PERSP;
-  viewCam = fpOn || tpOn ? fpCam : lowOn ? lowCam : camera;
-  const followK = fpOn ? 1 : Math.min(1, dt*(crew.moving ? 5 : 3));
+  viewCam = fpOn || tpOn ? fpCam : capOn ? capCam : lowOn ? lowCam : camera;
+  const followK = fpOn || capOn ? 1 : Math.min(1, dt*(crew.moving ? 5 : 3));
   camPos.x += (ftx - camPos.x) * followK;
   camPos.z += (ftz - camPos.z) * followK;
   camYaw += angDiff(camYaw, wantYaw) * Math.min(1, dt*yawK);
@@ -11742,6 +11806,25 @@ function frameRest(dt, now, live, running) {
   camTy += (wantTy - camTy)*Math.min(1, dt*3);
   camera.position.set(camPos.x + Math.sin(cy)*dist + sx, camH + camTy, camPos.z + Math.cos(cy)*dist + sz);
   camera.lookAt(camPos.x + sx, camTy, camPos.z + sz);
+  if (capOn) {
+    // опорная точка над палубой ближе к корме; высота и крен — вместе с кораблём, поэтому волны чувствуются
+    const P = shipG.localToWorld(_fe.set(0, 3.3, -2.3)), a = innerWidth/innerHeight;
+    capY = capY === null || Math.abs(capY - P.y) > 6 ? P.y : capY + (P.y - capY)*Math.min(1, dt*7);
+    const D = clamp(viewSize*0.222, 6.2, 26)*(a < 1 ? 1.45 : 1), pt = clamp((S.tilt - TILT_DEF)*0.8 + 9, -4, 60)*Math.PI/180;
+    const ax = Math.sin(cy), az = Math.cos(cy);
+    capCam.position.set(P.x + ax*D*Math.cos(pt) + sx, capY + D*Math.sin(pt), P.z + az*D*Math.cos(pt) + sz);
+    capCam.up.set(0, 1, 0);
+    capCam.lookAt(P.x - ax*7 + sx, capY - 1.6 - shipG.rotation.x*4, P.z - az*7 + sz);
+    capCam.rotateZ(-shipG.rotation.z*0.55*Math.cos(angDiff(ship.psi + Math.PI, cy)));
+    capCam.updateMatrixWorld();
+    // не тормозить важнее вида: если кадры долго идут медленно даже на лёгкой графике, возвращаем прежний вид
+    const t = performance.now(), d = t - capPrev; capPrev = t;
+    if (state === 'play' && d > 0 && d < 500) {
+      capSeenS += dt; capMs += (d - capMs)*0.03;
+      capSlow = capSeenS > 8 && capMs > 45 && S.gfx !== 'full' ? capSlow + dt : 0;
+      if (capSlow > 5 && !capFell) { capFell = true; S.cam = 'iso'; lookYaw = 0; toastL('Вид с кормы тормозил, вернул прежний. Вернуть: кнопка камеры', 'warn', 4500); }
+    }
+  } else capY = null;
   if (camTilt < TILT_PERSP) {      // ниже 32° — перспектива: видно горизонт
     const vs = viewSize*viewMul, d = vs*1.45, ty = camTy;
     lowCam.position.set(camPos.x + Math.sin(cy)*Math.cos(tr)*d + sx, ty + Math.sin(tr)*d, camPos.z + Math.cos(cy)*Math.cos(tr)*d + sz);
