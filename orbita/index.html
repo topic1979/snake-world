@@ -320,8 +320,9 @@ header h1 span{background:linear-gradient(180deg,#ff8fc4,#ff2f8e);-webkit-backgr
 .dkw{gap:2.1cqi}.dkw small{position:relative;z-index:1}
 
 /* кубики: слоновая кость, выемки, прыжок */
-.dice{gap:4cqi;min-height:11cqi;align-items:center}
-.dw{position:relative;perspective:600px;width:9cqi;height:9cqi}
+.dice{gap:4cqi;min-height:calc(var(--ds,9cqi)*1.2);align-items:center}
+.dw{position:relative;perspective:600px;width:var(--ds,9cqi);height:var(--ds,9cqi)}
+body.g-kapital,body.g-kb4{--ds:6.4cqi}
 .dw::before{content:'';position:absolute;left:-6%;right:-6%;bottom:-24%;height:30%;border-radius:50%;background:radial-gradient(#000b,transparent 70%)}
 .dw.toss::before{animation:gfxDShadow 1s ease-out}
 @keyframes gfxDShadow{30%{transform:scale(.5);opacity:.35}62%{transform:scale(1.1);opacity:1}80%{transform:scale(.85);opacity:.7}}
@@ -329,7 +330,7 @@ header h1 span{background:linear-gradient(180deg,#ff8fc4,#ff2f8e);-webkit-backgr
 .die .f span{background:radial-gradient(circle at 60% 66%,#6a2a8a,#2a0b3a 55%,#12031c);box-shadow:inset 0 .25cqi .35cqi #000c,0 .15cqi 0 #fff}
 .die .f1 span{width:96%;background:radial-gradient(circle at 60% 66%,#ff7a9a,#e0105a 55%,#8a0034)}
 .die .core{position:absolute;inset:3%;background:#d9c090}
-.die .c1{transform:translateZ(4.2cqi)}.die .c2{transform:rotateY(180deg) translateZ(4.2cqi)}.die .c3{transform:rotateY(90deg) translateZ(4.2cqi)}.die .c4{transform:rotateY(-90deg) translateZ(4.2cqi)}.die .c5{transform:rotateX(90deg) translateZ(4.2cqi)}.die .c6{transform:rotateX(-90deg) translateZ(4.2cqi)}
+.die .c1{transform:translateZ(calc(var(--ds,9cqi)*.467))}.die .c2{transform:rotateY(180deg) translateZ(calc(var(--ds,9cqi)*.467))}.die .c3{transform:rotateY(90deg) translateZ(calc(var(--ds,9cqi)*.467))}.die .c4{transform:rotateY(-90deg) translateZ(calc(var(--ds,9cqi)*.467))}.die .c5{transform:rotateX(90deg) translateZ(calc(var(--ds,9cqi)*.467))}.die .c6{transform:rotateX(-90deg) translateZ(calc(var(--ds,9cqi)*.467))}
 .gfx-sum{position:absolute;left:50%;top:22%;z-index:9;pointer-events:none;font:700 11cqi Unbounded,sans-serif;color:#ffe27a;-webkit-text-stroke:.3cqi #7a4a00;text-shadow:0 0 3cqi #ffc928,0 .8cqi 0 #7a4a00;transform:translate(-50%,-50%)}
 
 /* фишки крупнее, прыгают дугой */
@@ -404,8 +405,9 @@ button.btn-main:disabled,button.btn-good:disabled,button.btn-gold:disabled{box-s
 body.gfx-modal .gfx-sheen,body.gfx-modal .gfx-rays,body.gfx-modal .deck::after,body.gfx-modal .tok i,body.gfx-modal #b-act::after{animation-play-state:paused!important}
 
 /* камера за фишкой: деревянный стол вокруг поля */
-.view.chase,.view.tilt.chase{width:min(100%,calc((100vh - 172px)*1.3));max-width:none;aspect-ratio:13/10;background:radial-gradient(ellipse 70% 60% at 55% 35%,#ffd9a04d,transparent 70%) padding-box,repeating-linear-gradient(93deg,#0000 0 9px,#2a10041f 9px 11px,#0000 11px 27px,#ffd7a012 27px 29px) padding-box,repeating-linear-gradient(87deg,#6e3b1b 0 74px,#7d4622 74px 151px,#5c2f15 151px 153px,#743f1e 153px 238px) padding-box,var(--gold-foil) border-box}
-@media(max-width:980px){.view.chase,.view.tilt.chase{width:100%;aspect-ratio:4/5;max-height:72vh}}
+.view.view.chase,.view.view.tilt.chase{--car:1.3;width:min(100%,calc((100vh - 172px)*var(--car)))!important;max-width:none!important;min-width:0!important;aspect-ratio:var(--car)!important;border-color:transparent!important;margin:0 auto;background:radial-gradient(ellipse 70% 60% at 55% 35%,#ffd9a04d,transparent 70%) padding-box,repeating-linear-gradient(93deg,#0000 0 9px,#2a10041f 9px 11px,#0000 11px 27px,#ffd7a012 27px 29px) padding-box,repeating-linear-gradient(87deg,#6e3b1b 0 74px,#7d4622 74px 151px,#5c2f15 151px 153px,#743f1e 153px 238px) padding-box,var(--gold-foil) border-box!important}
+body.g-kb4 .view.view.chase,body.g-krizis .view.view.chase,body.g-potok .view.view.chase{--car:1.6}
+@media(max-width:980px){.view.view.chase,.view.view.tilt.chase,body .view.view.chase{width:100%!important;aspect-ratio:4/5!important;max-height:72vh}}
 .view.chase::before{background:linear-gradient(180deg,#07021ac4 0,#07021a00 30%),radial-gradient(ellipse at 50% 60%,transparent 55%,#1a080066 100%)}
 .board.chase,.board.tilt.chase{box-shadow:0 0 0 .5cqi #140a2e,0 0 0 .9cqi #ffd23d,0 0 0 1.4cqi #140a2e,0 1cqi 5cqi 1.4cqi #000c;transition:transform .5s cubic-bezier(.35,.55,.4,1)}
 .board.chase #cells{filter:none!important}
@@ -419,9 +421,16 @@ body.gfx-modal .gfx-sheen,body.gfx-modal .gfx-rays,body.gfx-modal .deck::after,b
 @media(max-width:520px){header .camctl{gap:5px}header .camctl button{font-size:12px;padding:0 9px;min-width:36px;white-space:nowrap}}
 .tok.pawn.fig b{right:-10%}
 /* колоды лежат внутри центра поля, а он уже повёрнут к игроку: второй поворот переворачивал подписи */
-.board.tilt #decks .dkw{transform:none}
+.board.tilt .hub #decks .dkw{transform:none}
 @media(max-height:740px){.box{padding:14px}.box .card .art{height:19vh;min-height:104px}.box .card h4{font-size:18px;margin:5px 0 4px}.box .card .kv{gap:3px 0;margin-top:7px;font-size:13px}.box .card .kv span,.box .card .kv b{padding:2px 9px}.box .card .kv b{font-size:13px}.box .card .desc{font-size:13px}.box .btns{margin-top:10px}.box .btns button{min-height:44px}}
 header .camctl{flex-wrap:wrap}header .camctl button{flex:0 0 auto}
+/* игры со своим полем: та же золотая рама, свои цвета под полем */
+body.g-krizis .view:not(.chase){border-color:transparent!important;background:linear-gradient(#0b0b10,#0b0b10) padding-box,var(--gold-foil) border-box!important}
+body.g-potok .view:not(.chase){border-color:transparent!important;background:linear-gradient(#5fb4f2,#5fb4f2) padding-box,var(--gold-foil) border-box!important}
+body.g-potok .tok.pawn{width:3.8%}body.g-potok .tok.pawn.fig{width:4.6%}
+.board.chase .tok.pawn b{min-width:1.2cqi;height:1.2cqi;border-radius:.6cqi;font-size:.7cqi;border-width:.12cqi;right:-6%}
+.box .card .front>.code:first-child{position:static;display:inline-block;margin:4px auto 2px}
+.box .card .front>.code:first-child+.kind{margin-top:4px}
 </style>
 </head>
 <body>
@@ -1434,6 +1443,11 @@ document.addEventListener('keydown',e=>{if(e.code==='Space'&&!$('#modal').innerH
 {
 const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 const touch=matchMedia('(pointer:coarse)').matches;
+/* один слой на все игры: у каждой свои размеры клеток и форма поля */
+const GAME=GAME_ID;document.body.classList.add('g-'+GAME);
+const ZOOM={orbita:{in:2.35,out:3.3},g202:{in:2.35,out:3.3},kapital:{in:3,out:3.1},kb4:{in:3,out:2.8,rest:2.8},krizis:{out:3.5},potok:{in:3.6,out:2.7}}[GAME]||{in:2.35,out:3.3};
+const RATIO={krizis:1/1.439,potok:1/1.5}[GAME]||1; /* высота поля к ширине */
+const ringLen=r=>r==='in'?INNER.length:r==='rest'?REST.length:OUTER.length;
 
 /* слои света на столе */
 $('#view').insertAdjacentHTML('beforeend','<div class="gfx-sheen" aria-hidden="true"></div>');
@@ -1556,29 +1570,30 @@ camFollow=function(pid){
   if(!CAM.chase||!q){if(CAM.chase){b.style.width=b.style.height=b.style.right=b.style.bottom='';b.style.transform='none';v.classList.remove('chase');b.classList.remove('chase','tilt');tiltWrap(b,false);v.style.perspective='';$('#gfx-turn').hidden=true;camBtn();return}return _camFollow(pid)}
   const first=!v.classList.contains('chase');
   v.classList.add('chase','tilt');b.classList.add('chase','tilt');$('#b-tilt').setAttribute('aria-pressed',false);
-  const VW=v.clientWidth,VH=v.clientHeight,N=q.ring==='in'?INNER.length:OUTER.length;
+  const VW=v.clientWidth,VH=v.clientHeight,N=ringLen(q.ring);
   /* куда фишка пойдёт дальше: эта сторона поля смотрит от камеры */
-  const[x,y]=ringPos(q.ring,q.pos),[nx,ny]=ringPos(q.ring,(q.pos+1)%N),dx=nx-x,dy=ny-y;
-  const head=Math.abs(dx)>Math.abs(dy)?(dx>0?90:270):(dy>0?180:0);
+  const[x,y]=ringPos(q.ring,q.pos),[nx,ny]=ringPos(q.ring,(q.pos+1)%N),dx=nx-x,dy=(ny-y)*RATIO;
+  /* на круглых участках камера поворачивает плавно, на прямых сторонах держится ровно */
+  const head=cellRect(q.ring,q.pos).rot!=null?Math.atan2(dx,-dy)*180/Math.PI:Math.abs(dx)>Math.abs(dy)?(dx>0?90:270):(dy>0?180:0);
   let rz=DIAG-head;
   if(CAM.crz!=null){let d=((rz-CAM.crz)%360+540)%360-180;rz=CAM.crz+d}
   CAM.crz=rz;
-  const peek=CAM.peek,Z=peek?1.12:(q.ring==='in'?2.35:3.3)*CAM.z/1.8,wide=Z*VW;
+  const peek=CAM.peek,side=peek&&q.ring==='rest',Z=peek?(side?.8:1.12):(ZOOM[q.ring]||3.3)*CAM.z/1.8,wide=Z*VW;
   /* размер поля один и тот же при ходе и броске, меняется только масштаб: камера скользит без рывков */
-  const size=Math.round(Math.min(3.3*CAM.z/1.8*VW,touch?1100:2000)/2)*2,k=wide/size,resized=b.offsetWidth!==size;
-  if(resized){b.style.width=b.style.height=size+'px';b.style.right=b.style.bottom='auto'}
+  const size=Math.round(Math.min(Math.max(...Object.values(ZOOM))*CAM.z/1.8*VW,touch?1100:2400)/2)*2,k=wide/size,resized=b.offsetWidth!==size,high=Math.round(size*RATIO);
+  if(resized){b.style.setProperty('width',size+'px','important');b.style.height=high+'px';b.style.right=b.style.bottom='auto'}
   tiltWrap(b,true);
   b.classList.toggle('r90',Math.abs(Math.round((rz-DIAG)/90))%2===1);
   b.style.setProperty('--crz',(rz-DIAG)+'deg');b.style.setProperty('--rz',rz+'deg');
   const tilt=peek?38:54;b.style.setProperty('--ctx',tilt+'deg');
   v.style.perspective=Math.round(Math.max(VW,VH)*1.35)+'px';v.style.perspectiveOrigin='50% 45%';
-  const px=(peek?50:x)/100*size,py=(peek?50:y)/100*size,sx=VW*.5,sy=VH*(peek?.5:.63);
+  const px=(peek?(side?73:50):x)/100*size,py=(peek?50:y)/100*high,sx=VW*.5,sy=VH*(peek?.5:.63);
   b.style.transformOrigin='0 0';
   if(first||resized)b.style.transition='none';
   b.style.transform=`translate3d(${sx.toFixed(1)}px,${sy.toFixed(1)}px,0) rotateX(${tilt}deg) rotateZ(${rz}deg) scale(${k.toFixed(4)}) translate3d(${(-px).toFixed(1)}px,${(-py).toFixed(1)}px,0)`;
   if(first||resized){void b.offsetWidth;b.style.transition=''}
   b.classList.add('zoomed');
-  const t=$('#gfx-turn');t.hidden=false;t.style.setProperty('--pc',q.color);t.textContent=q.name+(q.ring==='in'?' · круг будней':' · орбита свободы');
+  const t=$('#gfx-turn');t.hidden=false;t.style.setProperty('--pc',q.color);const who=$('#h-who span');t.textContent=who&&who.textContent.startsWith(q.name)?who.textContent:q.name;
   camBtn();
 };
 camBtn=function(){_camBtn();if(CAM.chase){const e=$('#b-cam');e.hidden=false;const o=$('#b-zout');o.disabled=CAM.z<=1.01}};
