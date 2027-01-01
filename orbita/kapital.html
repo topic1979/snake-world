@@ -465,6 +465,20 @@ body.g-potok .tok.pawn{width:3.8%}body.g-potok .tok.pawn.fig{width:4.6%}
 .board.chase .tok.pawn b{min-width:1.2cqi;height:1.2cqi;border-radius:.6cqi;font-size:.7cqi;border-width:.12cqi;right:-6%}
 .box .card .front>.code:first-child{position:static;display:inline-block;margin:4px auto 2px}
 .box .card .front>.code:first-child+.kind{margin-top:4px}
+/* ИИ-соперники: настройка и подсказки */
+.tabs{flex-wrap:wrap}
+.ai-panel .ai-count{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.ai-panel .ai-count span{flex-basis:100%}
+.ai-panel .ai-count button{min-width:44px;font-weight:800}
+.ai-panel .ai-count button[aria-pressed=true]{background:#ffc928;color:#2a1600}
+.ai-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.ai-bot{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:12px;background:#ffffff12;border:1px solid #ffffff22;min-width:0}
+.ai-bot img{width:30px;height:38px;object-fit:contain;flex:none}
+.ai-bot .figdot{width:22px;height:22px;border-radius:50%;flex:none}
+.ai-bot b{flex:1;min-width:0;line-height:1.2}
+.ai-bot i,.ai-tag{font-style:normal;font-size:.68rem;font-weight:800;letter-spacing:.04em;padding:1px 5px;border-radius:6px;background:#7df0c8;color:#06281d;flex:none}
+.ai-tag{display:inline-block;margin-right:5px;vertical-align:middle}
+.ai-say{position:absolute;left:50%;bottom:10px;z-index:30;pointer-events:none;max-width:92%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:7px 14px;border-radius:999px;background:#160a3cee;border:2px solid var(--pc);color:#fff;font-size:.9rem;box-shadow:0 8px 20px #0009}
 </style>
 </head>
 <body>
@@ -1192,7 +1206,7 @@ async function marketCard(p){
   const kv=c.k==='grow'?[['Прибавка к доходу',fmt(c.p)+' в месяц']]:c.k==='land'?[['Цена сотки',fmt(c.p)]]:c.k==='stock'?[['Цена за акцию',fmt(c.p)]]:c.k==='house'?[['Цена дома',fmt(c.p)]]:[];
   const code=c.code||(c.k==='land'?'З':c.k==='house'?'ДО':c.k==='grow'?'МБ':'');
   const forced=c.k==='crash';
-  if(NET.on){await marketNet(p,c,offers,kv,forced,code);return}
+  if(NET.on||S.players.some(q=>q.bot)){await marketNet(p,c,offers,kv,forced,code);return}
   const rowHTML=o=>{const label=c.k==='grow'?`+${fmt(c.p)} к доходу`:forced?'Сгорают':'Продать за '+fmt(o.price);
     return `<div class="row" style="--pc:${o.q.color}"><span class="dot"></span><span class="grow"><b>${esc(o.q.name)}</b>: ${esc(o.a.n)}${o.a.k==='stock'?`, ${o.a.qty} шт.`:o.a.k==='land'?`, ${o.a.sot} соток`:''}</span><button data-sell="${o.a.id}" class="${forced?'btn-gold':'btn-good'}">${label}</button></div>`};
   const body=offers.length?`<p>${forced?'Касается всех владельцев.':self?'Обязательно: выберите, какой малый бизнес растёт.':'Продать может любой владелец, кто захочет.'}</p><div class="rows">${offers.map(rowHTML).join('')}</div>`:`<p>${self?'У вас нет малого бизнеса.':'Ни у кого из игроков нет таких активов.'}</p>`;
@@ -1356,7 +1370,7 @@ NET.dev=(()=>{let d=load('orbita-dev');if(!d){d='d'+netRnd();try{localStorage.se
 try{const bc=new BroadcastChannel('orbita-dev');bc.onmessage=e=>{const d=e.data||{};if(d.q==='who'&&d.id===NET.dev)bc.postMessage({q:'taken',id:d.id,n:d.n});if(d.q==='taken'&&d.n===NET.tag&&d.id===NET.dev){NET.dev='d'+netRnd();if(NET.on&&!NET.host)pubJoin()}};bc.postMessage({q:'who',id:NET.dev,n:NET.tag})}catch(e){}
 const isBusy=()=>NET.on&&!NET.host?NET.busy:busy;
 const me=()=>S&&S.players&&S.players.find(p=>p.dev===NET.dev);
-const viewer=()=>NET.on?(me()||P()):P();
+const viewer=()=>NET.on?(me()||P()):((S.players[S.cur]&&S.players[S.cur].bot&&S.players.find(q=>!q.bot))||P());
 const offline=p=>NET.on&&p.dev!==NET.dev&&Date.now()-(NET.peers[p.dev]||0)>25000;
 const netReady=()=>NET.links.some(l=>l.ready);
 const genCode=()=>range(4).map(()=>NET_KEYS[Math.floor(Math.random()*NET_KEYS.length)]).join('');
@@ -1773,6 +1787,330 @@ $('#b-chase').onclick=()=>{setChase(!CAM.chase,true);camFollow()};
 /* включена с первого раза; выбор запоминается */
 if(read('orbita-chase')!=='0')setChase(true);
 camBtn();
+}
+/* ---------- ИИ-соперники: один человек и несколько игроков компьютера (правила не меняются) ---------- */
+{
+const game=GAME_ID;
+const bots=()=>!!(S&&S.players&&!NET.on&&S.players.some(p=>p.bot));
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+const rnd=n=>Math.floor(Math.random()*n);
+const chance=x=>Math.random()<x;
+const tryv=(f,d)=>{try{const v=f();return v==null?d:v}catch(e){return d}};
+
+/* ---------- имена, которые ИИ придумывает себе ---------- */
+const FIRST_M=['Лев','Боря','Гриша','Тимур','Фёдор','Марк','Глеб','Эдик','Семён','Артур','Жора','Платон'];
+const FIRST_F=['Рита','Зоя','Ада','Майя','Нина','Ева','Клара','Роза','Инга','Лиза','Белла','Тася'];
+const LAST=['Копейкин','Капиталов','Процентов','Сделкин','Купонов','Рублёв','Доходов','Бонусов','Копилкин','Вкладов','Маржин','Векселев','Акциев','Грошев'];
+function inventNames(n){
+  const out=[],used=new Set();let f=chance(.5);
+  while(out.length<n){
+    const list=f?FIRST_F:FIRST_M,a=list[rnd(list.length)],b=LAST[rnd(LAST.length)];
+    if(used.has(a)||used.has(b))continue;used.add(a);used.add(b);out.push(a+' '+b+(f?'а':''));f=!f;
+  }
+  return out;
+}
+const dreamCount=()=>tryv(()=>DREAMS.length,1);
+function aiState(st){
+  if(!st.ai)st.ai={me:{name:(st.me&&st.me.name)||'',fig:0,dream:0},n:2,bots:null};
+  if(!st.ai.bots||st.ai.bots.length<5)st.ai.bots=inventNames(5).map(name=>({name,fig:0,dream:rnd(dreamCount())}));
+  /* фишки соперников не совпадают с вашей */
+  const used=[st.ai.me.fig];st.ai.bots.forEach(b=>{if(used.includes(b.fig))b.fig=freeFig(used);used.push(b.fig)});
+  return st.ai;
+}
+
+/* ---------- настройка партии: вкладка «Один с ИИ» ---------- */
+const _renderSetup=renderSetup;
+renderSetup=function(saved){
+  _renderSetup(saved);
+  if(NET.on)return;
+  const el=$('#setup'),tabs=el.querySelector('.tabs');if(!tabs)return;
+  const st=S.setup,on=st.tab==='ai';
+  tabs.insertAdjacentHTML('beforeend',`<button data-tab="ai" aria-pressed="${on}">Один с ИИ</button>`);
+  if(!on)return;
+  tabs.querySelector('[data-tab=local]').setAttribute('aria-pressed','false');
+  const add=el.querySelector('#s-add'),panel=add&&add.closest('.panel');if(!panel)return;
+  const ai=aiState(st),sel=panel.querySelector('select'),opts=sel?[...sel.options].map(o=>o.textContent):null;
+  const face=k=>figImg(k)?`<img src="${figImg(k)}" alt="">`:`<span class="figdot" style="background:${tryv(()=>FIGC[k],'#ccc')}"></span>`;
+  const box=document.createElement('div');box.className='panel ai-panel';
+  box.innerHTML=`<h3>Вы против ИИ</h3>
+    <div class="prow me"><input id="ai-name" value="${esc(ai.me.name)}" maxlength="16" placeholder="Ваше имя" aria-label="Ваше имя">
+      ${figsHTML(ai.me.fig,[],'data-aifig')}
+      ${opts?`<select id="ai-dream" aria-label="Ваша мечта">${opts.map((t,k)=>`<option value="${k}" ${ai.me.dream===k?'selected':''}>${esc(t)}</option>`).join('')}</select>`:''}</div>
+    <div class="ai-count" role="group" aria-label="Сколько соперников"><span>Соперников:</span>${[1,2,3,4,5].map(k=>`<button data-ain="${k}" aria-pressed="${ai.n===k}">${k}</button>`).join('')}</div>
+    <div class="ai-list">${ai.bots.slice(0,ai.n).map(b=>`<div class="ai-bot">${face(b.fig)}<b>${esc(b.name)}</b><i>ИИ</i></div>`).join('')}</div>
+    <div class="btns" style="margin:10px 0 0"><button class="btn-ghost" data-airoll="1">Пусть придумают другие имена</button></div>
+    <p class="note">Соперники сами бросают кубик, покупают, продают и принимают решения. Уровень средний.</p>`;
+  panel.replaceWith(box);
+  box.addEventListener('input',e=>{const t=e.target;if(t.id==='ai-name')ai.me.name=t.value;if(t.id==='ai-dream')ai.me.dream=+t.value;saveDraft()});
+  box.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+    if(t.dataset.aifig!=null)ai.me.fig=+t.dataset.aifig;
+    else if(t.dataset.ain)ai.n=+t.dataset.ain;
+    else if(t.dataset.airoll){const names=inventNames(5);ai.bots.forEach((b,k)=>b.name=names[k])}
+    else return;
+    e.stopPropagation();saveDraft();renderSetup(saved)});
+};
+const _makePlayer=makePlayer;
+makePlayer=function(sp,i){const p=_makePlayer(sp,i);if(sp.bot)p.bot=true;return p};
+const _startGame=startGame;
+startGame=function(){
+  const st=S.setup;
+  if(NET.on||st.tab!=='ai')return _startGame();
+  const ai=aiState(st),keep=st.players;
+  st.players=[{...ai.me,name:ai.me.name.trim()||'Игрок',color:0},...ai.bots.slice(0,ai.n).map((b,k)=>({...b,color:k+1,bot:true}))];
+  const done=_startGame();st.players=keep;saveDraft();return done;
+};
+
+/* ---------- решения ИИ ---------- */
+const num=t=>{const m=String(t).replace(/[\s  ]/g,'').match(/([−-]?)\$?(\d+)/);return m?(m[1]?-1:1)*+m[2]:0};
+const expOf=p=>tryv(()=>Math.max(0,expenses(p)),0);
+const cushion=p=>game==='krizis'?Math.min(350000,p.cash*.3):Math.min(expOf(p)*.6,p.cash*.35);
+const median=a=>{if(!a.length)return 0;const s=[...a].sort((x,y)=>x-y);return s[Math.floor(s.length/2)]};
+/* обычная цена бумаги: середина цен по всем карточкам игры */
+function fairPrice(code){
+  const decks=[()=>SMALL,()=>BIG,()=>CHANCE,()=>CARDS.chance,()=>DK.small,()=>DK.big,()=>DK.chance,()=>MARKET];
+  const all=[];decks.forEach(d=>tryv(d,[]).forEach(c=>{if(c&&c.code===code){const v=c.p!=null?c.p:c.price;if(v>0)all.push(v)}}));
+  return median(all);
+}
+function decide(p,box,o){
+  const html=box.innerHTML,text=box.textContent;
+  const btn=[...box.querySelectorAll('[data-v]')].map(b=>({v:b.getAttribute('data-v'),t:b.textContent.trim(),off:b.disabled}));
+  const on=btn.filter(b=>!b.off),has=v=>on.some(b=>b.v===v),pre=s=>on.filter(b=>b.v.startsWith(s));
+  const kv={};box.querySelectorAll('.card .kv span').forEach(s=>{kv[s.textContent.trim()]=s.nextElementSibling?s.nextElementSibling.textContent:''});
+  const K=(...n)=>{for(const k of n)if(kv[k]!=null)return num(kv[k]);return 0};
+  const spare=Math.max(0,p.cash-cushion(p));
+  const no=()=>has('no')?'no':null;
+  const code=(box.querySelector('.card .code')||{}).textContent||'';
+
+  /* выборы без денег */
+  if(has('i1'))return p.prof&&flowOk(p)?'i1':'i0';
+  if(has('stud')&&has('work'))return chance(.85)?'stud':'work';
+  if(pre('e:').length){const l=pre('e:');return l[rnd(l.length)].v}
+  if(has('job')&&has('gig'))return dealKind(p);
+  if(has('alim'))return 'alim';
+  if(has('big')&&has('small'))return /свадьб/i.test(text)?'small':(p.cash>=Math.max(15000,tryv(()=>M().big,0)*1.6)&&chance(.7)?'big':'small');
+  if(has('small')&&!has('no'))return 'small';
+  if(has('ex'))return 'ex';
+  if(has('stay'))return 'stay';
+  if(has('1')&&has('2'))return '2';
+  if(has('give'))return p.cash>num((btn.find(b=>b.v==='give')||{}).t)+1&&K('Взнос')<spare*.3&&chance(.5)?'give':no();
+  /* банковские и вынужденные платежи */
+  if(has('pay')&&has('skip'))return num((btn.find(b=>b.v==='pay')||{}).t)<spare*.5?'pay':'skip';
+  if(has('pay')&&has('lose'))return 'pay';
+  if(has('pay')&&has('buy')){const price=num((btn.find(b=>b.v==='buy')||{}).t);return price<=spare*.5&&chance(.7)?'buy':'pay'}
+  if(has('pay')&&on.length===1)return 'pay';
+  if(has('go:0:0:0'))return coins(p,box,o);
+  if(pre('done:').length)return sellPick(p,box,o);
+  if(pre('go:').length)return landSale(p,kv)?pre('go:')[0].v:no();
+
+  /* принудительная сдача на аукцион: самое дешёвое, что закрывает дыру */
+  if(pre('s').some(b=>/^s\d+$/.test(b.v))&&!has('no')){
+    const l=pre('s').map(b=>({v:b.v,got:num(b.t)})).sort((a,b)=>a.got-b.got),need=-p.cash;
+    return (l.find(x=>x.got>=need)||l[l.length-1]).v}
+  if(pre('s:').length)return no();
+  if(pre('f').some(b=>/^f\d+$/.test(b.v)))return no();
+  if(pre('g:').length){return pre('g:')[0].v}
+  if(pre('l').some(b=>/^l\d+$/.test(b.v))){const l=pre('l').map(b=>({v:b.v,c:num(b.t)})).filter(x=>x.c<=spare*.8).sort((a,b)=>b.c-a.c);return l.length&&chance(.7)?l[0].v:no()}
+  /* продать по предложению или вложить в один из бизнесов */
+  if(pre('s').some(b=>/^s\d+$/.test(b.v))){
+    for(const b of pre('s')){const a=p.assets.find(a=>'s'+a.id===b.v);if(a&&num(b.t)>=a.c*1.3)return b.v}
+    return no()}
+  if(pre('b').some(b=>/^b\d+$/.test(b.v))){
+    const l=pre('b').filter(b=>/^b\d+$/.test(b.v)),inc=b=>tryv(()=>bizInc(+b.v.slice(1)),0);
+    if(/убыточн/i.test(text)){const x=l.find(b=>inc(b)<=0);return x?x.v:no()}
+    const cost=K('Стоимость');return cost<=spare*.4&&chance(.7)?l.sort((a,b)=>inc(b)-inc(a))[0].v:no()}
+
+  /* рынок ценных бумаг */
+  const slider=box.querySelector('#q'),price=o.args&&o.args.p||K('Цена за акцию','Цена сегодня');
+  if(has('sell')&&!pre('buy').length){
+    if(has('no')&&/переуступк/i.test(text))return chance(.35)?'sell':'no';
+    const st=p.assets.find(a=>a.k==='stock'&&(!code||a.code===code));
+    if(st&&price)return price>=st.avg*1.25||price>=fairPrice(st.code)*1.3?'sell':'no';
+    return landSale(p,kv)?'sell':no()}
+  if(pre('buy:').length||has('short:100')){
+    const own=p.assets.find(a=>a.k==='stock'&&a.code===code),fair=fairPrice(code)||price;
+    if(/Премия за акцию/.test(html))return chance(.15)&&K('Премия за акцию')*100<=spare*.15?'buy:100':no();
+    if(own&&has('sell')&&price>=own.avg*1.25)return 'sell';
+    if(pre('buy:').length&&price&&price<=fair*.85){
+      const min=slider?+slider.min||1:100,step=slider?+slider.step||1:100,max=slider?+slider.max:5000;
+      let q=Math.floor(spare*.45/price/step)*step;q=Math.min(max,q);
+      if(q>=min)return 'buy:'+q}
+    return no()}
+
+  /* работа */
+  if(has('take'))return 'take';
+  if(pre('rep:').length&&kv['Зарплата']){
+    const pay=K('Зарплата'),olds=pre('rep:').map(b=>{const a=p.assets.find(a=>'rep:'+a.id===b.v);return{v:b.v,i:a?(a.s||a.i||0):1e9}}).sort((a,b)=>a.i-b.i);
+    return pay>olds[0].i*1.15?olds[0].v:no()}
+  if(pre('rep:').length){const inc=K('Доход'),cost=K('Вложения'),olds=pre('rep:').map(b=>{const a=p.assets.find(a=>'rep:'+a.id===b.v);return{v:b.v,i:a?(a.s||a.i||0):1e9}}).sort((a,b)=>a.i-b.i);return inc>olds[0].i*1.2&&cost<=spare?olds[0].v:no()}
+
+  /* уйти на следующий круг, рискнуть */
+  if(has('go')){
+    if(/меньше совета/.test(text))return no();
+    if(/Рискнуть/.test((btn.find(b=>b.v==='go')||{}).t||''))return K('Ставка')<=spare*.35&&chance(.6)?'go':no();
+    return 'go'}
+  if(has('fr'))return K('Франшиза')<=spare*.8?'fr':no();
+
+  /* выбор круга бизнеса */
+  if(has('sb')||has('mb')){
+    if(has('kb')&&p.cash>=1200000&&chance(.6))return 'kb';
+    if(has('mb')&&has('kb'))return p.cash>=150000?'mb':(has('sb')?'sb':'mb');
+    if(has('sb')&&has('mb'))return game==='kapital'?(p.cash>=150000&&chance(.6)?'sb':'mb'):(chance(.5)&&p.cash>=100000?'mb':'sb');
+    return has('mb')?'mb':'sb'}
+
+  /* покупки */
+  if(has('buy')||has('loan')||has('full')||has('cred')||has('buym')||has('yes')){
+    const buyT=(btn.find(b=>b.v==='buy')||{}).t||'';
+    if(has('buy')&&(/мечт/i.test(buyT)||/вилл[ауы] мечты/i.test(text)||/Купить виллу/.test(buyT)))return 'buy';
+    if(has('loan')||has('full')){
+      const cost=K('Цена'),dn=K('Первый взнос'),r=K('Аренда','Доход')||num(Object.values(kv)[4]||''),it=K('Платёж по кредиту'),gain=r-it;
+      if(has('full')&&cost<=spare*.6&&r/cost>=.004)return 'full';
+      if(has('loan')&&dn<=spare*.8&&gain>0)return 'loan';
+      return no()}
+    const cost=K('Цена','Всего','Вложения','Стоимость','Купить за','Взнос')||num(buyT);
+    const inc=K('Доход','Прибыль','Аренда','Прибыль в месяц','Аренда, если без кредита');
+    if(/уходит/.test(text)&&game==='kapital')return has('buy')&&cost<=p.cash*.8?'buy':no();
+    if(/Предмет роскоши/.test(text))return has('buy')&&cost<=spare*.9?'buy':no();
+    if(kv['Продать за']){const ok=K('Продать за')>cost;return ok&&has('buy')&&cost<=spare*.8?'buy':(ok&&has('buym')&&K('Продать за')>cost*1.4?'buym':no())}
+    if(has('yes'))return cost<=spare*.3||/полис|страхов/i.test(text)&&chance(.6)?'yes':no();
+    if(game==='krizis'&&kv['Отрасль']){const cri=tryv(()=>S.ph==='cri',false);return cost<=spare*(cri?.4:.85)&&chance(cri?.35:.85)?'buy':no()}
+    if(inc>0&&cost>0){
+      const good=inc/cost>=.004;
+      if(has('buy')&&good&&cost<=spare)return 'buy';
+      if(has('buym')&&inc/cost>=.08)return 'buym';
+      if(has('cred')&&good&&chance(.5))return 'cred';
+      if(has('buy')&&chance(.2)&&cost<=spare*.5)return 'buy';
+      return no()}
+    /* без дохода: земля, золото, курсы — понемногу */
+    if(/навык у вас уже есть/i.test(text))return no();
+    if(/Пройти курс/.test(text))return has('buy')&&cost<=p.cash-cushion(p)*.5&&chance(.6)?'buy':no();
+    if(has('buy')&&cost<=spare*.4&&chance(.6))return 'buy';
+    if(has('cred')&&cost<=p.cash&&chance(.2))return 'cred';
+    return no()}
+
+  if(has('ok'))return 'ok';
+  if(on.length===1)return on[0].v;
+  return no();
+}
+const flowOk=p=>tryv(()=>flow(p)>0,true);
+function dealKind(p){
+  const act=tryv(()=>activeN(p),0),max=tryv(()=>slots(p),1);
+  if(act===0)return chance(.55)?'job':(chance(.8)?'gig':'self');
+  if(act<max&&chance(.5))return chance(.6)?'job':'self';
+  const l=p.cash>=1500?['up','up','dealc','gig','job']:['gig','gig','dealc','up','job'];
+  return l[rnd(l.length)];
+}
+/* продавать ли отмеченное на рынке */
+function sellPick(p,box){
+  const ids=[];
+  box.querySelectorAll('[data-pick]').forEach(b=>{
+    const a=p.assets.find(a=>String(a.id)===b.dataset.pick);if(!a)return;
+    const got=num(b.textContent);
+    if(a.k==='stock'){if(got>=a.qty*a.avg*1.25||got>=a.qty*fairPrice(a.code)*1.3&&fairPrice(a.code)>0)ids.push(a.id);return}
+    if(a.k==='lend'){ids.push(a.id);return}
+    const loan=a.loan||0,gain=got-((a.c||0)-loan);
+    if(gain>=(a.c||0)*.25&&gain>=(a.inc||0)*18)ids.push(a.id);
+  });
+  return 'done:'+ids.join(',');
+}
+/* земля и квартиры: продаём, если дают заметно дороже, чем платили */
+function landSale(p,kv){
+  const per=num(kv['Цена гектара']||kv['Цена сотки']||'');
+  if(kv['Цена гектара']){const l=p.assets.filter(a=>a.k==='agro'),h=l.reduce((s,a)=>s+a.ha,0),c=l.reduce((s,a)=>s+a.c,0);return h>0&&per>=c/h*1.2}
+  if(kv['Цена сотки']){const l=p.assets.filter(a=>a.sot),s=l.reduce((t,a)=>t+a.sot,0),c=l.reduce((t,a)=>t+a.c,0);return s>0&&per>=c/s*1.2}
+  return chance(.5);
+}
+/* монеты: продаём с прибылью, покупаем понемногу, пока дёшево */
+function coins(p,box,o){
+  const price=o.args&&o.args.p||0,qb=box.querySelector('#qb'),qs=box.querySelector('#qs2');
+  const own=p.assets.filter(a=>a.k==='coin'&&a.ex>=0),q=own.reduce((s,a)=>s+a.qty,0),avg=q?own.reduce((s,a)=>s+a.avg*a.qty,0)/q:0;
+  const ns=qs&&q&&price>=avg*1.3?+qs.max:0;
+  const nb=!ns&&qb&&price&&chance(.35)?Math.min(+qb.max,Math.floor(Math.max(0,p.cash-cushion(p))*.15/price)):0;
+  return `go:${nb}:${ns}:${rnd(4)}`;
+}
+
+/* ---------- показ решений ---------- */
+let asking=0,chain=Promise.resolve(),skip=null,seen='',seenAt=0;
+const wait2=ms=>new Promise(r=>{const t=setTimeout(done,ms);function done(){clearTimeout(t);skip=null;r()}skip=done});
+$('#peek').addEventListener('click',()=>skip&&skip());
+function say(who,text){
+  const e=document.createElement('div');e.className='ai-say';e.style.setProperty('--pc',who.color);
+  e.innerHTML=`<b>${esc(who.name)}</b>${esc(text)}`;$('#view').append(e);
+  e.animate([{transform:'translate(-50%,12px)',opacity:0},{transform:'translate(-50%,0)',opacity:1,offset:.12},{transform:'translate(-50%,0)',opacity:1,offset:.82},{transform:'translate(-50%,-10px)',opacity:0}],{duration:2200,fill:'both'}).onfinish=()=>e.remove();
+}
+function label(box,v){
+  if(String(v).startsWith('done:'))return v.length>5?': продаёт':': оставляет у себя';
+  if(v==='ok'||!box.querySelectorAll('[data-v]').length)return '';
+  if(String(v).startsWith('go:'))return '';
+  const b=[...box.querySelectorAll('[data-v]')].find(b=>b.getAttribute('data-v')===v||String(v).startsWith('buy:')&&b.getAttribute('data-v').startsWith('buy:'));
+  if(!b)return '';
+  let t=b.textContent.trim();if(String(v).startsWith('buy:'))t=t+' ('+v.slice(4)+' шт.)';
+  return ': '+t;
+}
+const _ui=ui;
+ui=function(html,o={}){
+  const who=o.who||(S&&S.players?P():null);
+  if(!bots()||!who||!who.bot)return _ui(html,o);
+  const def=o.def||['no','pay','small','ok'].find(v=>html.includes(`data-v="${v}"`))||'ok';
+  asking++;
+  const run=async()=>{
+    await pause(40);
+    const box=document.createElement('div');box.innerHTML=html;
+    const v=tryv(()=>decide(who,box,o),def)||def;
+    if(!$('#modal').children.length){
+      showPeek(html,who.name);
+      /* ту же карточку следующему сопернику показываем коротко */
+      const key=(box.querySelector('.card h4,h2')||box).textContent,again=key===seen&&Date.now()-seenAt<6000;
+      await wait2(again?800:Math.max(1300,Math.min(3000,700+box.textContent.length*8)));
+      seen=key;seenAt=Date.now();hidePeek();
+    }
+    const l=label(box,v);if(l)say(who,l);
+    return v;
+  };
+  const r=chain.then(run);chain=r.catch(()=>{});
+  return r.catch(()=>def).finally(()=>{asking--});
+};
+
+/* ---------- ход ИИ ---------- */
+const _act=act;
+act=function(from){if(bots()&&P().bot&&from!=='bot')return;return _act(from)};
+/* что ИИ делает перед броском: гасит долги, уходит на следующий круг */
+function housekeeping(p){
+  const keep=cushion(p);
+  if(game==='orbita'||game==='g202'||game==='potok'){
+    p.assets.filter(a=>a.loan).forEach(a=>{if(p.cash>=a.loan+keep)payLoan(p,a.id)})}
+  if(game==='kapital'&&p.debt&&p.cash>keep)sheetOp(p,'debt');
+  if(game==='kb4'){if(p.bank&&p.cash>keep)sheetOp(p,'rb');if(p.micro&&p.cash>0)sheetOp(p,'rm')}
+  if(game==='krizis')p.assets.filter(a=>a.loan).forEach(a=>{if(p.cash>=a.loan.left+300000)sheetOp(p,'loan',a.id)});
+}
+let working=false;
+const free=()=>bots()&&S.phase==='play'&&$('#setup').hidden&&P().bot&&!busy&&!asking&&!$('#modal').children.length;
+async function tick(){
+  if(working||!free())return;
+  working=true;
+  try{
+    const who=P(),stage=S.stage;
+    await pause(stage==='end'?1100:700);
+    if(!free()||P()!==who||S.stage!==stage)return;
+    if(stage==='roll'){
+      housekeeping(who);
+      if(game==='kb4'&&!who.offer&&(who.ring==='out'||tryv(()=>canExit(who),false))&&who.tried!==S.turn){who.tried=S.turn;await maybeExit(who);if(!free()||P()!==who)return}
+    }
+    await act('bot');
+  }finally{working=false}
+}
+setInterval(tick,300);
+
+const _renderUI=renderUI;
+renderUI=function(){
+  _renderUI();
+  if(!bots())return;
+  S.players.forEach(q=>{if(!q.bot)return;const n=document.querySelector(`#pl-${q.id} .nm`);if(n&&!n.querySelector('.ai-tag'))n.insertAdjacentHTML('afterbegin','<i class="ai-tag">ИИ</i>')});
+  const p=P();
+  if(S.phase==='play'&&p.bot){
+    const b=$('#b-act');b.disabled=true;b.textContent=`Ходит ${p.name}…`;$('#b-exit').hidden=true;
+    if(!busy)$('#h-sub').textContent=`Ход ${S.turn}. Ходит ${p.name}`;
+  }
+};
 }
 /*GFX-END*/
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??null);
