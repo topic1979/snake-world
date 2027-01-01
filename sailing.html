@@ -1237,7 +1237,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-43';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-44';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -1373,6 +1373,184 @@ for (const p of PORTS) {
   p.price = p.base;
 }
 const BOLLARDS = PORTS.flatMap(p => p.bollards);
+
+// ================= Большие материки и вулканы =================
+// свои случайные числа: старые острова, их деревья, дома и обломки остаются на прежних местах
+const cont = new Uint8Array(WS*WS);          // 0 — не материк, иначе порода клетки (цвет)
+const CM = { SAND:1, GRASS:2, FOREST:3, HIGH:4, ROCK:5, DROCK:6, SNOW:7, BASALT:8, ASH:9, RUST:10, BSAND:11, LAVA:12 };
+const CONT_COL = [null, ['#e8ce88','#c79a55'], ['#74ad3e','#7f5533'], ['#558c31','#72502f'], ['#8d9146','#735338'], ['#a29d92','#857f75'], ['#8b877e','#6f6b63'],
+  ['#eef3f6','#a8a49a'], ['#4d4542','#3b3432'], ['#6a5f59','#4e443e'], ['#7d4d3a','#5a3b30'], ['#5f564e','#473e37'], ['#ff7a1e','#ff5a10']];
+const CONT_DECO = { trees:[], pines:[], palms:[], rocks:[] };
+// вулканы: r — радиус у воды, h — высота в уровнях, cr — радиус кратера; три острова в открытом море и один на восточном материке
+const VOLC = [
+  { x:870,  z:1710, r:88, h:52, cr:11 },
+  { x:1592, z:952,  r:62, h:40, cr:8 },
+  { x:2392, z:1912, r:58, h:36, cr:8 },
+  { x:2928, z:1330, r:95, h:58, cr:11, onLand:true },
+];
+{
+  const crng = mulberry32(777031);
+  const cNoise = scale => {
+    const v = new Float32Array(65536); for (let i=0;i<v.length;i++) v[i] = crng();
+    const s = t => t*t*(3-2*t);
+    return (x,z) => {
+      const fx = x/scale + 512, fz = z/scale + 512, ix = fx|0, iz = fz|0, u = s(fx-ix), w = s(fz-iz);
+      const r0 = (iz&255)*256, r1 = ((iz+1)&255)*256, x0 = ix&255, x1 = (ix+1)&255;
+      const a = v[r0+x0], b = v[r0+x1], c = v[r1+x0], d = v[r1+x1];
+      return a + (b-a)*u + (c-a)*w + (a-b-c+d)*u*w;
+    };
+  };
+  const N1 = cNoise(190), N2 = cNoise(64), N3 = cNoise(24), N4 = cNoise(9), NR = cNoise(140), NR2 = cNoise(55), NH = cNoise(38), NC = cNoise(105), NF = cNoise(52), NS = cNoise(14);
+  const smooth = (a,b,v) => { const t = clamp((v-a)/(b-a), 0, 1); return t*t*(3-2*t); };
+  // три материка вдоль краёв карты: каждый — несколько овалов [x, z, полуширина, полувысота]
+  const LANDS = [
+    [[-30,1130,330,340],[40,1580,250,420],[-20,2030,330,300]],       // западный
+    [[1180,-40,330,330],[1640,10,330,420],[2070,-50,270,310]],       // северный
+    [[3110,1080,320,340],[3060,1480,300,420],[3120,1960,330,290]],   // восточный
+  ];
+  // до путей между портами, до самих портов и до старых островов материк не доходит
+  const segD = (px,pz,a,b) => { const vx = b.x-a.x, vz = b.z-a.z, t = clamp(((px-a.x)*vx + (pz-a.z)*vz)/(vx*vx+vz*vz), 0, 1); return Math.hypot(px-a.x-vx*t, pz-a.z-vz*t); };
+  const routes = []; for (let i=0;i<PORTS.length;i++) for (let j=i+1;j<PORTS.length;j++) routes.push([PORTS[i].o, PORTS[j].o]);
+
+  const elev = (x, z, D, mat0) => {
+    const cliff = NC(x,z) > 0.6 && N3(x,z) > 0.34;
+    if (D <= 2.6 && !cliff) return [1, CM.SAND];
+    const rise = smooth(0, 40, D);
+    const hills = Math.max(0, NH(x,z) - 0.38)*10*rise;
+    const ridge = 1 - Math.abs(2*NR(x,z) - 1), mount = Math.max(0, ridge - 0.6)/0.4;
+    const big = Math.pow(mount, 2.1)*smooth(28, 115, D)*64*(0.28 + 1.1*NR2(x,z));
+    let lv = 2 + Math.floor(Math.min(3, D/15) + hills + big + (NS(x,z) - 0.5)*5*mount);
+    if (cliff && D < 16) lv = Math.max(lv, 5 + Math.floor(N4(x,z)*3.2 + NC(x,z)*3 - 1.8));
+    if (lv > 24) lv = Math.round(lv/3)*3; else if (lv > 10) lv = lv & ~1;
+    lv = clamp(lv, 1, 58);
+    let m;
+    if (cliff && D < 3.5) m = CM.ROCK;
+    else if (lv >= 42) m = CM.SNOW;
+    else if (lv >= 19) m = NF(x+900,z) > 0.52 ? CM.DROCK : CM.ROCK;
+    else if (lv >= 11) m = NF(x,z+900) > 0.62 ? CM.ROCK : CM.HIGH;
+    else m = (NF(x + (N3(x,z)-0.5)*34 + (N4(x,z)-0.5)*10, z + (N3(x+200,z)-0.5)*34) > 0.54 && D > 5) ? CM.FOREST : CM.GRASS;
+    return [lv, m];
+  };
+  const put = (x, z, lv, m) => { const i = LI(x,z); land[i] = lv; cont[i] = m; rocky[i] = (m === CM.ROCK || m === CM.DROCK || m === CM.SNOW || m === CM.BASALT || m === CM.ASH || m === CM.RUST || m === CM.LAVA) ? 1 : 0; };
+
+  for (const ells of LANDS) {
+    let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9;
+    for (const [cx,cz,rx,rz] of ells) { bx0 = Math.min(bx0, cx-rx*1.4); bx1 = Math.max(bx1, cx+rx*1.4); bz0 = Math.min(bz0, cz-rz*1.4); bz1 = Math.max(bz1, cz+rz*1.4); }
+    bx0 = Math.max(0, Math.floor(bx0)); bz0 = Math.max(0, Math.floor(bz0)); bx1 = Math.min(WS-1, Math.ceil(bx1)); bz1 = Math.min(WS-1, Math.ceil(bz1));
+    const W = bx1-bx0+1, H = bz1-bz0+1;
+    // грубая сетка через 4 клетки: форма материка и расстояние до запретных мест
+    const GS = 4, gw = Math.ceil(W/GS)+2, gh = Math.ceil(H/GS)+2, GF = new Float32Array(gw*gh), GC = new Float32Array(gw*gh);
+    const isl = ISL.filter(is => is.x > bx0-200 && is.x < bx1+200 && is.z > bz0-200 && is.z < bz1+200);
+    // к старому острову внутри материка ведёт пролив к открытому морю: он не должен остаться в озере
+    const straits = isl.filter(is => ells.some(([cx,cz,rx,rz]) => Math.hypot((is.x-cx)/rx, (is.z-cz)/rz) < 1.25)).map(is => {
+      const dx = WS/2 - is.x, dz = WS/2 - is.z, L = Math.hypot(dx,dz), far = { x:is.x + dx/L*520, z:is.z + dz/L*520 };
+      return [is, far, is.r*0.5 + 34];
+    });
+    for (let j=0;j<gh;j++) for (let i=0;i<gw;i++) {
+      const x = bx0+i*GS, z = bz0+j*GS;
+      let f = -9; for (const [cx,cz,rx,rz] of ells) f = Math.max(f, 1 - Math.hypot((x-cx)/rx, (z-cz)/rz));
+      let clr = 400;
+      for (const is of isl) clr = Math.min(clr, Math.hypot(x-is.x, z-is.z) - is.r*1.4 - 52);
+      for (const [a,b] of routes) clr = Math.min(clr, segD(x,z,a,b) - 140);
+      for (const [a,b,half] of straits) clr = Math.min(clr, segD(x,z,a,b) - half - (NF(x,z)-0.5)*30);
+      for (const p of PORTS) clr = Math.min(clr, Math.hypot(x-p.o.x, z-p.o.z) - 300);
+      GF[j*gw+i] = Math.min(f, clr/110); GC[j*gw+i] = clr;
+    }
+    const mask = new Uint8Array(W*H);
+    for (let z=0;z<H;z++) for (let x=0;x<W;x++) {
+      const i = x/GS|0, j = z/GS|0, u = x/GS - i, w = z/GS - j, k = j*gw+i;
+      const f = (GF[k]*(1-u) + GF[k+1]*u)*(1-w) + (GF[k+gw]*(1-u) + GF[k+gw+1]*u)*w;
+      if (f < -0.6) continue;
+      const wx = bx0+x, wz = bz0+z;
+      if (wx < 1 || wz < 1 || wx > WS-2 || wz > WS-2) continue;
+      const n2 = N2(wx,wz), n = (N1(wx,wz)-0.5)*0.62 + (n2-0.5)*0.42 + (N3(wx,wz)-0.5)*0.2 + (N4(wx,wz)-0.5)*0.08;
+      if (f + n <= 0.05) continue;
+      const clr = (GC[k]*(1-u) + GC[k+1]*u)*(1-w) + (GC[k+gw]*(1-u) + GC[k+gw+1]*u)*w;
+      if (clr + (n2-0.5)*50 < 0) continue;
+      mask[z*W+x] = 1;
+    }
+    // озёра без выхода к морю засыпаем: иначе в них могут появиться чужие корабли
+    const q = new Int32Array(W*H); let qn = 0;
+    const seed = i => { if (!mask[i]) { mask[i] = 2; q[qn++] = i; } };
+    for (let x=0;x<W;x++) { seed(x); seed((H-1)*W+x); }
+    for (let z=0;z<H;z++) { seed(z*W); seed(z*W+W-1); }
+    for (let h=0;h<qn;h++) { const i = q[h], x = i%W, z = (i/W)|0;
+      if (x > 0) seed(i-1); if (x < W-1) seed(i+1); if (z > 0) seed(i-W); if (z < H-1) seed(i+W); }
+    // расстояние до берега (за краем карты берега нет)
+    const dist = new Float32Array(W*H);
+    for (let i=0;i<W*H;i++) dist[i] = mask[i] === 2 ? 0 : 999;
+    const relax = (i, j, w) => { if (dist[j] + w < dist[i]) dist[i] = dist[j] + w; };
+    for (let z=0;z<H;z++) for (let x=0;x<W;x++) { const i = z*W+x; if (!dist[i]) continue;
+      if (x > 0) relax(i, i-1, 1); if (z > 0) { relax(i, i-W, 1); if (x > 0) relax(i, i-W-1, 1.414); if (x < W-1) relax(i, i-W+1, 1.414); } }
+    for (let z=H-1;z>=0;z--) for (let x=W-1;x>=0;x--) { const i = z*W+x; if (!dist[i]) continue;
+      if (x < W-1) relax(i, i+1, 1); if (z < H-1) { relax(i, i+W, 1); if (x < W-1) relax(i, i+W+1, 1.414); if (x > 0) relax(i, i+W-1, 1.414); } }
+    for (let z=0;z<H;z++) for (let x=0;x<W;x++) {
+      const i = z*W+x; if (mask[i] === 2) continue;
+      const wx = bx0+x, wz = bz0+z;
+      if (wx < 1 || wz < 1 || wx > WS-2 || wz > WS-2 || land[LI(wx,wz)]) continue;
+      const D = dist[i], [lv, m] = elev(wx, wz, D);
+      put(wx, wz, lv, m);
+      // растительность: густо лесами у берега, в глубине реже — туда с корабля не видно
+      const r = crng(), k = D < 100 ? 1 : 0.18;
+      if (m === CM.FOREST) { if (r < 0.034*k) CONT_DECO.trees.push({ x:wx, z:wz }); }
+      else if (m === CM.GRASS) { if (r < 0.0035*k) CONT_DECO.trees.push({ x:wx, z:wz }); }
+      else if (m === CM.HIGH) { if (r < 0.022*k && NH(wx+300,wz) > 0.45) CONT_DECO.pines.push({ x:wx, z:wz }); }
+      else if (m === CM.SAND) { if (r < 0.014 && D > 1.2 && NF(wx+500,wz) > 0.5) CONT_DECO.palms.push({ x:wx, z:wz }); }
+      else if (m !== CM.SNOW && r < 0.008*k) CONT_DECO.rocks.push({ x:wx, z:wz });
+    }
+  }
+
+  // вулканы: конус с оврагами, кратер с лавой и потоки лавы по склонам
+  for (const v of VOLC) {
+    const R2 = Math.ceil(v.r*1.3);
+    const cone = t => v.h*Math.pow(t, 1.55);
+    const rimLv = Math.round(cone(1 - v.cr/v.r)) + 2;
+    v.floor = Math.max(2, rimLv - 9);
+    for (let z=v.z-R2; z<=v.z+R2; z++) for (let x=v.x-R2; x<=v.x+R2; x++) {
+      if (x < 1 || z < 1 || x > WS-2 || z > WS-2) continue;
+      const dx = x-v.x, dz = z-v.z, d = Math.hypot(dx,dz), a = Math.atan2(dz,dx);
+      const rr = d*(1 + (N3(x,z)-0.5)*0.42*smooth(v.cr, v.r*0.6, d) + (N4(x,z)-0.5)*0.12);
+      const t = 1 - rr/v.r; if (t <= 0) continue;
+      if (rr < v.cr) { put(x, z, v.floor, CM.LAVA); continue; }
+      const gully = Math.sin(a*13 + N2(x,z)*7)*t*(1-t)*5.5;
+      let lv = Math.round(cone(Math.min(t, 1 - v.cr/v.r)) + gully);
+      if (rr < v.cr + 4) lv = rimLv - (N4(x,z) > 0.55 ? 1 : 0) - (rr > v.cr+2.5 ? 1 : 0);
+      if (lv > 10) lv = lv & ~1;
+      lv = clamp(lv, 1, 60);
+      const old = land[LI(x,z)];
+      if (old && old >= lv) continue;
+      let m;
+      if (rr < v.cr + 4) m = CM.RUST;
+      else if (lv <= 1) m = CM.BSAND;
+      else if (t < 0.2) m = NF(x,z) > 0.5 ? CM.FOREST : CM.GRASS;
+      else if (t < 0.42) m = NF(x,z) > 0.52 ? CM.HIGH : CM.ASH;
+      else m = NF(x+70,z) > 0.64 ? CM.ASH : CM.BASALT;
+      put(x, z, lv, m);
+      const r = crng();
+      if (m === CM.FOREST && r < 0.04) CONT_DECO.trees.push({ x, z });
+      else if (m === CM.BSAND && r < 0.012 && !v.onLand) CONT_DECO.palms.push({ x, z });
+      else if ((m === CM.ASH || m === CM.BASALT) && r < 0.006) CONT_DECO.rocks.push({ x, z });
+    }
+    // потоки: от кромки кратера вниз по склону; первый доходит до моря
+    v.ends = [];
+    for (let s=0;s<4;s++) {
+      let a = s*Math.PI/2 + crng()*1.1, px = v.x + Math.cos(a)*(v.cr-1), pz = v.z + Math.sin(a)*(v.cr-1), last = null;
+      const reach = v.r*(s === 0 && !v.onLand ? 1.4 : 0.34 + crng()*0.3);
+      for (let k=0;k<400;k++) {
+        a += (crng()-0.5)*0.8; const back = Math.atan2(pz - v.z, px - v.x); a += angDiff(a, back)*0.25;
+        px += Math.cos(a)*0.8; pz += Math.sin(a)*0.8;
+        const ix = Math.round(px), iz = Math.round(pz);
+        if (!inW(ix,iz) || !land[LI(ix,iz)] || Math.hypot(px-v.x, pz-v.z) > reach) break;
+        const wide = k < 22 || (s === 0 && k%11 < 5);
+        for (const [ox,oz] of wide ? [[0,0],[1,0],[0,1]] : [[0,0]]) { const X = ix+ox, Z = iz+oz, i = LI(X,Z); if (inW(X,Z) && land[i]) { cont[i] = CM.LAVA; rocky[i] = 1; } }
+        last = { x:ix, z:iz };
+      }
+      if (s === 0 && !v.onLand && last && land[LI(last.x,last.z)] <= 2) v.ends.push(last);
+    }
+    // на лаве ничего не растёт
+    for (const key of ['trees','pines','palms','rocks']) CONT_DECO[key] = CONT_DECO[key].filter(o => cont[LI(o.x,o.z)] !== CM.LAVA && (Math.hypot(o.x-v.x, o.z-v.z) > v.r*0.86 || (cont[LI(o.x,o.z)] !== CM.SNOW)));
+  }
+}
 // гавань укрыта: у причалов штормовая зыбь почти гаснет (доска причала остаётся над водой), дальше в море растёт до полной
 const HARBOR = PORTS.map(p => p.local(10, 0)), HARBOR_IN = 32, HARBOR_OUT = 75, HARBOR_K = 0.1;
 function harborK(x, z) {
@@ -1490,54 +1668,121 @@ function makeLantern(parent, x, y, z, s = 0.3) {
 }
 let LIGHTHOUSE = null;
 
-// ---------- Суша: одна сетка из граней ----------
+// ---------- Суша: участками по 96 клеток — рисуется только то, что в кадре ----------
+const CHUNK = 96;
+let LAVA_TEX = null;
 function buildGround() {
-  const pos=[], nor=[], col=[], uv=[], ind=[];
-  const c = new T.Color();
-  function quad(pts, n, color) {
+  const c = new T.Color(), BOT = -1.8;
+  const ctex = makeTex(32, (g,s) => { for (let y=0;y<s;y++) for (let x=0;x<s;x++) P(g,x,y,grey(((x<16) !== (y<16) ? 232 : 219) + rnd(0,20))); });
+  ctex.generateMipmaps = true; ctex.minFilter = T.LinearMipmapLinearFilter;      // вдали склоны не рябят
+  LAVA_TEX = makeTex(16, (g,s) => { for (let y=0;y<s;y++) for (let x=0;x<s;x++) { const r = Math.random(); P(g,x,y, r < 0.14 ? '#8a2a10' : r < 0.42 ? '#e2480f' : r < 0.86 ? '#ff7a1e' : '#ffc93a'); } });
+  const matIsl = lam(TX.ground, '#ffffff', { vertexColors:true }), matCont = lam(ctex, '#ffffff', { vertexColors:true }), matLava = new T.MeshBasicMaterial({ map:LAVA_TEX });
+  const buf = () => ({ pos:[], nor:[], col:[], uv:[], ind:[] });
+  function quad(B, pts, n, color, uvs) {
     const [a,b,d] = pts;
     const ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2], vx=d[0]-a[0], vy=d[1]-a[1], vz=d[2]-a[2];
     const cx=uy*vz-uz*vy, cy=uz*vx-ux*vz, cz=ux*vy-uy*vx;
-    if (cx*n[0]+cy*n[1]+cz*n[2] < 0) pts = [pts[0],pts[3],pts[2],pts[1]];
-    const base = pos.length/3;
+    const flip = cx*n[0]+cy*n[1]+cz*n[2] < 0;
+    if (flip) pts = [pts[0],pts[3],pts[2],pts[1]];
+    const base = B.pos.length/3;
     c.set(color);
-    const uvs = [[0,0],[0,1],[1,1],[1,0]];
-    pts.forEach((p,i) => { pos.push(...p); nor.push(...n); col.push(c.r,c.g,c.b); uv.push(...uvs[i]); });
-    ind.push(base,base+1,base+2, base,base+2,base+3);
+    if (!uvs) uvs = [[0,0],[0,1],[1,1],[1,0]];
+    else if (flip) uvs = [uvs[0],uvs[3],uvs[2],uvs[1]];
+    for (let i=0;i<4;i++) { const p = pts[i]; B.pos.push(p[0],p[1],p[2]); B.nor.push(n[0],n[1],n[2]); B.col.push(c.r,c.g,c.b); B.uv.push(uvs[i][0],uvs[i][1]); }
+    B.ind.push(base,base+1,base+2, base,base+2,base+3);
   }
-  const BOT = -1.8;
-  for (let z=0;z<WS;z++) for (let x=0;x<WS;x++) {
-    const lv = land[LI(x,z)]; if (!lv) continue;
-    const y = topY(lv), rk = rocky[LI(x,z)], ch = (x+z)&1;
-    let top, side;
-    if (rk) { top = ch ? '#a7a39a' : '#b5b1a7'; side = '#85817a'; }
-    else if (lv === 1) { top = ch ? '#ecd391' : '#e0c37c'; side = '#c79a55'; }
-    else if (lv >= 6) { top = ch ? '#b9b5aa' : '#aaa69b'; side = '#8f8a80'; }
-    else { top = lv >= 4 ? (ch ? '#689f38' : '#5f9433') : (ch ? '#7cb342' : '#6aa336'); side = '#8a5a34'; }
-    const x0=x-0.5, x1=x+0.5, z0=z-0.5, z1=z+0.5;
-    quad([[x0,y,z0],[x0,y,z1],[x1,y,z1],[x1,y,z0]],[0,1,0],top);
-    const sides = [[1,0],[-1,0],[0,1],[0,-1]];
-    for (const [dx,dz] of sides) {
-      const nl = inW(x+dx,z+dz) ? land[LI(x+dx,z+dz)] : 0;
-      if (nl >= lv) continue;
-      const y0 = nl ? topY(nl) : BOT;
-      let pts;
-      if (dx === 1) pts = [[x1,y,z0],[x1,y,z1],[x1,y0,z1],[x1,y0,z0]];
-      else if (dx === -1) pts = [[x0,y,z0],[x0,y,z1],[x0,y0,z1],[x0,y0,z0]];
-      else if (dz === 1) pts = [[x0,y,z1],[x1,y,z1],[x1,y0,z1],[x0,y0,z1]];
-      else pts = [[x0,y,z0],[x1,y,z0],[x1,y0,z0],[x0,y0,z0]];
-      quad(pts,[dx,0,dz], nl === 0 && lv === 1 && !rk ? '#c79a55' : side);
+  function add(B, mat, cast) {
+    if (!B.ind.length) return;
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(B.pos,3));
+    geo.setAttribute('normal', new T.Float32BufferAttribute(B.nor,3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(B.col,3));
+    geo.setAttribute('uv', new T.Float32BufferAttribute(B.uv,2));
+    geo.setIndex(B.ind);
+    const mesh = new T.Mesh(geo, mat);
+    mesh.receiveShadow = true; mesh.castShadow = cast;
+    scene.add(mesh);
+  }
+  const heightN = (x,z) => inW(x,z) ? land[LI(x,z)] : 0;
+  const shades = new Map(), shade = (col, k) => { const key = col + k; let v = shades.get(key); if (!v) { v = '#' + [1,3,5].map(i => Math.min(255, Math.round(parseInt(col.slice(i,i+2),16)*k)).toString(16).padStart(2,'0')).join(''); shades.set(key, v); } return v; };
+  const keys = new Int32Array(CHUNK*CHUNK);
+  const DIRS = [[1,0],[-1,0],[0,1],[0,-1]];
+  for (let cz=0; cz<WS; cz+=CHUNK) for (let cx=0; cx<WS; cx+=CHUNK) {
+    let any = false, big = false;
+    for (let z=0;z<CHUNK;z++) for (let x=0;x<CHUNK;x++) {
+      const X = cx+x, Z = cz+z, i = LI(X,Z);
+      const lv = X < WS && Z < WS ? land[i] : 0;
+      keys[z*CHUNK+x] = lv && cont[i] ? lv*16 + cont[i] : 0;
+      if (lv) { any = true; if (cont[i]) big = true; }
     }
+    if (!any) continue;
+    const I = buf(), C = buf(), L = buf();
+    // острова — как раньше: каждая клетка своя, в шахматку
+    for (let z=cz; z<cz+CHUNK && z<WS; z++) for (let x=cx; x<cx+CHUNK && x<WS; x++) {
+      const lv = land[LI(x,z)]; if (!lv || cont[LI(x,z)]) continue;
+      const y = topY(lv), rk = rocky[LI(x,z)], ch = (x+z)&1;
+      let top, side;
+      if (rk) { top = ch ? '#a7a39a' : '#b5b1a7'; side = '#85817a'; }
+      else if (lv === 1) { top = ch ? '#ecd391' : '#e0c37c'; side = '#c79a55'; }
+      else if (lv >= 6) { top = ch ? '#b9b5aa' : '#aaa69b'; side = '#8f8a80'; }
+      else { top = lv >= 4 ? (ch ? '#689f38' : '#5f9433') : (ch ? '#7cb342' : '#6aa336'); side = '#8a5a34'; }
+      const x0=x-0.5, x1=x+0.5, z0=z-0.5, z1=z+0.5;
+      quad(I, [[x0,y,z0],[x0,y,z1],[x1,y,z1],[x1,y,z0]],[0,1,0],top);
+      for (const [dx,dz] of DIRS) {
+        const nl = heightN(x+dx,z+dz);
+        if (nl >= lv) continue;
+        const y0 = nl ? topY(nl) : BOT;
+        let pts;
+        if (dx === 1) pts = [[x1,y,z0],[x1,y,z1],[x1,y0,z1],[x1,y0,z0]];
+        else if (dx === -1) pts = [[x0,y,z0],[x0,y,z1],[x0,y0,z1],[x0,y0,z0]];
+        else if (dz === 1) pts = [[x0,y,z1],[x1,y,z1],[x1,y0,z1],[x0,y0,z1]];
+        else pts = [[x0,y,z0],[x1,y,z0],[x1,y0,z0],[x0,y0,z0]];
+        quad(I, pts,[dx,0,dz], nl === 0 && lv === 1 && !rk ? '#c79a55' : side);
+      }
+    }
+    if (big) {
+      // материки и вулканы: соседние одинаковые клетки сливаются в одну плиту
+      for (let z=0;z<CHUNK;z++) for (let x=0;x<CHUNK;x++) {
+        const k = keys[z*CHUNK+x]; if (!k) continue;
+        let w = 1; while (x+w < CHUNK && keys[z*CHUNK+x+w] === k) w++;
+        let h = 1;
+        grow: while (z+h < CHUNK) { for (let i=0;i<w;i++) if (keys[(z+h)*CHUNK+x+i] !== k) break grow; h++; }
+        for (let j=0;j<h;j++) keys.fill(0, (z+j)*CHUNK+x, (z+j)*CHUNK+x+w);
+        const lv = k >> 4, m = k & 15, y = topY(lv), x0 = cx+x-0.5, x1 = x0+w, z0 = cz+z-0.5, z1 = z0+h, d = m === CM.LAVA ? 4 : 2;
+        const u0 = (cx+x)/d, u1 = (cx+x+w)/d, v0 = (cz+z)/d, v1 = (cz+z+h)/d;
+        quad(m === CM.LAVA ? L : C, [[x0,y,z0],[x0,y,z1],[x1,y,z1],[x1,y,z0]], [0,1,0], m === CM.LAVA ? '#ffffff' : CONT_COL[m][0], [[u0,v0],[u0,v1],[u1,v1],[u1,v0]]);
+      }
+      // стены: одинаковые подряд — одной полосой
+      for (const [dx,dz] of DIRS) for (let a=0;a<CHUNK;a++) {
+        let run = 0, start = 0;
+        for (let b=0;b<=CHUNK;b++) {
+          let k = 0;
+          if (b < CHUNK) {
+            const x = dx ? cx+a : cx+b, z = dx ? cz+b : cz+a;
+            if (x < WS && z < WS) { const i = LI(x,z), lv = land[i]; if (lv && cont[i]) { const nl = heightN(x+dx,z+dz); if (nl < lv) k = lv*4096 + nl*16 + cont[i]; } }
+          }
+          if (k === run) continue;
+          if (run) {
+            const lv = run >> 12, nl = (run >> 4) & 255, m = run & 15, y = topY(lv), y0 = nl ? topY(nl) : BOT, d = m === CM.LAVA ? 4 : 2;
+            let col = CONT_COL[m][1];
+            if (lv - nl >= 4 && (m === CM.GRASS || m === CM.FOREST || m === CM.HIGH)) col = '#857f75';      // обрывы каменные
+            if (nl === 0 && lv === 1) col = m === CM.BSAND ? '#463d36' : '#c79a55';
+            const p0 = (dx ? cz : cx) + start - 0.5, p1 = (dx ? cz : cx) + b - 0.5, q = (dx ? cx : cz) + a + (dx || dz)*0.5;
+            const u0 = (p0+0.5)/d, u1 = (p1+0.5)/d;
+            const face = (a, b, tint) => { const pts = dx ? [[q,a,p0],[q,a,p1],[q,b,p1],[q,b,p0]] : [[p0,a,q],[p1,a,q],[p1,b,q],[p0,b,q]]; quad(m === CM.LAVA ? L : C, pts, [dx,0,dz], tint, [[u0,a],[u1,a],[u1,b],[u0,b]]); };
+            if (m === CM.LAVA) face(y, y0, '#ffffff');
+            else if (lv - nl < 4) face(y, y0, col);
+            else {      // высокий обрыв — слоями: пласты одной высоты у соседних стен совпадают
+              let a = y;
+              while (a > y0 + 0.01) { const band = Math.ceil((a - 0.01)/1.5) - 1, b = Math.max(y0, band*1.5); face(a, b, shade(col, [1, 1.16, 0.88, 1.06][band & 3])); a = b; }
+            }
+          }
+          run = k; start = b;
+        }
+      }
+    }
+    add(I, matIsl, true); add(C, matCont, true); add(L, matLava, false);
   }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(pos,3));
-  geo.setAttribute('normal', new T.Float32BufferAttribute(nor,3));
-  geo.setAttribute('color', new T.Float32BufferAttribute(col,3));
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv,2));
-  geo.setIndex(ind);
-  const mesh = new T.Mesh(geo, lam(TX.ground, '#ffffff', { vertexColors:true }));
-  mesh.receiveShadow = true; mesh.castShadow = true;
-  scene.add(mesh);
 }
 buildGround();
 
@@ -1563,10 +1808,10 @@ function mergedBoxes(list) {
 }
 // Декор раскладываем по участкам 256×256: каждый участок отсекается, когда не в кадре, и рисуется только то, что рядом
 const DECO_TILE = 256;
-function inst(geo, mat, items, cast=true) {
+function inst(geo, mat, items, cast=true, TS=DECO_TILE) {
   if (!items.length) return null;
   const tiles = new Map();
-  for (const it of items) { const k = Math.floor(it.x/DECO_TILE) + ',' + Math.floor(it.z/DECO_TILE); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(it); }
+  for (const it of items) { const k = Math.floor(it.x/TS) + ',' + Math.floor(it.z/TS); if (!tiles.has(k)) tiles.set(k, []); tiles.get(k).push(it); }
   if (!geo.boundingSphere) geo.computeBoundingSphere();
   const gr = geo.boundingSphere.radius + geo.boundingSphere.center.length(), c = new T.Color(), out = [];
   for (const list of tiles.values()) {
@@ -1643,6 +1888,78 @@ function DECO_GEO() {
   const roof = mergedBoxes(Rf);
   return { trunk, crown, palm, frond, rock, house, roof };
 }
+// ---------- Вулканы: дым, зарево, изредка извержение; деревья материков вдали не рисуются ----------
+const CONT_CULL = [];
+const VOLC_FX = (() => {
+  const smokeMat = new T.MeshLambertMaterial({ color:'#ffffff', emissive:'#2c2826', transparent:true, opacity:0.74, depthWrite:false });
+  const steamMat = new T.MeshLambertMaterial({ color:'#ffffff', emissive:'#555a60', transparent:true, opacity:0.5, depthWrite:false });
+  smokeMat.userData.fx = 1; steamMat.userData.fx = 1;
+  const emberMat = new T.MeshBasicMaterial({ color:'#ffa62b' });
+  const many = (geo, mat, n, x, y, z) => { const m = new T.InstancedMesh(geo, mat, n); m.position.set(x, y, z); m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
+  const col = new T.Color();
+  const gc = document.createElement('canvas'); gc.width = gc.height = 64;
+  { const g = gc.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+    if (gr && gr.addColorStop) { gr.addColorStop(0, 'rgba(255,170,60,1)'); gr.addColorStop(0.45, 'rgba(255,100,25,.5)'); gr.addColorStop(1, 'rgba(255,60,10,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); } }
+  const glowTex = new T.CanvasTexture(gc);
+  return VOLC.map((v, k) => {
+    const y = topY(v.floor), n = TOUCH ? 16 : 30;
+    const smoke = many(box(1,1,1), smokeMat, n, v.x, y, v.z);
+    const dark = new T.Color('#5f5752'), pale = new T.Color('#d3cec8');
+    for (let i=0;i<n;i++) { smoke.setMatrixAt(i, HIDE); smoke.setColorAt(i, col.copy(dark)); }
+    const glow = new T.Sprite(new T.SpriteMaterial({ map:glowTex, transparent:true, opacity:0, depthWrite:false, blending:T.AdditiveBlending }));
+    glow.position.set(v.x, y + 7, v.z); glow.scale.set(v.cr*5, v.cr*3.4, 1); glow.visible = false; scene.add(glow);
+    const en = TOUCH ? 16 : 36, embers = many(box(0.8,0.8,0.8), emberMat, en, v.x, y + 1, v.z);
+    const steam = (v.ends || []).map(e => many(box(1,1,1), steamMat, 9, e.x, 0.2, e.z));
+    return { v, smoke, glow, embers, steam, dark, pale, n, en, parts:[], t:k*7, ev:-1, next:R(8, 30) };
+  });
+})();
+function landFxTick(dt, glowK) {
+  const far = TOUCH ? 230 : 360;
+  for (const q of CONT_CULL) q.m.visible = Math.hypot(q.x - camPos.x, q.z - camPos.z) < far + q.r;
+  if (LAVA_TEX) { LAVA_TEX.offset.y = (LAVA_TEX.offset.y + dt*0.07) % 1; LAVA_TEX.offset.x = Math.sin(simT*0.4)*0.04; }
+  const col = new T.Color();
+  for (const f of VOLC_FX) {
+    const v = f.v, d = Math.hypot(v.x - camPos.x, v.z - camPos.z), on = d < 750;
+    f.smoke.visible = f.glow.visible = on;
+    for (const s of f.steam) s.visible = on && d < 450;
+    if (!on) { f.embers.visible = false; continue; }
+    f.t += dt;
+    const t = f.t, rise = v.h*0.55 + 22;
+    for (let i=0;i<f.n;i++) {
+      const ph = (t*0.05 + i/f.n) % 1, grow = Math.min(1, ph/0.08)*(ph > 0.72 ? (1 - ph)/0.28 : 1), s = v.cr*(0.32 + ph*0.85)*grow;
+      dummy.position.set(ph*ph*24 + Math.sin(t*0.5 + i*2.4)*(1 + ph*3), ph*rise, ph*ph*10 + Math.cos(t*0.45 + i*1.7)*(1 + ph*3));
+      dummy.rotation.set(i*1.3, i*2.1 + t*0.08, i*0.7); dummy.scale.set(s, s*0.8, s); dummy.updateMatrix();
+      f.smoke.setMatrixAt(i, dummy.matrix); f.smoke.setColorAt(i, col.copy(f.dark).lerp(f.pale, Math.min(1, ph*1.25)));
+    }
+    f.smoke.instanceMatrix.needsUpdate = true; f.smoke.instanceColor.needsUpdate = true;
+    f.glow.material.opacity = (glowK*0.62 + (f.ev >= 0 ? 0.16 : 0))*(0.85 + 0.15*Math.sin(t*3.1)); f.glow.visible = f.glow.material.opacity > 0.02;
+    for (const s of f.steam) {
+      for (let i=0;i<9;i++) {
+        const ph = (t*0.16 + i/9) % 1, sz = (0.6 + ph*2)*(1 - ph*ph);
+        dummy.position.set(Math.sin(i*2.4)*1.6 + ph*3, ph*7, Math.cos(i*2.4)*1.6 + ph*1.5); dummy.rotation.set(i, i*2 + t*0.3, 0); dummy.scale.setScalar(Math.max(0.01, sz)); dummy.updateMatrix();
+        s.setMatrixAt(i, dummy.matrix);
+      }
+      s.instanceMatrix.needsUpdate = true;
+    }
+    // извержение: раз в минуту-другую из кратера летят камни
+    if (f.ev < 0) {
+      if ((f.next -= dt) <= 0) {
+        f.ev = 0; f.parts = Array.from({ length:f.en }, () => ({ a:R(0, 6.283), h:R(1, 9), up:R(9, 22), w:R(0, 0.6), s:R(0.6, 1.8) }));
+        if (d < 320 && state === 'play') sfx('rumble');
+      }
+      f.embers.visible = false;
+    } else {
+      f.ev += dt; f.embers.visible = true;
+      for (let i=0;i<f.en;i++) {
+        const p = f.parts[i], tt = f.ev - p.w, yy = p.up*tt - 5.5*tt*tt;
+        dummy.position.set(Math.cos(p.a)*p.h*tt, yy, Math.sin(p.a)*p.h*tt); dummy.rotation.set(tt*3, p.a, tt*2); dummy.scale.setScalar(tt < 0 || yy < -5 ? 0.001 : p.s); dummy.updateMatrix();
+        f.embers.setMatrixAt(i, dummy.matrix);
+      }
+      f.embers.instanceMatrix.needsUpdate = true;
+      if (f.ev > 5) { f.ev = -1; f.next = R(30, 75); }
+    }
+  }
+}
 // места таблички и таверны у порта: считаем заранее, чтобы дома и деревья их не занимали
 function portSpots(p) {
   if (p._sp) return p._sp;
@@ -1677,7 +1994,7 @@ function nearPier(x,z,m) {
   const trunks=[], leaves=[], palmT=[], palmL=[], walls=[], roofs=[], rocks=[];
   const LEAF = ['#43a047','#388e3c','#4caf50','#2e7d32'], PALM_TINT = ['#ffffff','#e4f2dc','#f4f1d8','#d8ebd2'];
   for (let z=1;z<WS-1;z++) for (let x=1;x<WS-1;x++) {
-    const lv = land[LI(x,z)]; if (!lv) continue;
+    const lv = land[LI(x,z)]; if (!lv || cont[LI(x,z)]) continue;
     const y = topY(lv), rk = rocky[LI(x,z)], r = wrng();
     if (nearPier(x,z,2) || nearPortSpot(x, z, 3.4, 2.9)) continue;
     if (rk) { if (r < 0.12) rocks.push({ x:x+wrng()*0.4-0.2, y:y+0.18, z:z+wrng()*0.4-0.2, sx:0.6+wrng()*0.5, sy:0.4+wrng()*0.5, sz:0.6+wrng()*0.5, ry:wrng()*3, c:'#9e9a92' }); continue; }
@@ -1724,6 +2041,31 @@ function nearPier(x,z,m) {
   inst(D.house, lam(TX.plank, '#ffffff', { vertexColors:true }), walls);
   inst(D.roof, lam(null, '#ffffff', { vertexColors:true }), roofs);
   inst(D.rock, lam(TX.ground, '#ffffff', { vertexColors:true }), rocks);
+  // растительность материков: своя, участками поменьше, вдали не рисуется
+  {
+    const CR = mulberry32(99731), tr = [], cr = [], pn = [], pt = [], pf = [], rk = [];
+    const PINE = ['#2f6b34','#3a7a3a','#295c30','#44823c'];
+    const at = o => topY(land[LI(o.x, o.z)]);
+    for (const o of CONT_DECO.trees) { const y = at(o), h = 0.7 + CR()*0.7, k = 1.4 + CR()*1.2;
+      tr.push({ x:o.x, y:y+h/2, z:o.z, sy:h, c:'#6b4423' });
+      cr.push({ x:o.x, y:y+h+k*0.3, z:o.z, sx:k, sy:k*(0.8 + CR()*0.35), sz:k, ry:CR()*3, c:LEAF[Math.floor(CR()*4)] }); addLandObs(o.x, o.z, 0.3); }
+    for (const o of CONT_DECO.pines) { const k = 1 + CR()*1.1; pn.push({ x:o.x, y:at(o) + 0.25*k, z:o.z, sx:k, sy:k*(1.1 + CR()*0.5), sz:k, ry:CR()*3, c:PINE[Math.floor(CR()*4)] }); addLandObs(o.x, o.z, 0.35); }
+    for (const o of CONT_DECO.palms) { const y = at(o), h = 2.2 + CR()*1.3, lean = (CR()-0.5)*0.5;
+      pt.push({ x:o.x, y:y+h/2, z:o.z, sy:h, rz:lean, c:'#8d6e4e' });
+      const tx = o.x - Math.sin(lean)*h*0.5;
+      for (let k=0;k<5;k++) pf.push({ x:tx, y:y+h, z:o.z, ry:-k*1.2566 + CR()*0.3, rz:CR()*0.15 - 0.05, c:PALM_TINT[(k + Math.floor(CR()*4))%4] });
+      addLandObs(o.x, o.z, 0.25); }
+    for (const o of CONT_DECO.rocks) { const k = 0.8 + CR()*1.1; rk.push({ x:o.x, y:at(o) + 0.2, z:o.z, sx:k, sy:k*(0.5 + CR()*0.5), sz:k, ry:CR()*3, c:cont[LI(o.x,o.z)] >= CM.BASALT ? '#57504c' : '#99958c' }); addLandObs(o.x, o.z, 0.35); }
+    const g = v => { const k = Math.round(v*255).toString(16).padStart(2,'0'); return '#' + k + k + k; };
+    const trunkG = mergedBoxes([[0.32,1,0.32, g(1), 0,0,0]]);
+    const crownG = mergedBoxes([[0.92,0.7,0.92, g(0.94), 0,0,0], [0.6,0.45,0.6, g(1), 0.08,0.46,-0.05], [0.55,0.42,0.55, g(0.8), -0.32,-0.18,0.26]]);
+    const pineG = mergedBoxes([[0.22,0.5,0.22, '#b08a70', 0,-0.1,0], [1.1,0.34,1.1, g(0.76), 0,0.24,0], [0.82,0.34,0.82, g(0.88), 0,0.58,0], [0.55,0.34,0.55, g(0.95), 0,0.92,0], [0.28,0.4,0.28, g(1), 0,1.28,0]]);
+    const add = (geo, mat, items, cast) => { for (const m of inst(geo, mat, items, cast, 96) || []) CONT_CULL.push({ m, x:m.position.x, z:m.position.z, r:m.geometry.boundingSphere.radius }); };
+    const leafM = lam(TX.ground, '#ffffff', { vertexColors:true }), woodM = lam(TX.wood, '#ffffff', { vertexColors:true });
+    add(trunkG, woodM, tr, false); add(crownG, leafM, cr, true); add(pineG, leafM, pn, true);
+    add(D.palm, woodM, pt, true); add(D.frond, lam(null, '#ffffff', { vertexColors:true, side:T.DoubleSide }), pf, true);
+    add(D.rock, leafM, rk, true);
+  }
   // маяк на мысу Порт-Рояла
   {
     const is = ISL[0]; let best = null;
@@ -1920,6 +2262,7 @@ abyss.rotation.x = -Math.PI/2; abyss.position.set(WS/2, -4.8, WS/2); scene.add(a
 const shore = new Uint8Array(WS*WS);
 for (let z=0;z<WS;z++) for (let x=0;x<WS;x++) {      // от каждой клетки суши метим воду вокруг: быстро даже на большом мире
   if (!land[LI(x,z)]) continue;
+  if (x > 0 && z > 0 && x < WS-1 && z < WS-1 && land[LI(x-1,z)] && land[LI(x+1,z)] && land[LI(x,z-1)] && land[LI(x,z+1)]) continue;
   for (let dz=-3;dz<=3;dz++) for (let dx=-3;dx<=3;dx++) {
     const X = x+dx, Z = z+dz; if (!inW(X,Z) || land[LI(X,Z)]) continue;
     const v = 4 - Math.max(Math.abs(dx), Math.abs(dz)); if (v > shore[LI(X,Z)]) shore[LI(X,Z)] = v;
@@ -2045,6 +2388,7 @@ function applySky(dt = 0) {
     LIGHTHOUSE.bm.opacity = lampK*0.17; LIGHTHOUSE.beam.visible = lampK > 0.03;
     LIGHTHOUSE.beam.rotation.y += dt*0.7;
   }
+  landFxTick(dt, lampK);
 }
 let simT = 0;
 // по его слову 27.12: волны и пятна не несутся навстречу — фаза медленнее; в шторм поверх идёт длинная высокая зыбь
@@ -2210,6 +2554,7 @@ function applyZoomFade(dt, gunFp) {
   setFade(cloudMesh.material, lerp(0.55, 0.28, zoomFade));   // облака полупрозрачные всегда, вблизи ещё прозрачнее
   const sk = gunFp ? 0 : zoomFade;
   for (const pp of [shipParts, foeParts, allyParts]) if (pp && pp.sailMat) setFade(pp.sailMat, lerp(1, 0.42, sk));
+  for (const m of PIR.mats) setFade(m, lerp(1, 0.42, sk));
   if (typeof mastSailMat !== 'undefined' && mastSailMat) setFade(mastSailMat, lerp(1, 0.42, sk));
 }
 
@@ -3870,19 +4215,30 @@ const mm = $('minimap'), mg = mm.getContext('2d');
 $('minimap').addEventListener('click', e => { e.stopPropagation(); toggleBigMap(); });
 $('mapBtn').addEventListener('click', e => { e.stopPropagation(); toggleBigMap(); });
 $('bigMap').addEventListener('click', () => toggleBigMap(false));
+function paintCont(g, size) {
+  const img = g.createImageData(size, size), d = img.data, k = WS/size, sea = [59,143,214];
+  const rgb = CONT_COL.map(c => c && [1,3,5].map(i => parseInt(c[0].slice(i,i+2),16)));
+  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
+    const m = cont[LI((x + 0.5)*k|0, (y + 0.5)*k|0)], c = m ? rgb[m] : sea, p = (y*size + x)*4;
+    d[p]=c[0]; d[p+1]=c[1]; d[p+2]=c[2]; d[p+3]=255;
+  }
+  g.putImageData(img, 0, 0);
+}
+function volcMark(g, x, y) { g.fillStyle = '#d8351c'; g.beginPath(); g.moveTo(x, y-6); g.lineTo(x+6, y+4); g.lineTo(x-6, y+4); g.fill(); }
 // мини-карта показывает не весь мир, а округу корабля: MINI_VIEW клеток вокруг
 const MB = 1024, MINI_VIEW = 420;
 const mapBase = document.createElement('canvas'); mapBase.width = mapBase.height = MB;
 {
   const g = mapBase.getContext('2d'), s = MB/WS, st = Math.max(1, Math.floor(WS/MB));
-  g.fillStyle = '#3b8fd6'; g.fillRect(0,0,MB,MB);
+  paintCont(g, MB);
   for (let z=0;z<WS;z+=st) for (let x=0;x<WS;x+=st) {
-    let lv = 0; for (let dz=0; dz<st; dz++) for (let dx=0; dx<st; dx++) { const v = land[LI(x+dx, z+dz)] || 0; if (v > lv) lv = v; }
+    let lv = 0; for (let dz=0; dz<st; dz++) for (let dx=0; dx<st; dx++) { const j = LI(x+dx, z+dz), v = cont[j] ? 0 : land[j] || 0; if (v > lv) lv = v; }
     if (!lv) continue;
     g.fillStyle = rocky[LI(x,z)] ? '#9e9a92' : lv === 1 ? '#ecd391' : lv >= 6 ? '#b9b5aa' : '#7cb342';
     g.fillRect(Math.floor(x*s), Math.floor(z*s), Math.ceil(st*s), Math.ceil(st*s));
   }
   for (const p of PORTS) { const e = p.local(PIER.L, 0); line(g, p.o.x*s, p.o.z*s, e.x*s, e.z*s, '#6b4423', 2); }
+  for (const v of VOLC) volcMark(g, v.x*s, v.z*s);
 }
 // кусок большой картинки мира (sz пикселей на весь мир) — в окно out×out вокруг (ox, oz), за краем мира — море
 function blitWorld(g, img, sz, ox, oz, view, out) {
@@ -3912,13 +4268,14 @@ const BIG = 384;
 const bigBase = document.createElement('canvas'); bigBase.width = bigBase.height = BIG;
 {
   const g = bigBase.getContext('2d'), s = BIG/WS;
-  g.fillStyle = '#3b8fd6'; g.fillRect(0,0,BIG,BIG);
+  paintCont(g, BIG);
   for (let z=0;z<WS;z++) for (let x=0;x<WS;x++) {
-    const lv = land[LI(x,z)]; if (!lv) continue;
+    const lv = land[LI(x,z)]; if (!lv || cont[LI(x,z)]) continue;
     g.fillStyle = rocky[LI(x,z)] ? '#9e9a92' : lv === 1 ? '#ecd391' : lv >= 6 ? '#b9b5aa' : lv >= 4 ? '#5f9a35' : '#7cb342';
     g.fillRect(Math.floor(x*s), Math.floor(z*s), Math.ceil(s), Math.ceil(s));
   }
   for (const p of PORTS) { const e = p.local(PIER.L, 0); line(g, p.o.x*s, p.o.z*s, e.x*s, e.z*s, '#6b4423', 2); }
+  for (const v of VOLC) volcMark(g, v.x*s, v.z*s);
 }
 function toggleBigMap(on = !bigMapOn) {
   if (on && isMenuState()) return;
@@ -4071,6 +4428,7 @@ function sfx(type) {
   else if (type === 'gull') { osc('sawtooth', 1500, 950, 0.28, 0.035); }
   else if (type === 'blow') noise('lowpass', 500, 1.4, 0.25);
   else if (type === 'thunder') noise('lowpass', 140, 2.4, 0.9);
+  else if (type === 'rumble') noise('lowpass', 85, 2.8, 0.7);
   else if (type === 'crack') noise('highpass', 1400, 0.22, 0.5);
 }
 function updateAudio() {
@@ -5710,6 +6068,174 @@ function playerSailHit() { ship.sail = Math.max(0, ship.sail - 8); toast('Ядр
 // ---------- Пиратский корабль ----------
 const foeG = new T.Group(); foeG.rotation.order = 'YXZ'; foeG.scale.setScalar(SHIP_K); scene.add(foeG); foeG.visible = false;    // все корабли одного размера со своим
 const foeParts = buildShipModel(foeG, { player:false, pal:PAL_FOE, tint:'#8d8580', sail:'#8f8a84', flag:TX.flagRed, guns:[[1,-1.2],[1,GUN_Z],[-1,-1.2],[-1,GUN_Z]] });
+// ---------- Наряд пиратского корабля: чёрные паруса с черепами, флаги с косым крестом, рёбра по борту, красная корма, люди на палубе ----------
+const PIR = (() => {
+  // рисуем сами, пиксель за пикселем
+  const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+    const t = new T.CanvasTexture(c); t.magFilter = T.NearestFilter; t.minFilter = T.LinearFilter; t.generateMipmaps = false; return t; };
+  const SKULL = [
+    '.......wwwwwwww.......',
+    '.....wwwwwwwwwwww.....',
+    '....wwwwwwwwwwwwww....',
+    '....wwwwwwwwwwwwww....',
+    '....wwwwwwwwwwwwww....',
+    '....ww...wwww...ww....',
+    '....ww...wwww...ww....',
+    '....ww...wwww...ww....',
+    '....wwwwwww..wwwww....',
+    '.....wwwww....wwww....',
+    '......wwwwwwwwww......',
+    '.......w.ww.ww.w......',
+    '.......wwwwwwwww......',
+  ];
+  const BONES = [
+    'ww..................ww',
+    'www................www',
+    '.wwww............wwww.',
+    '...wwww........wwww...',
+    '.....wwww....wwww.....',
+    '.......wwwwwwww.......',
+    '.......wwwwwwww.......',
+    '.....wwww....wwww.....',
+    '...wwww........wwww...',
+    '.wwww............wwww.',
+    'www................www',
+    'ww..................ww',
+  ];
+  const bitmap = (g, rows, x, y, col, k=1) => { g.fillStyle = col; rows.forEach((r, j) => { for (let i=0;i<r.length;i++) if (r[i] === 'w') g.fillRect(x + i*k, y + j*k, k, k); }); };
+  const sailTex = (w, h, skull) => canvasTex(w, h, g => {
+    let n = 7; const rn = () => (n = (n*16807) % 2147483647)/2147483647;
+    g.fillStyle = '#1c1a1f'; g.fillRect(0, 0, w, h);
+    for (let y=0;y<h;y++) for (let x=0;x<w;x++) if (rn() < 0.16) { g.fillStyle = rn() < 0.5 ? '#25232a' : '#141217'; g.fillRect(x, y, 1, 1); }
+    const sw = Math.max(3, Math.round(w*0.065));
+    for (const u of [0.13, 0.87]) { g.fillStyle = '#e4d3a6'; g.fillRect(Math.round(w*u - sw/2), 0, sw, h); g.fillStyle = '#c9b584'; g.fillRect(Math.round(w*u + sw/2) - 1, 0, 1, h); }
+    for (let x=0;x<w;x+=6) { g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(x, 0, 1, h); }
+    if (skull) { const k = Math.max(1, Math.floor(Math.min(w*0.62/22, h*0.8/22))), x = Math.round(w/2 - 11*k), y = Math.round(h*0.5 - 12*k);
+      bitmap(g, BONES, x, y + 10*k, '#d9d0bb', k); bitmap(g, SKULL, x, y, '#f1ead8', k); }
+    g.fillStyle = '#4a3b28'; g.fillRect(0, 0, w, 2); g.fillRect(0, h-1, w, 1); g.fillRect(0, 0, 1, h); g.fillRect(w-1, 0, 1, h);
+  });
+  const saltire = canvasTex(24, 16, g => {
+    g.fillStyle = '#f2efe6'; g.fillRect(0, 0, 24, 16); g.fillStyle = '#b3232a';
+    for (let x=1;x<23;x++) { const y = Math.round((x - 1)/21*12); g.fillRect(x, 1 + y, 2, 2); g.fillRect(x, 13 - y, 2, 2); }
+    g.fillStyle = '#cfc8b8'; g.fillRect(0, 0, 24, 1); g.fillRect(0, 15, 24, 1);
+  });
+  const emblem = canvasTex(28, 26, g => { g.fillStyle = '#8f1d1d'; g.fillRect(0, 0, 28, 26); bitmap(g, BONES, 3, 12, '#d9b25a'); bitmap(g, SKULL, 3, 3, '#f1e2b8'); });
+
+  const root = new T.Group(); root.visible = false; foeG.add(root);
+  const yardRoot = new T.Group(); yardRoot.visible = false; foeParts.yard.add(yardRoot);
+  const MZ = HD ? HD.B.MZ : 0.5, YZ = HD ? HD.B.YZ : 0.77, shadow = () => S.quality > 0;
+  const mats = [];
+  const sailM = tex => { const m = new T.MeshLambertMaterial({ map:tex, side:T.DoubleSide, emissive:'#0d0c10' }); mats.push(m); return m; };
+  // прямой парус: те же обводы, что у обычного, чтобы убирался к рее и надувался так же
+  const square = (s, mat) => {
+    const NU = 14, NV = 10, pos = [], uv = [], ind = [];
+    for (let j=0;j<=NV;j++) for (let i=0;i<=NU;i++) {
+      const u = i/NU*2 - 1, vv = j/NV, hw = s.wTop + (s.wBot - s.wTop)*vv, foot = s.bot + s.roach*(1 - u*u);
+      const y = s.top - (s.top - foot)*vv;
+      pos.push(u*hw, y - s.top, s.belly*(1 - u*u)*Math.sin(Math.min(1, vv)*Math.PI*0.75));
+      uv.push(i/NU, 1 - vv);
+    }
+    for (let j=0;j<NV;j++) for (let i=0;i<NU;i++) { const a = j*(NU+1) + i; ind.push(a, a+NU+1, a+1, a+1, a+NU+1, a+NU+2); }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); geo.setIndex(ind); geo.computeVertexNormals();
+    const m = new T.Group(); m.position.set(0, s.top, YZ + 0.16 - MZ); yardRoot.add(m);
+    const mesh = new T.Mesh(geo, mat); mesh.castShadow = shadow(); m.add(mesh);
+    return { m, hd:true, belly:s.belly };
+  };
+  const sails = [
+    square({ top:5.34, bot:1.55, wTop:3.35, wBot:3.45, belly:0.82, roach:0.3 }, sailM(sailTex(72, 44, true))),
+    square({ top:8.74, bot:5.55, wTop:2.5, wBot:3.25, belly:0.62, roach:0.14 }, sailM(sailTex(64, 36, true))),
+    square({ top:11.15, bot:9.05, wTop:1.6, wBot:2.35, belly:0.42, roach:0.08 }, sailM(sailTex(44, 22, false))),
+  ];
+  // стеньга повыше и рей под третий ярус
+  const wood = lam(TX.wood, '#ffffff', { vertexColors:true });
+  const addMerged = (parent, list, mat) => { const m = new T.Mesh(mergedBoxes(list), mat); m.castShadow = shadow(); m.receiveShadow = true; parent.add(m); return m; };
+  addMerged(yardRoot, [[3.5,0.14,0.14, '#4a3524', 0,11.2,YZ - MZ]], wood);
+  const top = addMerged(root, [[0.16,2.5,0.16, '#4a3524', 0,11.3,MZ]], wood);
+  // длинный бушприт и два косых паруса
+  const spar = (a, b, th, col) => { const dx = b[0]-a[0], dy = b[1]-a[1], dz = b[2]-a[2], L = Math.hypot(dx,dy,dz);
+    return [th, th, L, col, (a[0]+b[0])/2, (a[1]+b[1])/2, (a[2]+b[2])/2, -Math.atan2(dy, dz), 0, 0]; };
+  const BOW = [0, 1.9, 9.45], TIP = [0, 3.0, 12.4];
+  addMerged(root, [spar(BOW, TIP, 0.16, '#4a3524'), spar(TIP, [0, 12.4, MZ], 0.03, '#b89a66'), spar(TIP, [0, 0.3, 6.2], 0.03, '#b89a66'), spar([0, 7.2, MZ + 0.2], BOW, 0.03, '#b89a66')], wood);
+  const jib = new T.Group(); jib.visible = false; foeG.add(jib);
+  const jibMat = sailM(sailTex(32, 32, false));
+  const tri = (a, b, c, bulge) => {
+    const N = 7, pos = [], uv = [], ind = [], idx = [];
+    for (let i=0;i<=N;i++) { idx.push([]); for (let j=0;j<=N-i;j++) {
+      const p = i/N, q = j/N, r = 1 - p - q;
+      idx[i].push(pos.length/3);
+      pos.push(bulge*Math.pow(Math.max(0, 27*p*q*r), 0.6), a[1]*r + b[1]*p + c[1]*q, a[2]*r + b[2]*p + c[2]*q); uv.push(0.06 + q*0.9, p);
+    } }
+    for (let i=0;i<N;i++) for (let j=0;j<N-i;j++) { ind.push(idx[i][j], idx[i+1][j], idx[i][j+1]); if (j < N-i-1) ind.push(idx[i+1][j], idx[i+1][j+1], idx[i][j+1]); }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); geo.setIndex(ind); geo.computeVertexNormals();
+    const m = new T.Mesh(geo, jibMat); m.castShadow = shadow(); jib.add(m);
+  };
+  tri([0, 2.15, 9.2], [0, 6.0, 3.0], [0, 1.85, 5.9], -0.5);
+  tri([0, 3.0, 12.2], [0, 9.9, 2.7], [0, 2.9, 7.6], -0.55);
+
+  // корпус: светлые рёбра по борту, красная корма с золотом, череп на носу
+  const W = z => (typeof SHIPHD !== 'undefined' && SHIPHD.W) ? SHIPHD.W(z) : 2.2;
+  const deco = [];
+  for (const s of [-1, 1]) {
+    for (let z = -3.6; z <= 4.4; z += 0.8) deco.push([0.1, 1.08, 0.16, '#d8c290', s*(W(z) + 0.05), 0.52, z], [0.16, 0.12, 0.24, '#b08d4a', s*(W(z) + 0.06), 1.06, z]);
+    for (let z = -5.9; z < -3.9; z += 0.5) deco.push([0.08, 0.86, 0.52, '#9b2222', s*(W(z) + 0.05), 0.78, z], [0.1, 0.1, 0.52, '#d9b25a', s*(W(z) + 0.07), 1.24, z], [0.1, 0.08, 0.52, '#d9b25a', s*(W(z) + 0.07), 0.34, z]);
+    for (let z = -3.9; z < 5.2; z += 0.6) deco.push([0.07, 0.09, 0.62, '#b08d4a', s*(W(z) + 0.05), 1.14, z, 0, s*Math.atan2(W(z - 0.3) - W(z + 0.3), 0.6), 0]);
+  }
+  const sw = W(-6.05)*2 + 0.1;
+  deco.push([sw, 1.5, 0.1, '#8f1d1d', 0, 0.9, -6.22], [sw + 0.1, 0.14, 0.16, '#d9b25a', 0, 1.68, -6.22], [sw + 0.1, 0.12, 0.16, '#d9b25a', 0, 0.14, -6.22]);
+  for (const x of [-sw/2, -sw/4, sw/4, sw/2]) deco.push([0.12, 1.5, 0.14, '#d9b25a', x, 0.9, -6.24]);
+  deco.push([0.5,0.46,0.36, '#efe6d0', 0,0.95,6.75], [0.3,0.2,0.3, '#d8ceb4', 0,0.66,6.8], [0.12,0.12,0.04, '#17130f', -0.12,0.98,6.94], [0.12,0.12,0.04, '#17130f', 0.12,0.98,6.94]);
+  addMerged(root, deco, lam(null, '#ffffff', { vertexColors:true }));
+  { const m = new T.Mesh(new T.PlaneGeometry(0.9, 0.84), new T.MeshLambertMaterial({ map:emblem })); m.position.set(0, 0.92, -6.34); m.rotation.y = Math.PI; root.add(m); }
+
+  // флаги с красным косым крестом: на реях, на бушприте и большой на корме
+  const flagM = new T.MeshLambertMaterial({ map:saltire, side:T.DoubleSide, emissive:'#241f1a' });
+  const flags = [];
+  const flagAt = (parent, x, y, z, w, h) => { const geo = new T.PlaneGeometry(w, h); geo.translate(w/2, 0, 0); const m = new T.Mesh(geo, flagM); m.position.set(x, y, z); parent.add(m); flags.push(m); return m; };
+  flagAt(yardRoot, -1.72, 11.65, YZ - MZ, 0.85, 0.55); flagAt(yardRoot, 1.72, 11.65, YZ - MZ, 0.85, 0.55);
+  flagAt(root, TIP[0], TIP[1] + 0.35, TIP[2], 0.7, 0.45);
+  flagAt(root, 0, 3.75, -6.35, 1.9, 1.25);
+  addMerged(root, [[0.1,2.6,0.1, '#4a3524', 0,3.1,-6.35], [0.06,0.8,0.06, '#4a3524', -1.72,11.55,YZ], [0.06,0.8,0.06, '#4a3524', 1.72,11.55,YZ], [0.06,0.4,0.06, '#4a3524', 0,3.2,12.4]], wood);
+
+  // команда на палубе: одна сетка на всех
+  const men = [], SKIN = ['#d9a577','#b97f55','#8a5a3a'], SHIRT = ['#8f2a22','#d9d0bb','#2f4a6b','#3c5a38','#5a3a22'], HAT = ['#1a171a','#a32620','#27424f'];
+  const SPOTS = [[-1.2,-4.6],[0.9,-4.9],[1.4,-2.7],[-1.5,-2.2],[-1.1,0.9],[1.3,1.4],[-0.6,2.9],[1.2,3.3],[0.3,-3.6],[-0.9,4.3]];
+  SPOTS.forEach(([x, z], i) => {
+    const y = deckY(z), a = i*2.4, c = Math.cos(a), sn = Math.sin(a);
+    const part = (w,h,d,col,ox,oy,oz) => men.push([w,h,d,col, x + ox*c + oz*sn, y + oy, z - ox*sn + oz*c, 0, a, 0]);
+    part(0.14,0.42,0.16,'#2b2622',-0.1,0.21,0); part(0.14,0.42,0.16,'#2b2622',0.1,0.21,0);
+    part(0.4,0.46,0.24,SHIRT[i%5],0,0.65,0); part(0.1,0.42,0.12,SHIRT[i%5],-0.27,0.66,0); part(0.1,0.42,0.12,SHIRT[i%5],0.27,0.66,0);
+    part(0.28,0.26,0.26,SKIN[i%3],0,1.02,0); part(0.34,0.1,0.32,HAT[i%3],0,1.19,0); part(0.42,0.04,0.06,'#d9b25a',0,0.46,0.12);
+    if (i%3 === 0) part(0.04,0.5,0.06,'#c9ced6',0.34,0.72,0.14);
+  });
+  const crewMesh = addMerged(root, men, lam(null, '#ffffff', { vertexColors:true }));
+
+  let seen = false, on = false;
+  const plain = { sails:foeParts.sails, jib:foeParts.jib, flagY:foeParts.flag.position.y, flagMap:null };
+  function update() {
+    if (foe.on && (foeParts.flag.visible || foe.known)) seen = true;
+    else if (!foe.on || (foe.state !== 'captured' && foe.state !== 'sinking')) seen = false;      // новый незнакомец — паруса обычные
+    const want = foe.on && foe.kind === 'pirate' && seen;
+    if (want !== on) {
+      on = want;
+      root.visible = yardRoot.visible = want; jib.visible = want;
+      for (const s of plain.sails) s.m.visible = !want;
+      if (plain.jib) plain.jib.visible = !want;
+      foeParts.sails = want ? sails : plain.sails; foeParts.jib = want ? jib : plain.jib;
+      foeParts.flag.position.y = want ? 12.75 : plain.flagY;
+    }
+    if (!on) return;
+    if (foeParts.flag.material.map !== saltire) { foeParts.flag.material.map = saltire; foeParts.flag.material.needsUpdate = true; }
+    const tier = foeTier(), k = lerp(0.55, 1, clamp(foe.sail/100, 0, 1))*(tier === 0 ? 1.25 : 1);
+    for (const m of mats) m.color.setScalar(Math.min(1.25, k));
+    sails[2].skip = tier === 0;
+    if (foeParts.hullMat) foeParts.hullMat.color.set(tier === 0 ? '#8a7a6c' : '#5e5450');
+    top.visible = true;
+    crewMesh.visible = !crew.onFoe && foe.state !== 'grappled' && foe.state !== 'captured' && !(foe.state === 'sinking' && foe.sink > 4);
+    const ry = foeParts.flag.rotation.y;
+    flags.forEach((f, i) => f.rotation.y = ry + Math.sin(simT*5 + i*1.7)*0.16);
+  }
+  return { update, mats, sails };
+})();
 const foeGuns = foeParts.guns.map(() => ({ recoil:0, elev:0.3, rust:0.5, broken:false }));
 const foe = { on:false, x:0, z:0, psi:0, vx:0, vz:0, hull:100, sail:100, state:'hunt', reload:[0,0], sink:0, heel:0, roll:0, pitch:0,
   area:1, yard:0, desPsi:0, tgtSpd:0, stuck:0, F:{ x:0, z:0 }, salvo:[], portWarn:0 };
@@ -6177,7 +6703,9 @@ function updateFoeVisual(dt) {
   foe.yard += (clamp(angDiff(foe.psi, wind.th)*0.55, -1, 1) - foe.yard)*k;
   foeParts.yard.rotation.y = -foe.yard;
   { const t = foeParts.sailTint || 1; foeParts.sailMat.color.setRGB(Math.min(1, t*lerp(0.32, 0.56, foe.sail/100)), Math.min(1, t*lerp(0.3, 0.54, foe.sail/100)), Math.min(1, t*lerp(0.28, 0.52, foe.sail/100))); }
+  PIR.update();
   billow(foeParts.sails, foe.area, 0.55*wind.str, foeParts.jib);
+  if (PIR.sails[2].skip) PIR.sails[2].m.visible = false;
   foeParts.flag.rotation.y = foe.yard;
   foeGuns.forEach(g => g.recoil = Math.max(0, g.recoil - dt*1.6));
   gunVisual(foeParts.guns, foeGuns);
@@ -9411,6 +9939,7 @@ function loadGame() {
     if (sh.letters) { ship.letters.eng = !!sh.letters.eng; ship.letters.spa = !!sh.letters.spa; }
     ship.flag = FLAG_NAME[sh.flag] && flagsOwned().includes(sh.flag) ? sh.flag : 'trade';
     fixCargoCells(); ship.cargo = ship.cargo.slice(0, cap()); updateCrates();
+    if (HULL_PTS.some(hp => { const w = shipLocal({ r:hp[0], f:hp[1] }); return lvlAt(w.x, w.z) > 0; })) { const sp = seaSpot(ship.x, ship.z, 8, 420, ship.x, ship.z); if (sp) { ship.x = sp.x; ship.z = sp.z; } }
     ship.jobs = Array.isArray(sh.jobs) ? sh.jobs.filter(j => j && JOB_KINDS.includes(j.kind)).slice(0, JOB_MAX) : [];
     ship.maps = Array.isArray(sh.maps) ? sh.maps.filter(m => m && isFinite(m.x) && isFinite(m.z)).slice(0, 12) : [];
     if (sc !== 1) {
@@ -11314,7 +11843,7 @@ function detailPatch(mat, kind) {
 const skip = new Set();
 
   function patchScene() {
-    const sailMats = new Set([shipParts.sailMat, foeParts && foeParts.sailMat, allyParts && allyParts.sailMat, typeof mastSailMat !== 'undefined' ? mastSailMat : null]);
+    const sailMats = new Set([shipParts.sailMat, foeParts && foeParts.sailMat, allyParts && allyParts.sailMat, typeof mastSailMat !== 'undefined' ? mastSailMat : null, ...PIR.mats]);
     scene.traverse(o => {
       if (!o.isMesh || skip.has(o) || o === water || o === hwMesh || o === farSea || o === abyss) return;      // у старой воды свои шейдеры, не трогаем
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) detailPatch(m, sailMats.has(m) ? 1 : ((m === PPL_MAT || m === PEOPLE_MAT) ? 2 : 0));
