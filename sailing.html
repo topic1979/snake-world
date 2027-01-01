@@ -1199,8 +1199,9 @@ const S = Object.assign({ cam:'iso', mode:'arcade', assist:2, quality: TOUCH ? 0
 const saveSettings = () => { try { localStorage.setItem('voxSailSettings', JSON.stringify(S)); } catch (e) {} };
 if (!S.capSeen) { S.capSeen = 1; if (!TOUCH) S.cam = 'helm'; saveSettings(); }      // по его слову 01.01: вид с кормы, как в «Череп и кости»; на телефоне — по кнопке камеры, чтобы не тормозило
 const OPTS = [
-  { k:'mode', label:'РЕЖИМ', vals:['arcade','captain'], names:['АРКАДА','КАПИТАН'],
-    desc:['Для новичков. Корабль быстрее и послушнее руля, удары о берег и причал почти не ломают корпус, парус не рвётся, канаты крепче, припасы тратятся медленнее. Рея по умолчанию поворачивается сама. В команде режим выбирает капитан.',
+  { k:'mode', label:'РЕЖИМ', vals:['full','arcade','captain'], names:['АРКАДА','ПОЛУАРКАДА','КАПИТАН'],
+    desc:['Просто плавай и собирай. Пушки сами целятся, стреляют и перезаряжаются, пока есть заряды: подставляй врагу борт. Воду и пробоины команда убирает сама.',
+          'Пушки чистишь и заряжаешь сам или нанимаешь канонира-бота на каждую (клавиша R). Корабль быстрее и послушнее руля, удары о берег и причал почти не ломают корпус, парус не рвётся, канаты крепче, припасы тратятся медленнее. Рея по умолчанию поворачивается сама. В команде режим выбирает капитан.',
           'Полная физика, как в жизни: ход и поворот без поблажек, удары ломают корпус, шквал рвёт парус, канаты лопаются. Рея по умолчанию только на брасах, без подсказок. В команде режим выбирает капитан.'] },
   { k:'cam', label:'КАМЕРА', vals:['helm','iso','chase','third'], names:['КАПИТАНСКАЯ','ИЗОМЕТРИЯ','ЗА КОРМОЙ','СО СПИНЫ'],
     desc:['Вид с кормы вдоль палубы: корабль крупный, парус над головой. X — сразу за штурвал: ↑ ↓ паруса, ← → руль.',
@@ -1226,25 +1227,28 @@ const OPTS = [
 if (S.touch !== 'btn') S.touch = 'stick';
 if (!['old','lite','full'].includes(S.gfx)) S.gfx = TOUCH ? 'lite' : 'full';       // телефон и планшет — лёгкая, компьютер — полная
 if (![0,1,2].includes(S.assist)) S.assist = 1;
-if (S.mode !== 'captain') S.mode = 'arcade';
+if (S.mode !== 'captain' && S.mode !== 'full') S.mode = 'arcade';
 // Режим управления. Аркада прощает ошибки и идёт быстрее, капитан — полная физика.
 // spd — тяга паруса, turn — сила руля, dmg — урон от ударов, bump — с какой скорости удар ломает корпус,
 // tough — запас паруса при шквале, rope — прочность каната, sup — расход припасов и рост цинги, leak — течь из пробоин
 const MODE_P = {
+  full:    { spd:1.2, turn:1.35, dmg:0.3,  bump:1.5, tough:1.8, rope:1.6, sup:0.3, leak:0.4 },
   arcade:  { spd:1.2, turn:1.35, dmg:0.35, bump:1.5, tough:1.6, rope:1.6, sup:0.6, leak:0.6 },
   captain: { spd:1,   turn:1,    dmg:1,    bump:1,   tough:1,   rope:1,   sup:1,   leak:1 },
 };
-const MODE_NAME = { arcade:'АРКАДА', captain:'КАПИТАН' };
-const MODE_ASSIST = { arcade:2, captain:0 };       // какая рея ставится при смене режима
+const MODE_NAME = { full:'АРКАДА', arcade:'ПОЛУАРКАДА', captain:'КАПИТАН' };
+const MODE_ASSIST = { full:2, arcade:2, captain:0 };       // какая рея ставится при смене режима
 // в команде режим и авторею решает капитан (он считает физику), гость берёт их из снимка
-const shipMode = () => net.client ? (net.hostMode || 'arcade') : S.mode;
-const MP = () => MODE_P[shipMode()] || MODE_P.arcade;
+const shipMode = () => net.client ? (net.hostMode || 'arcade') : S.mode === 'captain' ? 'captain' : 'arcade';
+const autoGuns = () => net.client ? !!net.hostFull : S.mode === 'full';
+const modeKey = () => autoGuns() ? 'full' : shipMode();
+const MP = () => MODE_P[modeKey()] || MODE_P.arcade;
 const autoTrim = () => net.client ? !!net.hostTrim : S.assist === 2;
 const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-48';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-49';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -3179,7 +3183,7 @@ function resetGame() {
   Object.assign(ship, { x:c.x, z:c.z, psi:p.ang, u:0, v:0, r:0, rudder:0, yard:0, area:0, areaT:0, hull:100, sail:100,
     heel:0, roll:0, pitch:0, y:0, cargo:[], sinking:0, thrust:0, F:{Ff:0,Fr:0,pn:0}, winch:false, water:0, ammo:10, sinkMsg:'', morale:60,
     voyFrom:-1, food:20, fresh:20, limes:4, planks:4, lines:2, ropeWear:[0,0], reef:0, canvas:2, tallow:2, powderDamp:0, fish:0, hot:0, bandages:3, rods:1, gunParts:0, pierTouch:-9, scrapeT:-9, surgeWarn:-99, scurvy:0, starve:0, seaT:0, supWarn:{},
-    rep:{ eng:10, spa:0, fra:0, brd:0 }, flag:'trade', letters:{ eng:false, spa:false }, up:{ guns:1, hull:1, sail:1, hold:1, crane:1, ram:1 }, cls:1, sold:0,
+    rep:{ eng:10, spa:0, fra:0, brd:0 }, flag:'trade', letters:{ eng:false, spa:false }, up:{ guns:1, hull:1, sail:1, hold:1, crane:1, ram:1, ammo:1 }, cls:1, sold:0,
     jobs:[], maps:[], stats:{ jobs:0, chests:0 }, anchor:false, anchorDown:false, shore:null });
   applyFlag(); applyUpgrades();
   STATIONS.forEach(s => s.by = null);
@@ -3887,6 +3891,11 @@ const UPG = [
   { k:'crane', name:'ПОРТОВЫЙ КРАН', cost:[0, 120], lv:['РУКАМИ', 'КРАН'], unlock:10,
     desc:['', 'договор с портами: кран сам грузит и выгружает ящики во всех портах (кнопки КУПИТЬ и ПРОДАТЬ, G)'] },
 ];
+UPG.push({ k:'ammo', name:'ПОРОХОВОЙ ПОГРЕБ', cost:[0, 90, 180, 300], lv:['30 ЗАРЯДОВ', '50 ЗАРЯДОВ', '80 ЗАРЯДОВ', '120 ЗАРЯДОВ'],
+  desc:['', 'погреб на 50 зарядов, в порту грузят сразу по 20', 'погреб на 80 зарядов', 'погреб на 120 зарядов'] });
+const AMMO_CAPS = [30, 50, 80, 120];
+const ammoMax = () => AMMO_CAPS[((ship.up && ship.up.ammo) || 1) - 1] || 30;
+const ammoPack = () => Math.max(0, Math.min(ammoMax() > 30 ? 20 : 6, ammoMax() - ship.ammo));
 const CRANE_SOLD = 10;                     // кран открывается, когда руками продано столько ящиков
 const upgCost = (u, p) => Math.round(u.cost[ship.up[u.k]] * (p ? buyK(p) : 1));
 function applyUpgrades() {
@@ -3942,10 +3951,11 @@ function portAmmo() {
   if (net.client) { netEv({ k:'port', a:'ammo' }); return; }
   const ms = mooredState(); if (!ms.ok) return;
   { const why = portWelcome(ms.p); if (why) { toast(why, 'bad', 2400); return; } }
-  if (ship.ammo >= 30) { toast('Крюйт-камера полна: 30 зарядов', 'warn', 1800); return; }
-  if (gold < 12) { toast('Порох и ядра стоят 12 золота, не хватает', 'bad', 2000); return; }
-  ship.powderDamp = (ship.powderDamp || 0)*ship.ammo/(ship.ammo + 6);
-  gold -= 12; ship.ammo = Math.min(30, ship.ammo + 6); floatText('−12 ЗОЛОТА', '#ff8a8a'); toast('Куплено 6 зарядов: порох и ядра', 'good', 1800); sfx('clunk');
+  if (ship.ammo >= ammoMax()) { toast('Крюйт-камера полна: ' + ammoMax() + ' зарядов. Больше влезет после улучшения на верфи', 'warn', 2600); return; }
+  const n = Math.min(ammoPack(), Math.floor(gold/2));
+  if (n < 1) { toast('Порох и ядра стоят 2 золота за заряд, не хватает', 'bad', 2000); return; }
+  ship.powderDamp = (ship.powderDamp || 0)*ship.ammo/(ship.ammo + n);
+  gold -= n*2; ship.ammo += n; floatText('−' + n*2 + ' ЗОЛОТА', '#ff8a8a'); toast('Куплено зарядов: ' + n + ', всего ' + ship.ammo + ' из ' + ammoMax(), 'good', 1800); sfx('clunk');
 }
 
 // ---------- Кран ----------
@@ -4060,7 +4070,7 @@ function tutTargets() {
   if (tut === 4) return ['mast'];
   if (tut === 6) return !ropes[0] ? ['bow'] : !ropes[1] ? ['stern'] : ['capstan'];
   const t = [];
-  if (foe.on && foe.hostile && foe.state === 'hunt' && !crew.st) t.push('gunL', 'gunR', ...(ship.up.guns > 1 ? ['gunL2', 'gunR2'] : []));
+  if (foe.on && foe.hostile && foe.state === 'hunt' && !crew.st && !autoGuns()) t.push('gunL', 'gunR', ...(ship.up.guns > 1 ? ['gunL2', 'gunR2'] : []));
   if (ship.water > 15) t.push('pump');
   return t;
 }
@@ -4126,10 +4136,10 @@ function setBar(id, frac, center=false, color=null) {
 function updateModeTag() {
   const el = $('modeTag'); if (!el) return;
   const m = shipMode(), tr = autoTrim();
-  const t = MODE_NAME[m] + (tr ? ' · РЕЯ САМА' : '');
+  const t = MODE_NAME[modeKey()] + (tr ? ' · РЕЯ САМА' : '');
   if (el.textContent !== t) el.textContent = t;
   el.classList.toggle('cap', m === 'captain');
-  const ms = 'НАСТРОЙКИ · ' + MODE_NAME[m]; if ($('mSettings').textContent !== ms) $('mSettings').textContent = ms;
+  const ms = 'НАСТРОЙКИ · ' + MODE_NAME[modeKey()]; if ($('mSettings').textContent !== ms) $('mSettings').textContent = ms;
 }
 function updateHud() {
   updateModeTag(); updateDockBtn();
@@ -4245,12 +4255,12 @@ function updatePortPanel() {
   if (ln) { $('pLetter').textContent = ship.letters[ln] ? (ship.flag === ln ? 'ГРАМОТА ' + NAT[ln].of + ' ПОДНЯТА' : 'ПОДНЯТЬ ГРАМОТУ ' + NAT[ln].of) : 'ГРАМОТА ' + NAT[ln].of + ' ' + LETTER_COST; $('pLetter').disabled = !ms.ok || !!why || ship.flag === ln; }
   const rc = repairCost();
   $('pRepair').textContent = rc ? 'РЕМОНТ ' + rc : 'РЕМОНТ НЕ НУЖЕН';
-  $('pAmmo').textContent = 'ЗАРЯДЫ +6 ЗА 12';
+  { const n = ammoPack() || (ammoMax() > 30 ? 20 : 6); $('pAmmo').textContent = 'ЗАРЯДЫ +' + n + ' ЗА ' + n*2; }
   const sc = supplyCost();
   $('pSupply').textContent = sc ? 'ПРИПАСЫ ЗА ' + sc : 'ПРИПАСЫ ПОЛНЫ';
   $('pSupply').disabled = !ms.ok || !sc;
   $('pRod').textContent = (ship.rods | 0) >= SUP.rods ? 'УДОЧЕК ' + SUP.rods : 'УДОЧКА ' + SUP_PRICE.rods; $('pRod').disabled = !ms.ok || (ship.rods | 0) >= SUP.rods || gold < SUP_PRICE.rods;
-  $('pAmmo').disabled = !ms.ok || ship.ammo >= 30;
+  $('pAmmo').disabled = !ms.ok || ship.ammo >= ammoMax();
   const noCrane = !(ship.up.crane > 1);
   $('pBuy').classList.toggle('hidden', noCrane); $('pSell').classList.toggle('hidden', noCrane);
   $('pBuy').disabled = !ms.ok; $('pSell').disabled = !ms.ok || !ship.cargo.some(c => c.good === p.wants); $('pRepair').disabled = !ms.ok || !rc;
@@ -5821,6 +5831,10 @@ function gunWork(gn, U, dt, who = crew) {
 }
 function fireGun(gn, who = crew) {
   if (gn.st !== 'loaded' || gn.broken) return;
+  if (autoGuns() && !net.client) {            // в аркаде заряд списывается в момент выстрела
+    if (ship.ammo <= 0 || (gn.cool || 0) > 0) return;
+    ship.ammo--; gn.cool = AUTO_RELOAD;
+  }
   if (net.client) { netEv({ k:'fire', g:GUNS.indexOf(gn) }); if (who === crew) { const br = barrel(gn.model); ballCam = { id:-1, t0:simT, end:0, x:br.p.x, y:br.p.y, z:br.p.z, vx:br.hx, vy:0.2, vz:br.hz }; } return; }
   gn.st = gn.rust > 0.4 ? 'dirty' : 'clean'; gn.prog = 0;        // банником чистят, только когда ствол заржавел
   if (gn.damp > 0.45 && Math.random() < gn.damp) { toast('Осечка: порох отсырел. Прочисти, заряди снова и просуши порох в бочках', 'warn', 2600); sfx('click'); return; }
@@ -6711,7 +6725,8 @@ function announceFoe() {
   if (foe.state === 'pass') { toast('Парус на горизонте: ' + who + '. ' + (foe.kind === 'pirate' ? 'Под чёрным флагом он тебя не тронет' : 'Он идёт своим курсом и тебя не тронет'), '', 3500); return; }
   if (foe.kind === 'trader') { toast('Парус на горизонте: ' + who + '. Он боится тебя и уходит', 'warn', 3500); return; }
   toast('Парус на горизонте! ' + who + ' идёт на перехват', 'warn', 3500); sfx('bell');
-  battleHint('foe', '<b>Пират!</b> Встань к <b>ПУШКЕ</b> у борта ({E}). Держи <b>↑</b>: банник, порох, ядро. Потом <b>↑/↓</b> — прицел, {FIRE} — огонь, {E} — отойти. Поворачивай борт к врагу штурвалом.');
+  if (autoGuns()) battleHint('foeAuto', '<b>Пират!</b> Подставь ему борт: пушки сами стреляют, пока есть заряды.');
+  else battleHint('foe', '<b>Пират!</b> Встань к <b>ПУШКЕ</b> у борта ({E}). Держи <b>↑</b>: банник, порох, ядро. Потом <b>↑/↓</b> — прицел, {FIRE} — огонь, {E} — отойти. Поворачивай борт к врагу штурвалом.');
 }
 function updateFoe(dt) {
   if (!foe.on) {
@@ -7789,7 +7804,7 @@ function captureFoe() {
   const own = foe.kind === 'trader' ? (PORTS.find(q => q.nat === foe.nat) || PORTS[0]).sells : GKEY[Math.floor(Math.random()*GKEY.length)];
   const good = ship.cargo.length ? ship.cargo[0].good : own;
   let n = 0; const nMax = foe.kind === 'trader' ? 4 : 2; while (n < nMax && addCargo(good)) n++;
-  if (foe.kind === 'navy') ship.ammo = Math.min(30, ship.ammo + 6);
+  if (foe.kind === 'navy') ship.ammo = Math.min(ammoMax(), ship.ammo + 6);
   updateCrates();
   teamXP(15 + 3*(foe.lvl || 1), 'capture');
   const L = lootSupplies(foe.kind, 'capture');
@@ -8236,12 +8251,12 @@ function lobbyList() {
 }
 function sendLobby() { if (!net.host) return; net.lobbyPl = lobbyList(); netPub({ t:'lobby', players:net.lobbyPl, started:net.started ? 1 : 0, md:modeWire() }); if (!net.started) renderLobby(); }
 // режим корабля для гостей: [0 аркада / 1 капитан, авторея 0/1]
-const modeWire = () => [S.mode === 'captain' ? 1 : 0, S.assist === 2 ? 1 : 0];
+const modeWire = () => [S.mode === 'captain' ? 1 : S.mode === 'full' ? 2 : 0, S.assist === 2 ? 1 : 0];
 function applyModeWire(md) {
   if (!Array.isArray(md)) return;
-  const m = md[0] === 1 ? 'captain' : 'arcade', tr = md[1] === 1;
-  if (net.hostMode && net.hostMode !== m) toast('Капитан выбрал режим ' + MODE_NAME[m], '', 2600);
-  net.hostMode = m; net.hostTrim = tr;
+  const m = md[0] === 1 ? 'captain' : 'arcade', tr = md[1] === 1, full = md[0] === 2;
+  if (net.hostMode && (net.hostMode !== m || !!net.hostFull !== full)) toast('Капитан выбрал режим ' + MODE_NAME[full ? 'full' : m], '', 2600);
+  net.hostMode = m; net.hostFull = full; net.hostTrim = tr;
 }
 function hostStart() {
   if (!net.host || !net.active || net.started) return;
@@ -8267,7 +8282,7 @@ function renderLobby() {
     : net.lobbyStarted ? 'Игра уже идёт: поднимаемся на борт…' : 'Ждём, пока хозяин команды нажмёт СТАРТ…';
   if (net.host && (hasSave() || started)) $('lobbyHint').textContent += ' Плывём на корабле капитана: золото, улучшения и поручения из его игры.';
   $('lobbyHint').textContent += ' Все на борту равны: после старта тянем спички, длинная — у капитана.';
-  $('lobbyHint').textContent += ' Режим: ' + MODE_NAME[shipMode()] + (net.host ? ' (меняется в НАСТРОЙКАХ).' : ', его выбирает капитан.');
+  $('lobbyHint').textContent += ' Режим: ' + MODE_NAME[modeKey()] + (net.host ? ' (меняется в НАСТРОЙКАХ).' : ', его выбирает капитан.');
 }
 function inLobbyPanel() { return !$('panelLobby').classList.contains('hidden') && !$('overlay').classList.contains('hidden'); }
 function hostCleanup() {
@@ -8884,6 +8899,8 @@ const BOT_ROLES = [
   { id:'brace', st:'braceL',  name:'БРАСОВЫЙ',     tag:'БРАСЫ',   desc:'поворачивает рею по ветру' },
   { id:'gunL',  st:'gunL',    name:'КАНОНИР ЛЕВ.', tag:'ПУШКА Л', desc:'чистит, заряжает и стреляет с левого борта' },
   { id:'gunR',  st:'gunR',    name:'КАНОНИР ПР.',  tag:'ПУШКА П', desc:'чистит, заряжает и стреляет с правого борта' },
+  { id:'gunL2', st:'gunL2',   name:'КАНОНИР ЛЕВ. 2', tag:'ПУШКА Л2', desc:'вторая пушка левого борта', need:'guns' },
+  { id:'gunR2', st:'gunR2',   name:'КАНОНИР ПР. 2',  tag:'ПУШКА П2', desc:'вторая пушка правого борта', need:'guns' },
   { id:'carp',  st:'pump',    name:'ПЛОТНИК',      tag:'ПЛОТНИК', desc:'заделывает пробоины, откачивает воду, в море чинит корпус на верстаке' },
   { id:'boat',  st:'boat',    name:'ГРЕБЦЫ',       tag:'ШЛЮПКА',  desc:'при слабом или встречном ветре спускают шлюпку и выводят корабль из гавани' },
   { id:'look',  st:'mast',    name:'НА МАРСЕ',     tag:'МАРС',    desc:'смотрит вдаль: на карте открывается больше моря; в сильный шторм спускается и качает помпу' },
@@ -8896,6 +8913,7 @@ const bots = [];
 function hireBot(rid, quiet) {
   if (net.client || bots.some(b => b.role.id === rid)) return;
   const role = BOT_ROLES.find(r => r.id === rid); if (!role) return;
+  if (role.need && !(ship.up[role.need] > 1)) return;
   const b = { bot:true, id:'b-' + rid, role, nick:'БОТ ' + role.tag, ci:-1, x:R(-0.6,0.6), z:R(-2.6,-1.6), y:0.5, face:0, faceT:0, st:null,
     work:false, moving:false, climb:0, walk:0, capA:Math.PI, hp:10, swing:0, onFoe:false, hdg:ship.psi, pumpT:0, fireCd:0, aimT:0, yardT:0, walkT:0, sk:'' };
   b.model = buildSailor(shipG, botLook(b.id)); b.model.sword.visible = b.model.hilt.visible = false;
@@ -8952,6 +8970,7 @@ function diveTarget() {
 const diverBusy = () => bots.some(b => b.role.id === 'dive' && (diveTarget() || b.diving || b.ownAnchor));
 function botWant(b) {
   const r = b.role.id;
+  if (b.role.need && !(ship.up[b.role.need] > 1)) return null;
   if (r === 'dive') {
     if (dockP.k && !b.diving) return null;
     if (b.diving) return DIVE_SPOT;
@@ -9088,7 +9107,7 @@ function botAct(b, s, dt) {
       break;
     }
     case 'gunL': case 'gunR': case 'gunL2': case 'gunR2': {
-      const gn = GUNS[s.gun]; if (gn.broken) break;
+      const gn = GUNS[s.gun]; if (gn.broken || autoGuns()) break;
       if (gn.st !== 'loaded') { if (!threat && (gn.grease ?? 0.7) < 0.35 && ship.tallow > 0) { greaseWork(gn, dt, b); break; } if (gn.st === 'dirty' || ((threat || MIS.run === 'fort') && ship.ammo > 0)) gunWork(gn, 1, dt, b); break; }
       if (!threat) { fortBot(gn, b, dt); break; }
       const a = aimLanding(gn), br = a.br;
@@ -9187,7 +9206,7 @@ function renderBotPanel() {
     const who = s.by && !s.by.bot ? (s.by === crew ? 'ТЫ' : s.by.nick || 'ИГРОК') : '';
     const st = hired ? 'БОТ' + (who ? ', ПОСТ У: ' + who : '') : who ? 'ПОСТ У: ' + who : 'СВОБОДНО';
     return '<div class="br"><div class="bl"><b>' + r.name + '</b><span>' + r.desc + '</span><i>' + st + '</i></div>' +
-      (canEdit ? '<button type="button" data-r="' + r.id + '" class="' + (hired ? 'alt' : '') + '">' + (hired ? 'УБРАТЬ' : 'НАНЯТЬ') + '</button>' : '') + '</div>';
+      (canEdit ? '<button type="button" data-r="' + r.id + '" class="' + (hired ? 'alt' : '') + '"' + (r.need && !(ship.up[r.need] > 1) ? ' disabled' : '') + '>' + (r.need && !(ship.up[r.need] > 1) ? 'НУЖНЫ 4 ПУШКИ' : hired ? 'УБРАТЬ' : 'НАНЯТЬ') + '</button>' : '') + '</div>';
   }).join('');
   $('botAll').classList.toggle('hidden', !canEdit); $('botNone').classList.toggle('hidden', !canEdit);
 }
@@ -9943,7 +9962,7 @@ function treasureFound(m, who) {
   const loot = 120 + Math.round(R(0, 140));
   gold += loot; ship.stats.chests = (ship.stats.chests || 0) + 1;
   let more = '';
-  if (Math.random() < 0.4) { const k = 2 + Math.floor(Math.random()*4); ship.ammo = Math.min(30, ship.ammo + k); more = ' и ' + k + ' зарядов'; }
+  if (Math.random() < 0.4) { const k = 2 + Math.floor(Math.random()*4); ship.ammo = Math.min(ammoMax(), ship.ammo + k); more = ' и ' + k + ' зарядов'; }
   floatText('+' + loot + ' ЗОЛОТА', '#ffd84a'); sfx('coin'); sfx('bell');
   toast((who && who !== crew && who.nick ? who.nick + ' выкопал' : 'Выкопали') + ' сундук! ' + loot + ' золота' + more + '. Клад отмечен на карте как найденный', 'good', 4200);
   ship.maps = ship.maps.filter(x => !x.found || x === m).slice(-12);
@@ -10118,7 +10137,7 @@ function loadGame() {
     const oldK = Number(s.wk) || 1, sc = WK/oldK;      // сохранение из мира другого размера: корабль туда же, где был, в новом масштабе
     Object.assign(ship, { x:num(Number(sh.x)*sc, ship.x, 10, WS - 10), z:num(Number(sh.z)*sc, ship.z, 10, WS - 10), psi:num(sh.psi, ship.psi, -1e3, 1e3), u:0, v:0, r:0,
       yard:num(sh.yard, 0, -YARD_MAX, YARD_MAX), area:num(sh.area, 0, 0, 1), areaT:num(sh.areaT, 0, 0, 1), rudder:num(sh.rudder, 0, -1, 1),
-      hull:num(sh.hull, 100, 1, 100), sail:num(sh.sail, 100, 0, 100), water:num(sh.water, 0, 0, 100), ammo:Math.round(num(sh.ammo, 10, 0, 30)), morale:num(sh.morale, 60, 0, 100),
+      hull:num(sh.hull, 100, 1, 100), sail:num(sh.sail, 100, 0, 100), water:num(sh.water, 0, 0, 100), ammo:Math.round(num(sh.ammo, 10, 0, 120)), morale:num(sh.morale, 60, 0, 100),
       voyFrom:Math.round(num(sh.vf, -1, -1, PORTS.length - 1)), food:num(sh.food, 20, 0, SUP.food), fresh:num(sh.fresh, 20, 0, SUP.fresh), limes:num(sh.limes, 4, 0, SUP.limes), planks:Math.round(num(sh.planks, 4, 0, SUP.planks)), lines:Math.round(num(sh.lines, 2, 0, SUP.lines)), reef:Math.round(num(sh.reef, 0, 0, 2)), canvas:Math.round(num(sh.canvas, 2, 0, SUP.canvas)), tallow:Math.round(num(sh.tallow, 2, 0, SUP.tallow)), bandages:Math.round(num(sh.bandages, 3, 0, SUP.bandages)), rods:Math.round(num(sh.rods, 1, 0, SUP.rods)), gunParts:Math.round(num(sh.gunParts, 0, 0, 9)), anchorDown:!!sh.anchorDown, powderDamp:num(sh.powderDamp, 0, 0, 1), fish:Math.round(num(sh.fish, 0, 0, 20)), hot:num(sh.hot, 0, 0, HOT_TIME),
       ropeWear:[0, 1].map(i => num(Array.isArray(sh.ropeWear) ? sh.ropeWear[i] : 0, 0, 0, 100)),
       scurvy:num(sh.scurvy, 0, 0, 100), starve:num(sh.starve, 0, 0, 99), seaT:num(sh.seaT, 0, 0, 1e6), sold:Math.round(num(sh.sold, 0, 0, 1e6)) });
@@ -11740,7 +11759,7 @@ function simTick(dt, now, live, running) {
     if (net.client) clientWorld(dt); else updateWind(dt);
     if (live) {
       pollPad(); updateCrew(dt, state !== 'play');
-      if (!net.client) { mateWork(dt); botWork(dt); dockTick(dt); const n = 4; for (let i=0;i<n;i++) physicsStep(dt/n); updateThrow(dt); updateGuns(dt); updateHoles(dt); updateFoe(dt); updateAlly(dt); }
+      if (!net.client) { mateWork(dt); botWork(dt); dockTick(dt); const n = 4; for (let i=0;i<n;i++) physicsStep(dt/n); updateThrow(dt); updateGuns(dt); autoTick(dt); updateHoles(dt); updateFoe(dt); updateAlly(dt); }
       updateMelee(dt); updateShots(dt); updateCrewHealth(dt); updateMorale(dt); updateHunger(dt); updateFishing(dt); updateWounds(dt); updateMarket(dt); updatePistol(dt); updateLand(dt);
       updateDig(dt);
       if (!net.client) { updateJobs(dt); updateShore(); updateAutosave(dt); misTick(dt); }
@@ -13644,7 +13663,7 @@ function misTick(dt) {
     if (Math.random() < dt*0.12) { shake = Math.max(shake, 0.18); sfx('rumble'); }
     const foot = crew.onLand && Math.hypot(crew.x - CHEST.x, crew.z - CHEST.z) < 3;
     if (misHold(dt*(foot ? 4 : 1), foot || dShip(CHEST.w) < 22, foot || slow, 8, foot ? 'Берём сундук' : 'Шлюпка идёт за кладом')) {
-      ship.ammo = Math.min(30, ship.ammo + 6); VOLC_FX[VOLC_I].next = 0;
+      ship.ammo = Math.min(ammoMax(), ship.ammo + 6); VOLC_FX[VOLC_I].next = 0;
       return misWin('volc', 150, 'Клад забрали до извержения! Ещё 6 зарядов.');
     }
     if (MIS.t <= 0) {
@@ -13663,7 +13682,7 @@ function misTick(dt) {
       FORT_GUNS.forEach((g, i) => { if (MIS.gun[i] <= 0 || (MIS.fire[i] -= dt) > 0) return; MIS.fire[i] = dShip(g) < 31 && fortFire(i) ? R(12, 17) : 1; });
       if (!MIS.gun.some(n => n > 0)) MIS.st = 'loot';
     } else if (misHold(dt, dShip(FORT_W) < 30, slow, 6, 'Команда берёт склад')) {
-      ship.ammo = Math.min(30, ship.ammo + 10); ship.planks = Math.min(SUP.planks + 4, ship.planks + 3);
+      ship.ammo = Math.min(ammoMax(), ship.ammo + 10); ship.planks = Math.min(SUP.planks + 4, ship.planks + 3);
       misWin('fort', 200, 'Склад форта наш! Ещё 10 зарядов и доски.', 900);
     }
   }
@@ -13811,6 +13830,60 @@ function drawCursor(g, s) {
 }
 $('mapClear').addEventListener('click', e => { e.stopPropagation(); routeClear('Курс снят'); drawBigMap(); });
 $('mapShut').addEventListener('click', e => { e.stopPropagation(); toggleBigMap(false); });
+
+// ================= Аркадный бой: пушки сами =================
+const AUTO_RELOAD = 4.5, AUTO_RANGE = 28;
+let autoGap = 0, autoHoleT = 0, autoWas = false, autoNoAmmoT = -99;
+// по кому бить самим: враг, который сам стреляет, кого тронули мы, добыча по поручению, пушки форта
+function autoTargets() {
+  const L = [];
+  if (foe.on && foe.state !== 'sinking' && foe.state !== 'captured' && foe.state !== 'grappled'
+    && (foe.hostile || foe.provoked || (!foe.patrol && (huntWants(foe.kind) || (ship.flag === 'pirate' && foe.kind !== 'pirate')))))
+    L.push({ x:foe.x, z:foe.z, y:foeG.position.y + 0.4, vx:foe.vx, vz:foe.vz });
+  if (MIS.run === 'fort' && MIS.st !== 'loot') FORT_GUNS.forEach((g, i) => { if (MIS.gun[i] > 0) L.push({ x:g.x, z:g.z, y:g.y, vx:0, vz:0 }); });
+  return L;
+}
+// наводка по баллистике с упреждением: своя скорость переходит ядру, цель тоже идёт
+function autoAim(br, t, svx, svz) {
+  const tx = t.x - br.p.x, tz = t.z - br.p.z, d = Math.hypot(tx, tz);
+  if (d > AUTO_RANGE || (tx*br.hx + tz*br.hz)/d < 0.62) return null;        // только с того борта, где цель
+  let T = d/BALL_V, hx = 0, hz = 0, th = 0;
+  for (let k=0;k<3;k++) {
+    const ax = tx + (t.vx - svx)*T, az = tz + (t.vz - svz)*T, D = Math.hypot(ax, az) || 1, dh = t.y - br.p.y, v2 = BALL_V*BALL_V;
+    const disc = v2*v2 - G_ACC*(G_ACC*D*D + 2*dh*v2); if (disc < 0) return null;
+    th = Math.atan((v2 - Math.sqrt(disc))/(G_ACC*D)); T = D/(BALL_V*Math.cos(th)); hx = ax/D; hz = az/D;
+  }
+  return { hx, hz, th };
+}
+function autoTick(dt) {
+  const on = autoGuns();
+  if (!on) { if (autoWas) { autoWas = false; for (const gn of GUNS) if (gn.st === 'loaded') { gn.st = 'clean'; gn.prog = 0; } } return; }
+  autoWas = true;
+  if (net.client || state !== 'play') return;
+  const two = ship.up.guns > 1;
+  ship.powderDamp = 0;
+  // команда сама откачивает воду и латает пробоины
+  ship.water = Math.max(0, ship.water - dt*2.5);
+  if (holes.length) { autoHoleT += dt; if (autoHoleT > 6) { autoHoleT = 0; patchHole(holes[0], false); sfx('clunk'); } } else autoHoleT = 0;
+  autoGap -= dt;
+  const T = autoTargets(), f = shipFwd(), rr = shipRight(), svx = f.x*ship.u + rr.x*ship.v, svz = f.z*ship.u + rr.z*ship.v;
+  GUNS.forEach((gn, i) => {
+    if (gn.broken || (i >= 2 && !two) || !gn.model) return;
+    gn.st = ship.ammo > 0 ? 'loaded' : 'clean'; gn.prog = 0; gn.damp = 0; gn.rust = Math.min(gn.rust, 0.1); gn.grease = 1;
+    gn.cool = Math.max(0, (gn.cool ?? i*0.5) - dt);
+    if (!T.length) return;
+    const br = barrel(gn.model);
+    for (const t of T) {
+      const a = autoAim(br, t, svx, svz); if (!a) continue;
+      if (ship.ammo <= 0) { if (simT - autoNoAmmoT > 9) { autoNoAmmoT = simT; toast('Заряды кончились! Купи порох и ядра в порту', 'bad', 2800); } break; }
+      gn.elev = clamp((a.th - GUN_TH0)/GUN_THR, 0, 1);
+      if (gn.cool > 0 || autoGap > 0) break;
+      launchBall(br.p, a.hx, a.hz, a.th, 'me', 0.03, { x:svx, z:svz });
+      ship.ammo--; gn.cool = AUTO_RELOAD + R(0, 0.8); gn.recoil = 1; autoGap = 0.28; shake = Math.max(shake, 0.22);
+      break;
+    }
+  });
+}
 
 // ================= Старт =================
 resetGame();
