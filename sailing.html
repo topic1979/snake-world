@@ -1237,7 +1237,7 @@ const ropeBreak = () => ROPE_BREAK * MP().rope;
 // износ швартова: перетянутый канат перетирается и лопается раньше (до −45% прочности)
 const ropeWearOf = i => clamp(((ship.ropeWear || [0,0])[i] || 0)/100, 0, 1);
 const ropeBrk = i => ropeBreak() * (1 - 0.45*ropeWearOf(i));
-const BUILD = '26.12-45';          // версия: у капитана и гостей должна совпадать
+const BUILD = '26.12-46';          // версия: у капитана и гостей должна совпадать
 const QUAL = [{ G:64, maxView:36 }, { G:84, maxView:52 }, { G:108, maxView:64 }];
 
 // ================= Случайность и шум =================
@@ -2559,19 +2559,30 @@ function applyZoomFade(dt, gunFp) {
 }
 
 // ---------- Дождь ----------
-const RAIN_N = 420;
-const rainMesh = new T.InstancedMesh(box(0.05,0.7,0.05), lam(null,'#cfe6ff'), RAIN_N);
-rainMesh.frustumCulled = false; scene.add(rainMesh);
-const rain = []; for (let i=0;i<RAIN_N;i++) rain.push({ x:R(-30,30), y:R(0,20), z:R(-30,30), v:R(14,20) });
+// дождь идёт по всему, что видно: чем дальше камера, тем шире полоса и тем больше капель (плотность та же)
+const RAIN_N = 420, RAIN_MAX = TOUCH ? 1800 : 3200, RAIN_R = 30;
+const rainMesh = new T.InstancedMesh(box(0.05,0.7,0.05), lam(null,'#cfe6ff'), RAIN_MAX);
+rainMesh.frustumCulled = false; rainMesh.count = 0; scene.add(rainMesh);
+const rain = []; for (let i=0;i<RAIN_MAX;i++) rain.push({ x:R(-30,30), y:R(0,20), z:R(-30,30), v:R(14,20) });
+// половина ширины дождя: вид сверху — по размеру кадра, низкий наклон — с запасом за спину камеры
+function rainHalf() {
+  if (fpOn || tpOn) return RAIN_R;
+  const vs = viewSize*viewMul, a = innerWidth/Math.max(1, innerHeight), tr = camTilt*Math.PI/180;
+  const need = camTilt >= TILT_PERSP ? Math.hypot(vs*a/2, vs/(2*Math.sin(tr))) + 10 : vs*1.45*Math.max(1.15, a*0.75);
+  return clamp(need, RAIN_R, 130);
+}
 function updateRain(dt, cx, cz) {
-  const n = Math.floor(RAIN_N * rainK());
+  const k = rainK(), half = k > 0 ? rainHalf() : RAIN_R;
+  const n = Math.min(RAIN_MAX, Math.floor(RAIN_N * k * (half/RAIN_R)*(half/RAIN_R)));
   rainMesh.count = n; if (!n) return;
-  const wv = windVec();
+  const wv = windVec(), low = !fpOn && !tpOn && camTilt < TILT_PERSP;
+  const big = low ? 0.75 : clamp(half/45, 1, 1.7);                       // сверху и издалека капли чуть крупнее, чтобы не пропадали
+  const near = low ? viewSize*viewMul*1.45*0.4 : 0, ex = lowCam.position.x, ez = lowCam.position.z;      // у самой камеры капли не рисуем: закрывали бы кадр
   for (let i=0;i<n;i++) {
     const r = rain[i]; r.y -= r.v*dt; r.x += wv.x*dt*0.4; r.z += wv.z*dt*0.4;
-    if (r.y < -0.5) { r.y = R(14,22); r.x = cx + R(-30,30); r.z = cz + R(-30,30); }
-    if (Math.abs(r.x-cx) > 32) r.x = cx + R(-30,30); if (Math.abs(r.z-cz) > 32) r.z = cz + R(-30,30);
-    dummy.position.set(r.x, r.y, r.z); dummy.rotation.set(0.25,wind.th,0); dummy.scale.set(1,1,1); dummy.updateMatrix(); rainMesh.setMatrixAt(i, dummy.matrix);
+    if (r.y < -0.5) { r.y = R(14,22); r.x = cx + R(-half,half); r.z = cz + R(-half,half); }
+    if (Math.abs(r.x-cx) > half + 2) r.x = cx + R(-half,half); if (Math.abs(r.z-cz) > half + 2) r.z = cz + R(-half,half);
+    dummy.position.set(r.x, r.y, r.z); dummy.rotation.set(0.25,wind.th,0); dummy.scale.setScalar(low && Math.hypot(r.x - ex, r.z - ez) < near ? 0.001 : big); dummy.updateMatrix(); rainMesh.setMatrixAt(i, dummy.matrix);
   }
   rainMesh.instanceMatrix.needsUpdate = true;
 }
